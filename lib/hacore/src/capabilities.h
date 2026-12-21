@@ -5,6 +5,8 @@
 //
 // supported_features bit values are Home Assistant's. They were checked against the live instance
 // (2026.6.3): every bit this file uses is consistent with the attributes the same entity reports.
+#include <ArduinoJson.h>
+
 #include <string>
 #include <vector>
 
@@ -64,6 +66,9 @@ struct Capabilities {
 
 // Parses one entity state object. False if the text is not a JSON object with an entity_id.
 bool parse_capabilities(const char* json, Capabilities& out);
+
+// The same from an entity already split into id, state and attributes (what StateStore holds).
+bool capabilities_of(const std::string& id, const std::string& state, JsonObjectConst attributes, Capabilities& out);
 
 // The same for every state in a `get_states` reply `{"id":N,"type":"result","success":true,"result":[...]}`. Only the
 // attributes the rules read are kept. Replaces `out`; false when the reply is not a successful list.

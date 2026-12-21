@@ -52,14 +52,12 @@ Domain domain_of(const std::string& id) {
 
 namespace {
 
-bool fill(JsonVariantConst doc, Capabilities& c) {
-  const char* id = doc["entity_id"] | "";
-  if (!*id) return false;
+bool fill(const char* id, const char* state, JsonObjectConst a, Capabilities& c) {
+  if (!id || !*id) return false;
   c = Capabilities{};
   c.entity_id = id;
   c.domain = domain_of(c.entity_id);
-  c.state = doc["state"] | "";
-  JsonObjectConst a = doc["attributes"].as<JsonObjectConst>();
+  c.state = state ? state : "";
   c.friendly_name = a["friendly_name"] | "";
   c.features = a["supported_features"] | 0UL;
   const unsigned long f = c.features;
@@ -141,7 +139,11 @@ bool fill(JsonVariantConst doc, Capabilities& c) {
 bool parse_capabilities(const char* json, Capabilities& c) {
   JsonDocument doc;
   if (!json || deserializeJson(doc, json)) return false;
-  return fill(doc, c);
+  return fill(doc["entity_id"] | "", doc["state"] | "", doc["attributes"].as<JsonObjectConst>(), c);
+}
+
+bool capabilities_of(const std::string& id, const std::string& state, JsonObjectConst attributes, Capabilities& out) {
+  return fill(id.c_str(), state.c_str(), attributes, out);
 }
 
 bool parse_states_message(const char* json, std::vector<Capabilities>& out) {
@@ -163,7 +165,7 @@ bool parse_states_message(const char* json, std::vector<Capabilities>& out) {
   out.clear();
   for (JsonVariantConst v : doc["result"].as<JsonArrayConst>()) {
     Capabilities c;
-    if (fill(v, c)) out.push_back(std::move(c));
+    if (fill(v["entity_id"] | "", v["state"] | "", v["attributes"].as<JsonObjectConst>(), c)) out.push_back(std::move(c));
   }
   return true;
 }

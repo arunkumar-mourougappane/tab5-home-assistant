@@ -11,6 +11,7 @@
 
 #include "secrets.h"
 #include "selection.h"
+#include "state_store.h"
 #include "ws_client.h"
 
 using namespace hacore;
@@ -30,6 +31,8 @@ std::vector<Candidate> g_cands;
 std::vector<std::string> g_chosen;
 uint32_t g_events = 0, g_event_bytes = 0, g_first_event_bytes = 0, g_max_msg = 0;
 uint32_t g_ping_sent = 0;
+StateStore g_store;
+uint32_t g_changed_total = 0, g_apply_us_max = 0;
 
 void heap(const char* tag) {
   Serial.printf("[probe] heap %-18s internal %6u free (min %6u)  psram %8u free\n", tag, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
@@ -119,6 +122,13 @@ void on_message(const char* msg, size_t len) {
         if (!g_events) g_first_event_bytes = len;
         g_events++;
         g_event_bytes += len;
+        std::vector<std::string> ch;
+        const uint32_t t = micros();
+        const bool ok = g_store.apply_event(msg, &ch);
+        const uint32_t us = micros() - t;
+        if (us > g_apply_us_max) g_apply_us_max = us;
+        g_changed_total += ch.size();
+        if (g_events <= 3) Serial.printf("[probe] event %u: %u bytes, apply %s in %u us, %u changed, store holds %u\n", (unsigned)g_events, (unsigned)len, ok ? "ok" : "FAIL", (unsigned)us, (unsigned)ch.size(), (unsigned)g_store.size());
       } else {
         Serial.printf("[probe] other message %u bytes: %.60s\n", (unsigned)len, msg);   // a result or error for the subscribe
       }
@@ -174,6 +184,9 @@ void loop() {
     if (now - last_ping > 10000) { last_ping = now; g_ping_sent = now; request(100 + (now / 10000) % 100, "ping"); }
     if (now - last_report >= 10000) {
       last_report = now;
+      Capabilities cap;
+      Serial.printf("[probe] store %u entities, %u changes applied, slowest apply %u us, thermostat caps %s\n", (unsigned)g_store.size(), (unsigned)g_changed_total,
+                    (unsigned)g_apply_us_max, [&] { for (const Candidate& c : g_cands) if (c.kind == Kind::Climate && g_store.capabilities(c.id, cap)) return cap.range_target ? "range" : "single"; return "none"; }());
       Serial.printf("[probe] t+%us events %u (%u bytes, first %u) largest message %u\n", (unsigned)((now - stream_start) / 1000), (unsigned)g_events,
                     (unsigned)g_event_bytes, (unsigned)g_first_event_bytes, (unsigned)g_max_msg);
       heap("streaming");
