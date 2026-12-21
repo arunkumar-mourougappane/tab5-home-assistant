@@ -152,6 +152,10 @@ changes, drop translation, rotation and pulses; spinners become a static ring wi
 - Targets: primary ≥ 88 px (7.6 mm), floor 81 px (7 mm), at least 12 px between targets.
   **Known deviations in the mockups** to fix when building: keyboard keys 68 px tall, `⋯` and remove
   badges 64 px, provisioning Back/Continue 76 px and form buttons 72 px, room power buttons 76 px.
+- Device control sheets (`gallery/sheets.cpp`) use a 72 px (6.2 mm) floor, below the 81 px target above, because the vacuum
+  Control tab needs 8 suction chips plus 4 buttons in 392 px. The gallery audits this on the device (`[a11y]` lines);
+  a switch row is one 80 px target, sliders have an 80 px hit area. Resting controls carry a 2 px outline `#6A7388`
+  (3.4:1 on sheet and surface, WCAG 1.4.11); the selected tab is a light pill; pressed controls lighten.
 - State is never colour-only (see tokens). Icons have text labels or accessible names.
 - In the mockup, every control is a real button or input so keyboard and screen-reader testing works
   there. On the device there is no screen reader; the equivalent is large type, high contrast and
