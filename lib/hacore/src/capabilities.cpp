@@ -66,6 +66,7 @@ bool fill(const char* id, const char* state, JsonObjectConst a, Capabilities& c)
     case Domain::Light: {
       std::vector<std::string> modes;
       strings(a["supported_color_modes"], modes);
+      c.group = a["entity_id"].is<JsonArrayConst>();
       c.onoff_only = modes.size() == 1 && modes[0] == "onoff";
       c.white = contains(modes, "color_temp");
       c.colour = contains(modes, "xy") || contains(modes, "hs") || contains(modes, "rgb") || contains(modes, "rgbw") || contains(modes, "rgbww");
@@ -162,6 +163,7 @@ bool parse_states_message(const char* json, std::vector<Capabilities>& out) {
   e["entity_id"] = true;
   e["state"] = true;
   for (const char* k : capability_attributes()) e["attributes"][k] = true;
+  e["attributes"]["entity_id"] = true;   // only to tell light groups apart; the state store does not keep it (a scene lists every light)
   outer["success"] = true;
   outer["result"].set(filter);
   while (*json == ' ' || *json == '\n' || *json == '\r' || *json == '\t') json++;

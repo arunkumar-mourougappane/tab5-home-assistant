@@ -84,6 +84,23 @@ void test_effect_not_in_list_is_unknown() {
   TEST_ASSERT_EQUAL(V::kUnknown, v.effect);
 }
 
+void test_group_is_detected_by_its_member_list() {
+  Ent g(R"({"entity_id":"light.room","state":"on","attributes":{"entity_id":["light.a","light.b"],"supported_color_modes":["color_temp"]}})");
+  TEST_ASSERT_TRUE(g.caps.group);
+  Ent l(kColour);
+  TEST_ASSERT_FALSE(l.caps.group);
+}
+
+void test_get_states_marks_groups() {
+  std::vector<Capabilities> all;
+  TEST_ASSERT_TRUE(parse_states_message(R"({"id":4,"type":"result","success":true,"result":[
+    {"entity_id":"light.lamp","state":"on","attributes":{"supported_color_modes":["color_temp"]}},
+    {"entity_id":"light.room","state":"on","attributes":{"entity_id":["light.lamp","light.b"],"supported_color_modes":["color_temp"]}}]})", all));
+  TEST_ASSERT_EQUAL(2, (int)all.size());
+  TEST_ASSERT_FALSE(all[0].group);
+  TEST_ASSERT_TRUE(all[1].group);
+}
+
 void test_not_a_light() {
   Ent e(R"({"entity_id":"switch.s","state":"on","attributes":{}})");
   V v;
@@ -130,6 +147,8 @@ int main() {
   RUN_TEST(test_brightness_never_rounds_to_zero_while_on);
   RUN_TEST(test_on_without_attributes_is_on);
   RUN_TEST(test_effect_not_in_list_is_unknown);
+  RUN_TEST(test_group_is_detected_by_its_member_list);
+  RUN_TEST(test_get_states_marks_groups);
   RUN_TEST(test_not_a_light);
   RUN_TEST(test_power_commands);
   RUN_TEST(test_brightness_command);

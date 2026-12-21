@@ -27,6 +27,8 @@ struct Capabilities {
   std::string friendly_name;     // attributes.friendly_name, the last-resort display name
 
   // light
+  bool group = false;            // the light is a group of others (its attributes list them in entity_id). Set by the one-shot
+                                 // parsers only: the state store drops entity_id, so capabilities read back from it say false
   bool onoff_only = false;       // supported_color_modes == ["onoff"] (a smart plug)
   bool white = false;            // color_temp
   bool colour = false;           // xy, hs or rgb
