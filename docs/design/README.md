@@ -10,6 +10,7 @@ selection.
 | [02-architecture.md](02-architecture.md) | Protocols, data model, profile format, firmware modules, milestones |
 | [03-ux-spec.md](03-ux-spec.md) | Provisioning flow, dashboard IA, components, states, motion, accessibility |
 | [04-fonts.md](04-fonts.md) | Which fonts the Tab5 toolchain has, what is missing, recommended type scale and font pipeline |
+| [05-implementation-map.md](05-implementation-map.md) | What exists in the repo, layer and component map, entity-to-UI-to-call table, measured baselines, milestone status |
 
 ## Interactive mockups
 
@@ -26,9 +27,8 @@ counts come from a real Home Assistant 2026.6.3 instance.
 
 ## Decisions that need your call
 
-1. **UI toolkit.** The mockups assume LVGL 9. The current firmware draws with M5GFX directly, which
-   will not scale to animation, sheets and a keyboard. Recommended: LVGL on Arduino first, measure
-   FPS, move to ESP-IDF only if it is too slow.
+1. **UI toolkit.** Resolved at M0: LVGL 9.6 on Arduino, measured on the Tab5 (numbers in
+   [05](05-implementation-map.md) §6). No move to ESP-IDF needed.
 2. **Sign-in method.** Recommended: Home Assistant's own login flow on the device (username,
    password, MFA step), storing only the refresh token. Phone hand-off is a nicer-to-have. Pasting a
    long-lived token stays as the advanced option.
@@ -43,5 +43,7 @@ counts come from a real Home Assistant 2026.6.3 instance.
 
 ## Status
 
-Design only. No firmware changes in this round. The existing firmware still builds and runs the old
-hard-coded dashboard.
+Design plus an on-device prototype. `env:gallery` renders every font, icon, motion variant and ten
+device control sheets, and measures them. `env:tab5` is still the old hard-coded dashboard; the
+Home Assistant client (M1) and the profile and capability rules (M2) are the next work. See
+[05-implementation-map.md](05-implementation-map.md).

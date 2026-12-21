@@ -160,7 +160,7 @@ src/
 
 | Item | Size |
 |---|---|
-| Two 1280×720 RGB565 draw buffers | about 3.7 MB PSRAM |
+| Draw buffers | **Measured:** two 1280×72 RGB565 strips (LVGL partial mode) in internal RAM, 360 KB; the full-frame PSRAM buffers first assumed here are not needed. About 167 KB internal heap is left after them, so a sheet (up to 56 KB) must be freed when closed. |
 | Registry snapshot while choosing | about 76 KB JSON, parsed and filtered |
 | Live model (about 40 entities) | tens of KB |
 | LVGL heap | configure 1–2 MB in PSRAM |
@@ -176,14 +176,17 @@ Keep stacks for the network task at 16 KB or more (TLS and JSON), as in the curr
 | LVGL 9 on ESP-IDF with esp_lvgl_port | Best P4 support (PPA, DMA2D, double-buffered DSI) | Leaves Arduino; bigger migration |
 | Stay on M5GFX | No new dependency | You rebuild layout, animation, keyboard, scrolling by hand |
 
-Run an LVGL spike first: one 1280×720 screen with 12 tiles, one rotating icon and a sliding sheet.
-Record FPS with and without PPA. The motion budget in the UX spec assumes at least 30 fps.
+**Resolved (M0, measured on the Tab5):** LVGL 9.6 on Arduino, partial render mode, no PPA. Idle about 97 fps;
+sheet controls 78 to 100 fps; the flush (28 MB/s, about 66 ms per full frame) is the limit, so full-screen
+motion and blurred shadows are out. The full numbers and the rules that follow from them are in
+[05-implementation-map.md §6](05-implementation-map.md). The motion budget of 30 fps holds for everything the
+design now uses.
 
 ## 6. Milestones
 
 | # | Deliverable | Done when |
 |---|---|---|
-| M0 | Spike: LVGL on Tab5, tile grid, FPS numbers | FPS recorded, toolkit decision made |
+| M0 | Spike: LVGL on Tab5, tile grid, FPS numbers | **Done.** FPS recorded, toolkit decided (see §5) |
 | M1 | WebSocket client + auth + registry dump to serial | Prints areas, devices, entities for the real HA |
 | M2 | Profile + NVS + registry joins + suggestion rules | Unit-testable on host (`pio test -e native`) |
 | M3 | Provisioning UI (Wi-Fi, discovery, sign-in, scan, choose, finish) | Fresh device reaches a saved profile |
