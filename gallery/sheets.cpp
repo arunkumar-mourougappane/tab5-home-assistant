@@ -588,6 +588,7 @@ static void thermo_setup(lv_obj_t* root) {
     lv_obj_set_style_text_font(g_sh->status, &tab5_inter_m_26, 0);
     lv_obj_set_pos(g_sh->status, 900, 28);
     lv_obj_set_width(g_sh->status, 260);
+    lv_obj_set_style_text_align(g_sh->status, LV_TEXT_ALIGN_LEFT, 0);   // the dot sits right before the text, whatever its length
     lv_obj_set_x(g_sh->dot, 876);
     lv_obj_set_style_text_font(g_sh->sub, &tab5_inter_m_26, 0);
     sheet_pin(g_sh);   // this is the whole app: nothing sits behind the sheet, so it has no close button

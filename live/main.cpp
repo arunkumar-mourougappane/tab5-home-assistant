@@ -168,6 +168,7 @@ void setup() {
   M5.Display.setRotation(1);
   M5.Display.setBrightness(180);
   lv_port_init();
+  lv_sysmon_hide_performance(nullptr);   // LVGL shows its fps overlay by default; the gallery wants it, this app does not
   lv_obj_set_style_bg_color(lv_screen_active(), lv_color_hex(0x0D1017), 0);
   g_root = lv_obj_create(lv_screen_active());
   lv_obj_remove_style_all(g_root);
