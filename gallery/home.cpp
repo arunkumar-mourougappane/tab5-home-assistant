@@ -126,13 +126,25 @@ void style(Tile& t) {
 void tile_cb(lv_event_t* e) { if (g_hk.tap) g_hk.tap((int)(intptr_t)lv_event_get_user_data(e)); }
 void more_cb(lv_event_t* e) { if (g_hk.more) g_hk.more((int)(intptr_t)lv_event_get_user_data(e)); }
 
+int section_of(const hacore::ProfileEntity& e) { return e.kind == hacore::Kind::Scene ? 2 : e.group ? 0 : 1; }
+
 void build_tiles(lv_obj_t* parent, int card) {
   g_tiles.clear();
   const std::string& rid = g_profile.rooms[g_cards[card].room].id;
-  for (int i = 0; i < (int)g_profile.entities.size(); i++) {
+  // Three sections, in this order: the room's own group (all its lights at once), its devices, its scenes.
+  static const char* const kSection[] = {"Room", "Devices", "Scenes"};
+  for (int sec = 0, i = 0; sec < 3 && (int)g_tiles.size() < kMaxTiles; sec++) {
+   bool header = false;
+   for (i = 0; i < (int)g_profile.entities.size(); i++) {
     const hacore::ProfileEntity& e = g_profile.entities[i];
-    if (e.room != rid) continue;
+    if (e.room != rid || section_of(e) != sec) continue;
     if ((int)g_tiles.size() >= kMaxTiles) { Serial.printf("[home] room has more than %d tiles; the rest are not shown\n", kMaxTiles); break; }
+    if (!header) {   // a full-width label makes the flex grid start a new row
+      header = true;
+      lv_obj_t* h = ui_label(parent, kSection[sec], &tab5_inter_b_26, K_DIM, 0, 0);
+      lv_obj_set_width(h, 1216);
+      lv_obj_set_style_pad_top(h, g_tiles.empty() ? 0 : 10, 0);
+    }
     Tile t{};
     t.entity = i;
     t.box = lv_obj_create(parent);
@@ -166,6 +178,7 @@ void build_tiles(lv_obj_t* parent, int card) {
     }
     g_tiles.push_back(t);
     style(g_tiles.back());
+   }
   }
 }
 
