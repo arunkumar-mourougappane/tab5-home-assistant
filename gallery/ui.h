@@ -1,0 +1,99 @@
+#pragma once
+// Small widget toolkit for the device control sheets. Every sheet is composed from these parts, so the
+// overlaps in the mockup (header and tabs, segmented selectors, chip grids, switch rows, labelled sliders,
+// big power buttons) are built once. Sizes follow docs/design/03-ux-spec.md: 22 px minimum text, 64 to 98 px targets.
+#include <lvgl.h>
+
+#include "tab5_fonts.h"
+#include "tab5_icons.h"
+
+#define K_BG     lv_color_hex(0x0D1017)
+#define K_SHEET  lv_color_hex(0x161A23)
+#define K_SURF   lv_color_hex(0x1B202B)
+#define K_RAISE  lv_color_hex(0x2A3140)
+#define K_WELL   lv_color_hex(0x0F131B)
+#define K_TEXT   lv_color_hex(0xEEF1F6)
+#define K_DIM    lv_color_hex(0xA3ACBD)
+#define K_AMBER  lv_color_hex(0xFFB02E)
+#define K_MINT   lv_color_hex(0x6FD39A)
+#define K_CORAL  lv_color_hex(0xFF8A66)
+#define K_SKY    lv_color_hex(0x5CC8F5)
+#define K_VIOLET lv_color_hex(0xB79CFF)
+#define K_DARK   lv_color_hex(0x1A1204)
+
+// ---- plain helpers --------------------------------------------------------------------------------
+lv_obj_t* ui_box(lv_obj_t* p, int x, int y, int w, int h, lv_color_t bg, int radius);
+lv_obj_t* ui_label(lv_obj_t* p, const char* s, const lv_font_t* f, lv_color_t c, int x, int y);
+lv_obj_t* ui_icon(lv_obj_t* p, const char* name, int size, lv_color_t c, int x, int y);
+void ui_icon_set(lv_obj_t* img, const char* name, int size);   // swap the icon of an ui_icon
+void ui_anim_spin(lv_obj_t* icon, uint32_t ms);                  // endless rotation
+lv_obj_t* ui_backdrop(lv_obj_t* root);                           // dimmed dashboard behind a sheet
+int ui_count(lv_obj_t* o);                                       // objects in a tree
+
+// ---- buttons ---------------------------------------------------------------------------------------
+// A button with optional icon (left) and text. Colours follow the primary / normal convention.
+lv_obj_t* ui_button(lv_obj_t* p, int x, int y, int w, int h, const char* text, const char* icon, bool primary,
+                    lv_color_t accent, lv_event_cb_t cb, void* ud);
+void ui_button_set(lv_obj_t* b, const char* text, const char* icon, bool primary);
+
+// ---- selector group: segments, chips and cards ------------------------------------------------------------
+struct Item { const char* text; const char* sub; const char* icon; };
+struct GroupSpec {
+  int x, y, w, h;
+  int cols = 0;            // 0 = one row
+  int gx = 8, gy = 8;
+  int bh = 64;             // button height
+  int bw = 0;              // fixed button width for scrolling rows; 0 = fill
+  const lv_font_t* font = &tab5_inter_b_22;
+  bool well = false;       // segmented control look: dark container, rounded buttons
+  bool multi = false;      // several can be on
+  bool vertical = false;   // icon above text
+  bool scroll = false;     // scroll sideways
+  lv_color_t accent = K_AMBER;
+  lv_color_t base = K_RAISE;     // unselected fill
+  lv_color_t on_fg = K_DARK;
+  lv_color_t off_fg = K_TEXT;    // text colour when not selected
+  int rows = 0;            // scrolling grids: fill column by column in this many rows
+  int radius = 18;
+};
+typedef void (*GroupCb)(int idx, bool on, void* ud);
+lv_obj_t* ui_group(lv_obj_t* p, const Item* items, int n, int sel, const GroupSpec& s, GroupCb cb, void* ud);
+void ui_group_set(lv_obj_t* g, int idx, bool on);   // does not call the callback
+void ui_group_click(lv_obj_t* g, int idx);          // as if tapped: calls the callback
+void ui_group_enable(lv_obj_t* g, int idx, bool en);
+int ui_group_sel(lv_obj_t* g);
+int ui_group_selected(lv_obj_t* g, int* out, int max);
+
+// ---- sliders ----------------------------------------------------------------------------------------
+// Gradient track images (ARGB, rounded ends). kind: 0 kelvin, 1 hue, 2 saturation toward `hue`.
+lv_draw_buf_t* ui_strip(int w, int kind, int hue);
+void ui_strip_fill(lv_draw_buf_t* b, int kind, int hue);
+lv_obj_t* ui_slider(lv_obj_t* p, int x, int y, int w, int min, int max, int val, lv_color_t accent, lv_draw_buf_t* strip,
+                    lv_event_cb_t cb, void* ud);
+// Slider with a label on the left and a value read-out on the right; returns the slider, read-out via ui_slider_val.
+lv_obj_t* ui_lslider(lv_obj_t* p, int x, int y, int w, const char* label, int min, int max, int val, lv_color_t accent,
+                     lv_draw_buf_t* strip, lv_event_cb_t cb, void* ud);
+lv_obj_t* ui_slider_val(lv_obj_t* slider);
+void ui_slider_set(lv_obj_t* s, int v);              // sets and sends VALUE_CHANGED, as a drag would
+void ui_slider_marker(lv_obj_t* s, int w, int min, int max, int v);   // thin tick, e.g. the current humidity
+
+// ---- rows -------------------------------------------------------------------------------------------
+lv_obj_t* ui_switch_row(lv_obj_t* p, int x, int y, int w, const char* label, const char* sub, bool on, lv_color_t accent,
+                        lv_event_cb_t cb, void* ud);
+lv_obj_t* ui_stepper_row(lv_obj_t* p, int x, int y, int w, const char* label, lv_event_cb_t cb, void* ud, lv_obj_t** value);
+lv_obj_t* ui_bar_row(lv_obj_t* p, int x, int y, int w, const char* label, const char* value, int pct, lv_color_t c);
+
+// ---- sheet frame ------------------------------------------------------------------------------------
+struct Sheet {
+  lv_obj_t* scrim; lv_obj_t* sheet; lv_obj_t* icon; lv_obj_t* name; lv_obj_t* sub; lv_obj_t* status; lv_obj_t* close;
+  lv_obj_t* tabs; lv_obj_t* panes[4]; int ntabs; int cur;
+  void (*on_tab)(int);
+};
+Sheet* sheet_new(lv_obj_t* root, const char* icon, lv_color_t icolor, const char* name, const char* const* tabs, int ntabs,
+                 void (*on_tab)(int));
+extern int ui_open_mode;                      // 0 fade scrim + slide 300 ms, 1 static scrim + slide 220 ms, 2 instant
+void sheet_open(Sheet* s);
+void sheet_tab(Sheet* s, int i);              // show pane i (does not call on_tab)
+void sheet_sub(Sheet* s, const char* fmt, ...);
+void sheet_status(Sheet* s, const char* text, bool bad);
+void sheet_icon_color(Sheet* s, lv_color_t c);
