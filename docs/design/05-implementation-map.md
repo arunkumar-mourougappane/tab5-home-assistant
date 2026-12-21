@@ -11,7 +11,7 @@ what the next piece is. Update it when a milestone moves.
 | M0 · LVGL spike, FPS, toolkit decision | **Done** | LVGL 9.6 on Arduino measured on the Tab5; numbers in §6. Decision: stay on Arduino, no PPA needed. |
 | Asset pipeline (not a milestone, M0 prerequisite) | **Done** | 12 text fonts + 2 clock fonts + 111 icon images generated and checked on the device. |
 | Device control sheets (part of M4 UI) | **Prototype done** | 10 sheets in `gallery/`, audited for touch size and contrast on the device. No Home Assistant wiring. |
-| M1 · WebSocket client, auth, registry dump | **Spike done** (`env:probe`) | Wi-Fi, WebSocket, auth, the three registries, `get_states`, `subscribe_entities` all work on the device with the real instance. The state store that applies `subscribe_entities` diffs is done and ran on the device. Still to do: reconnect and backoff, token refresh. |
+| M1 · WebSocket client, auth, registry dump | **Spike done** (`env:probe`) | Wi-Fi, WebSocket, auth, the three registries, `get_states`, `subscribe_entities` all work on the device with the real instance. The state store and the reconnecting session (`HaSession`: backoff, keepalive, re-auth, resubscribe) are done and ran on the device, including a cut socket and 8 s without Wi-Fi. Still to do: token refresh (OAuth), wss, and the real task and UI wiring. |
 | M2 · Profile, registry joins, capability rules (host-testable) | **Host-side done** (`lib/hacore`: capability rules, setpoint logic, registry parsing and joins, device suggestions, profile JSON) | §4 is the rule table. Not yet used by the firmware: `env:tab5` is still the old dashboard, and the websocket client that feeds it (M1) is not written. |
 | M3 · Provisioning UI | Not started | Mockup only. |
 | M4 · Dashboard on live state | Not started | Gallery toolkit is the starting point. |
@@ -48,13 +48,16 @@ lib/hacore/             Pure C++, no Arduino. Done: capability rules (§4), shee
                         device suggestions (hide and duplicate rules), profile JSON with repair and round-trip.
                         wsframe: WebSocket frame decoder and encoder (no socket), any split of the byte stream.
                         state_store: applies `subscribe_entities` snapshots, diffs and removals; capabilities on demand.
+                        ha_session: connection state machine over a HaLink (Wi-Fi, socket, clock injected); backoff, keepalive.
 lib/hows/               Arduino only: WebSocket client over a `Client` (handshake, accept-key check, ping reply),
-                        built on hacore's frame codec. No per-frame size limit.
+                        built on hacore's frame codec. No per-frame size limit. `ha_link.h` joins it to HaSession.
 probe/                  M1 spike firmware, builds as env:probe: Wi-Fi, auth, registries, suggestions, subscribe.
 test/test_hacore/       Unity: capability rules and setpoints (26 cases)
 test/test_profile/      Unity: registry, suggestions, profile (27 cases)
 test/test_ws/           Unity: frame codec (14 cases)
-test/test_state/        Unity: state store, diff apply (14 cases). `pio test -e native` runs all four
+test/test_state/        Unity: state store, diff apply, attribute filter (16 cases)
+test/test_session/      Unity: connection state machine on a scripted link and virtual clock (22 cases)
+                        `pio test -e native` runs all five
 ```
 
 Status words: **legacy** is replaced later, **generated** is rebuilt by a tool, **gallery** is a bench
@@ -153,6 +156,8 @@ Serial lines the gallery prints, and what they mean:
 | Wi-Fi (probe, STA through the C6) | up in 4.6 to 6.0 s, RSSI about -50 dBm; WebSocket connect 46 ms, auth 8 ms |
 | HA data (probe, real instance) | areas 1.5 KB, devices 38 KB, entities 33 KB, `get_states` 112 KB (222 states): all four fetched and parsed in 285 ms, states parse 68 ms |
 | Probe memory | peak about 150 KB of internal heap and 220 KB of PSRAM while the registries are held; both are freed after the profile is built. Allocations over 4 KB go to PSRAM |
+| Reconnect (probe, fault injection) | socket cut under a live session: live again in 1.2 s (1 s backoff plus handshake and snapshot); Wi-Fi off for 8 s: live 1.7 s after it returns, last states shown as stale meanwhile; internal heap the same after both (no leak seen) |
+| State store memory | 67 entities cost about 53 KB of internal heap on the device. Unfiltered, with the default document growth, it was 135 KB, which would not fit beside the two display strips; fixed by keeping only the attributes the panel uses and shrinking each document |
 | `subscribe_entities` | request for 67 ids is 2.3 KB; the first event is a 26 KB snapshot, applied to the store in 32 ms; later diffs are 200 to 240 bytes and apply in 0.3 to 0.4 ms; ping round trip 5 to 20 ms |
 | Rules of thumb | Full-screen motion is capped near 9 to 10 fps; blurred shadows halve fps; software rotation is very slow; flat tint plus stripe beats glow |
 
@@ -161,7 +166,8 @@ M0's decision: **LVGL on Arduino, no PPA.** Revisit only if a screen the design 
 
 ## 7. Not verified yet
 
-- **Reconnect.** The probe runs one connection for 60 s. Dropped Wi-Fi, an HA restart and a rejected token are untested.
+- **Reconnect, partly.** A cut socket and 8 s without Wi-Fi recover on the device. An HA restart (the server answering 503 or
+  refusing for a minute), a token revoked while live, an access point that is up but has no route, and a multi-hour soak are untested.
 - **Diff events.** The device applied 13 live entity changes in a 60 s probe run without an error. Attribute removal (`"-"`),
   entity removal (`"r"`) and the Sensi feature switch are covered by host tests on made-up events, not seen live.
 - **Real touch on the thermostat dial** (`touches=0` in every capture): the angle-to-temperature
