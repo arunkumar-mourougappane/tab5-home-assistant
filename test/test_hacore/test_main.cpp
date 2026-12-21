@@ -87,6 +87,33 @@ void test_brightness_only_light_gets_white_tab_only() {
   TEST_ASSERT_EQUAL(Tab::White, t[0]);
 }
 
+// ---- get_states reply -------------------------------------------------------------------------------------
+void test_states_message() {
+  const char* msg = R"({"id":4,"type":"result","success":true,"result":[
+    {"entity_id":"light.bulb","state":"on","last_changed":"x","context":{"id":"y"},"attributes":{"supported_features":44,
+      "supported_color_modes":["color_temp","xy"],"effect_list":["a"],"friendly_name":"Bulb","entity_picture":"/big/ignored"}},
+    {"entity_id":"vacuum.v","state":"docked","attributes":{"supported_features":30524,"fan_speed_list":["quiet","max"]}},
+    {"state":"broken, no id","attributes":{}}]})";
+  std::vector<Capabilities> v;
+  TEST_ASSERT_TRUE(parse_states_message(msg, v));
+  TEST_ASSERT_EQUAL(2, (int)v.size());                       // the entry without an entity_id is skipped
+  TEST_ASSERT_TRUE(v[0].colour && v[0].effects);
+  TEST_ASSERT_EQUAL_STRING("Bulb", v[0].friendly_name.c_str());
+  TEST_ASSERT_TRUE(v[1].clean_area);
+  TEST_ASSERT_EQUAL(2, (int)v[1].fan_speeds.size());
+}
+
+void test_states_message_rejects_failures() {
+  std::vector<Capabilities> v;
+  v.resize(3);
+  TEST_ASSERT_FALSE(parse_states_message(R"({"id":4,"type":"result","success":false,"result":[]})", v));
+  TEST_ASSERT_FALSE(parse_states_message(R"({"id":4,"type":"result","success":true,"result":{"a":1}})", v));
+  TEST_ASSERT_FALSE(parse_states_message("[]", v));
+  TEST_ASSERT_FALSE(parse_states_message(nullptr, v));
+  TEST_ASSERT_TRUE(parse_states_message(R"({"id":4,"type":"result","success":true,"result":[]})", v));
+  TEST_ASSERT_EQUAL(0, (int)v.size());
+}
+
 // ---- climate ----------------------------------------------------------------------------------------------
 static const char* kHeat = R"({"entity_id":"climate.t","state":"heat","attributes":{"supported_features":393,
  "min_temp":45,"max_temp":80,"target_temp_step":1,"hvac_modes":["off","heat","cool","heat_cool"],
@@ -249,6 +276,8 @@ int main() {
   RUN_TEST(test_effect_bit_without_a_list_shows_no_tab);
   RUN_TEST(test_plug_is_status_sheet);
   RUN_TEST(test_brightness_only_light_gets_white_tab_only);
+  RUN_TEST(test_states_message);
+  RUN_TEST(test_states_message_rejects_failures);
   RUN_TEST(test_climate_single_vs_range_follows_mode_features);
   RUN_TEST(test_target_for);
   RUN_TEST(test_humidifier);

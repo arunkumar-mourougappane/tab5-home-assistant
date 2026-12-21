@@ -121,6 +121,39 @@ void test_entity_category_uses_payload_table() {
   TEST_ASSERT_EQUAL(Category::None, cat("light.lamp"));
 }
 
+// ---- websocket envelopes ----------------------------------------------------------------------------------
+static std::string wrap(const char* result, bool success = true) {
+  return std::string("{\"id\":7,\"type\":\"result\",\"success\":") + (success ? "true" : "false") + ",\"result\":" + result + "}";
+}
+
+void test_message_parsers_match_bare_parsers() {
+  Registry bare = registry(), msg;
+  TEST_ASSERT_TRUE(parse_areas_message(wrap(kAreas).c_str(), msg));
+  TEST_ASSERT_TRUE(parse_devices_message(wrap(kDevices).c_str(), msg));
+  TEST_ASSERT_TRUE(parse_entities_message(wrap(kEntities).c_str(), msg));
+  TEST_ASSERT_EQUAL(bare.areas.size(), msg.areas.size());
+  TEST_ASSERT_EQUAL(bare.devices.size(), msg.devices.size());
+  TEST_ASSERT_EQUAL(bare.entities.size(), msg.entities.size());
+  TEST_ASSERT_EQUAL_STRING("Den lights", msg.device("d_room")->name.c_str());
+  TEST_ASSERT_EQUAL(Category::Config, msg.entities[9].category);
+}
+
+void test_message_parsers_reject_failures_and_wrong_shapes() {
+  Registry r;
+  TEST_ASSERT_FALSE(parse_areas_message(wrap("[]", false).c_str(), r));                 // success:false
+  TEST_ASSERT_FALSE(parse_areas_message("{\"id\":1,\"type\":\"result\"}", r));         // no success flag
+  TEST_ASSERT_FALSE(parse_areas_message(wrap("{\"a\":1}").c_str(), r));                 // object where a list belongs
+  TEST_ASSERT_FALSE(parse_entities_message(wrap("[]").c_str(), r));                     // list where an object belongs
+  TEST_ASSERT_FALSE(parse_devices_message("[]", r));                                    // not an envelope
+  TEST_ASSERT_FALSE(parse_devices_message(nullptr, r));
+}
+
+void test_message_empty_result_is_an_empty_list() {
+  Registry r = registry();
+  TEST_ASSERT_TRUE(parse_areas_message(wrap("[]").c_str(), r));
+  TEST_ASSERT_EQUAL(0, (int)r.areas.size());   // replaced, not left stale
+}
+
 // ---- joins ------------------------------------------------------------------------------------------------
 void test_room_join() {
   Registry r = registry();
@@ -346,6 +379,9 @@ int main() {
   RUN_TEST(test_parse_rejects_wrong_shapes);
   RUN_TEST(test_parse_empty_lists);
   RUN_TEST(test_entity_category_uses_payload_table);
+  RUN_TEST(test_message_parsers_match_bare_parsers);
+  RUN_TEST(test_message_parsers_reject_failures_and_wrong_shapes);
+  RUN_TEST(test_message_empty_result_is_an_empty_list);
   RUN_TEST(test_room_join);
   RUN_TEST(test_name_join);
   RUN_TEST(test_group_detection);

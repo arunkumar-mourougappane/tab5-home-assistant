@@ -65,6 +65,10 @@ struct Capabilities {
 // Parses one entity state object. False if the text is not a JSON object with an entity_id.
 bool parse_capabilities(const char* json, Capabilities& out);
 
+// The same for every state in a `get_states` reply `{"id":N,"type":"result","success":true,"result":[...]}`. Only the
+// attributes the rules read are kept. Replaces `out`; false when the reply is not a successful list.
+bool parse_states_message(const char* json, std::vector<Capabilities>& out);
+
 Sheet sheet_for(const Capabilities& c);
 
 // Things the capabilities alone cannot know: other entities in the profile that belong with this one.

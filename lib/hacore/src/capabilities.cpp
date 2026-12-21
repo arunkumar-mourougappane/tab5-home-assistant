@@ -50,9 +50,9 @@ Domain domain_of(const std::string& id) {
   return Domain::Unknown;
 }
 
-bool parse_capabilities(const char* json, Capabilities& c) {
-  JsonDocument doc;
-  if (!json || deserializeJson(doc, json)) return false;
+namespace {
+
+bool fill(JsonVariantConst doc, Capabilities& c) {
   const char* id = doc["entity_id"] | "";
   if (!*id) return false;
   c = Capabilities{};
@@ -132,6 +132,38 @@ bool parse_capabilities(const char* json, Capabilities& c) {
       break;
     }
     default: break;
+  }
+  return true;
+}
+
+}  // namespace
+
+bool parse_capabilities(const char* json, Capabilities& c) {
+  JsonDocument doc;
+  if (!json || deserializeJson(doc, json)) return false;
+  return fill(doc, c);
+}
+
+bool parse_states_message(const char* json, std::vector<Capabilities>& out) {
+  if (!json) return false;
+  JsonDocument filter, outer, doc;
+  // Only the attributes fill() reads; everything else in a 200 KB reply is skipped as it is read.
+  JsonObject e = filter[0].to<JsonObject>();
+  e["entity_id"] = true;
+  e["state"] = true;
+  for (const char* k : {"supported_features", "supported_color_modes", "min_color_temp_kelvin", "max_color_temp_kelvin", "effect_list", "min_temp",
+                        "max_temp", "target_temp_step", "hvac_modes", "fan_modes", "min_humidity", "max_humidity", "available_modes", "percentage_step",
+                        "preset_modes", "fan_speed_list", "source_list", "sound_mode_list", "device_class", "friendly_name"})
+    e["attributes"][k] = true;
+  outer["success"] = true;
+  outer["result"].set(filter);
+  while (*json == ' ' || *json == '\n' || *json == '\r' || *json == '\t') json++;
+  if (*json != '{' || deserializeJson(doc, json, DeserializationOption::Filter(outer))) return false;
+  if (!(doc["success"] | false) || !doc["result"].is<JsonArrayConst>()) return false;
+  out.clear();
+  for (JsonVariantConst v : doc["result"].as<JsonArrayConst>()) {
+    Capabilities c;
+    if (fill(v, c)) out.push_back(std::move(c));
   }
   return true;
 }

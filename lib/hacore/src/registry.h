@@ -43,6 +43,12 @@ bool parse_areas(const char* json, Registry& r);
 bool parse_devices(const char* json, Registry& r);
 bool parse_entities_for_display(const char* json, Registry& r);
 
+// The same, from a whole websocket reply `{"id":N,"type":"result","success":true,"result":...}`. False when the
+// reply is not a success. The filter is applied while the reply is read, so a 100 KB device list never exists unfiltered.
+bool parse_areas_message(const char* json, Registry& r);
+bool parse_devices_message(const char* json, Registry& r);
+bool parse_entities_message(const char* json, Registry& r);
+
 // The entity's own area, else its device's, else "" (no room).
 std::string room_of(const Registry& r, const RegEntity& e);
 

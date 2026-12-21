@@ -20,6 +20,20 @@ bool load(const char* json, char want, JsonDocument& doc, JsonDocument& filter) 
   return !deserializeJson(doc, json, DeserializationOption::Filter(filter));
 }
 
+// Websocket replies wrap the list: {"id":N,"type":"result","success":true,"result":<payload>}. The same filter is
+// applied one level down, so a large registry reply is filtered while it is read, never held whole. `payload` is
+// the filtered list or object; false when the text is not a successful reply.
+bool load_message(const char* json, JsonDocument& filter, JsonDocument& doc, JsonVariantConst& payload) {
+  if (!json || first(json) != '{') return false;
+  JsonDocument outer;
+  outer["success"] = true;
+  outer["result"].set(filter);
+  if (deserializeJson(doc, json, DeserializationOption::Filter(outer))) return false;
+  if (!(doc["success"] | false)) return false;
+  payload = doc["result"];
+  return true;
+}
+
 }  // namespace
 
 const Area* Registry::area(const std::string& id) const {
@@ -36,26 +50,32 @@ int Registry::area_index(const std::string& id) const {
   return -1;
 }
 
-bool parse_areas(const char* json, Registry& r) {
-  JsonDocument filter, doc;
-  filter[0]["area_id"] = true;
-  filter[0]["name"] = true;
-  filter[0]["icon"] = true;
-  if (!load(json, '[', doc, filter)) return false;
+namespace {
+
+void fill_filter_areas(JsonDocument& f) {
+  f[0]["area_id"] = true;
+  f[0]["name"] = true;
+  f[0]["icon"] = true;
+}
+void fill_filter_devices(JsonDocument& f) {
+  for (const char* k : {"id", "name", "name_by_user", "area_id", "manufacturer", "model", "entry_type", "disabled_by"}) f[0][k] = true;
+}
+void fill_filter_entities(JsonDocument& f) {
+  f["entity_categories"] = true;
+  for (const char* k : {"ei", "di", "ai", "en", "ec", "pl", "hb", "hn"}) f["entities"][0][k] = true;
+}
+
+void take_areas(JsonVariantConst v, Registry& r) {
   r.areas.clear();
-  for (JsonObjectConst o : doc.as<JsonArrayConst>()) {
+  for (JsonObjectConst o : v.as<JsonArrayConst>()) {
     Area a{str(o["area_id"]), str(o["name"]), str(o["icon"])};
     if (!a.id.empty()) r.areas.push_back(a);
   }
-  return true;
 }
 
-bool parse_devices(const char* json, Registry& r) {
-  JsonDocument filter, doc;
-  for (const char* k : {"id", "name", "name_by_user", "area_id", "manufacturer", "model", "entry_type", "disabled_by"}) filter[0][k] = true;
-  if (!load(json, '[', doc, filter)) return false;
+void take_devices(JsonVariantConst v, Registry& r) {
   r.devices.clear();
-  for (JsonObjectConst o : doc.as<JsonArrayConst>()) {
+  for (JsonObjectConst o : v.as<JsonArrayConst>()) {
     Device d;
     d.id = str(o["id"]);
     if (d.id.empty()) continue;
@@ -68,17 +88,12 @@ bool parse_devices(const char* json, Registry& r) {
     d.disabled = !str(o["disabled_by"]).empty();
     r.devices.push_back(d);
   }
-  return true;
 }
 
-bool parse_entities_for_display(const char* json, Registry& r) {
-  JsonDocument filter, doc;
-  filter["entity_categories"] = true;
-  for (const char* k : {"ei", "di", "ai", "en", "ec", "pl", "hb", "hn"}) filter["entities"][0][k] = true;
-  if (!load(json, '{', doc, filter)) return false;
-  JsonObjectConst cats = doc["entity_categories"].as<JsonObjectConst>();
+void take_entities(JsonVariantConst v, Registry& r) {
+  JsonObjectConst cats = v["entity_categories"].as<JsonObjectConst>();
   r.entities.clear();
-  for (JsonObjectConst o : doc["entities"].as<JsonArrayConst>()) {
+  for (JsonObjectConst o : v["entities"].as<JsonArrayConst>()) {
     RegEntity e;
     e.id = str(o["ei"]);
     if (e.id.empty()) continue;
@@ -95,6 +110,55 @@ bool parse_entities_for_display(const char* json, Registry& r) {
     }
     r.entities.push_back(e);
   }
+}
+
+}  // namespace
+
+bool parse_areas(const char* json, Registry& r) {
+  JsonDocument filter, doc;
+  fill_filter_areas(filter);
+  if (!load(json, '[', doc, filter)) return false;
+  take_areas(doc, r);
+  return true;
+}
+bool parse_devices(const char* json, Registry& r) {
+  JsonDocument filter, doc;
+  fill_filter_devices(filter);
+  if (!load(json, '[', doc, filter)) return false;
+  take_devices(doc, r);
+  return true;
+}
+bool parse_entities_for_display(const char* json, Registry& r) {
+  JsonDocument filter, doc;
+  fill_filter_entities(filter);
+  if (!load(json, '{', doc, filter)) return false;
+  take_entities(doc, r);
+  return true;
+}
+
+// A filter keeps an empty list as `[]` and turns a wrong-shaped `result` into null, so a missing array is a failure.
+bool parse_areas_message(const char* json, Registry& r) {
+  JsonDocument filter, doc;
+  JsonVariantConst p;
+  fill_filter_areas(filter);
+  if (!load_message(json, filter, doc, p) || !p.is<JsonArrayConst>()) return false;
+  take_areas(p, r);
+  return true;
+}
+bool parse_devices_message(const char* json, Registry& r) {
+  JsonDocument filter, doc;
+  JsonVariantConst p;
+  fill_filter_devices(filter);
+  if (!load_message(json, filter, doc, p) || !p.is<JsonArrayConst>()) return false;
+  take_devices(p, r);
+  return true;
+}
+bool parse_entities_message(const char* json, Registry& r) {
+  JsonDocument filter, doc;
+  JsonVariantConst p;
+  fill_filter_entities(filter);
+  if (!load_message(json, filter, doc, p) || !p.is<JsonObjectConst>()) return false;
+  take_entities(p, r);
   return true;
 }
 
