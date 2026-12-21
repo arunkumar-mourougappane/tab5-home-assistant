@@ -193,6 +193,18 @@ void loop() {
   const hows::HaClient::Status st = g_client.status();
   const bool live = st.live;
 
+  // Log every change of connection state or error, with the time, so an HA restart can be read back afterwards.
+  static hacore::SessionState seen_state = hacore::SessionState::Idle;
+  static hacore::SessionError seen_error = hacore::SessionError::None;
+  static uint32_t seen_attempts = 0;
+  if (st.state != seen_state || st.error != seen_error || st.attempts != seen_attempts) {
+    Serial.printf("[probe] t+%us %-11s error %-16s attempts %u stale %d entities %u\n", (unsigned)((now - g_t0) / 1000), state_name(st.state), error_name(st.error),
+                  (unsigned)st.attempts, st.stale, (unsigned)g_client.entity_count());
+    seen_state = st.state;
+    seen_error = st.error;
+    seen_attempts = st.attempts;
+  }
+
   // What the UI does each frame: see whether anything changed, then read an entity.
   const uint32_t v = g_client.version();
   if (v != last_version) { last_version = v; versions++; changed_total += g_client.take_changes().size(); }

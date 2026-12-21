@@ -161,6 +161,7 @@ Serial lines the gallery prints, and what they mean:
 | Probe memory | peak about 150 KB of internal heap and 220 KB of PSRAM while the registries are held; both are freed after the profile is built. Allocations over 4 KB go to PSRAM |
 | Reconnect (probe, fault injection) | socket cut under a live session: live again in 1.2 s (1 s backoff plus handshake and snapshot); Wi-Fi off for 8 s: live 1.7 s after it returns, last states shown as stale meanwhile; internal heap the same after both (no leak seen) |
 | UI reads while the client runs (probe) | one core-1 loop copies an entity with its capabilities about 800 times a second for 100 s, across three snapshots: slowest read 0.9 ms, so the lock is not felt. A read that lands inside a snapshot apply waits for it (tens of ms at most). With HA unreachable at boot the task sits in backoff and reads stay at 40 us |
+| Home Assistant restart (probe) | the session reconnected on its own and the store refilled; see section 7 for what was not captured |
 | Core-0 task cost | the task stack (16 KB) and its socket buffers: internal heap 348 KB free while live with 67 entities, the same after a forced reconnect and after losing Wi-Fi |
 | State store memory | 67 entities cost about 53 KB of internal heap on the device. Unfiltered, with the default document growth, it was 135 KB, which would not fit beside the two display strips; fixed by keeping only the attributes the panel uses and shrinking each document |
 | `subscribe_entities` | request for 67 ids is 2.3 KB; the first event is a 26 KB snapshot, applied to the store in 32 ms; later diffs are 200 to 240 bytes and apply in 0.3 to 0.4 ms; ping round trip 5 to 20 ms |
@@ -171,8 +172,12 @@ M0's decision: **LVGL on Arduino, no PPA.** Revisit only if a screen the design 
 
 ## 7. Not verified yet
 
-- **Reconnect, partly.** A cut socket and 8 s without Wi-Fi recover on the device. An HA restart (the server answering 503 or
-  refusing for a minute), a token revoked while live, an access point that is up but has no route, and a multi-hour soak are untested.
+- **Reconnect, mostly.** A cut socket, 8 s without Wi-Fi and a real `homeassistant.restart` all recover on the device
+  without a reflash. The restart was observed only at its end: the probe was live again with 65 of 67 entities about 20 s
+  after the request, 67 a few seconds later as HA finished loading, and the slowest UI read in that window was 14.7 ms. The
+  transition timeline (backoff steps, auth, subscribe) was not captured; the probe now logs it. Not tried: a token revoked
+  while live, an access point that is up but has no route, and a multi-hour soak (a 340 s idle run showed no drift:
+  reads steady at 797 per second, internal heap flat).
 - **Diff events.** The device applied 13 live entity changes in a 60 s probe run without an error. Attribute removal (`"-"`),
   entity removal (`"r"`) and the Sensi feature switch are covered by host tests on made-up events, not seen live.
 - **Real touch on the thermostat dial** (`touches=0` in every capture): the angle-to-temperature
