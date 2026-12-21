@@ -11,6 +11,22 @@ void note(std::vector<std::string>* changed, const std::string& id) {
 
 }  // namespace
 
+const std::vector<const char*>& stored_attributes() {
+  static const std::vector<const char*> k = [] {
+    std::vector<const char*> v = capability_attributes();
+    // What the sheets show and change: light, climate, humidifier, fan, vacuum and media player state.
+    for (const char* a : {"brightness", "color_mode", "color_temp_kelvin", "hs_color", "rgb_color", "effect",                   //
+                          "temperature", "current_temperature", "target_temp_low", "target_temp_high", "hvac_action", "fan_mode",  //
+                          "humidity", "current_humidity", "mode", "action", "percentage", "preset_mode", "direction",             //
+                          "battery_level", "fan_speed", "status", "volume_level", "is_volume_muted", "media_title", "media_artist",  //
+                          "media_duration", "media_position", "media_position_updated_at", "media_content_type", "source", "sound_mode",
+                          "shuffle", "app_name", "unit_of_measurement"})
+      v.push_back(a);
+    return v;
+  }();
+  return k;
+}
+
 bool StateStore::apply_event(const char* msg, std::vector<std::string>* changed) {
   if (!msg) return false;
   while (*msg == ' ' || *msg == '\n' || *msg == '\r' || *msg == '\t') msg++;
@@ -20,10 +36,12 @@ bool StateStore::apply_event(const char* msg, std::vector<std::string>* changed)
   filter["type"] = true;
   JsonObject ev = filter["event"].to<JsonObject>();
   ev["a"]["*"]["s"] = true;
-  ev["a"]["*"]["a"] = true;
   ev["c"]["*"]["+"]["s"] = true;
-  ev["c"]["*"]["+"]["a"] = true;
-  ev["c"]["*"]["-"]["a"] = true;
+  ev["c"]["*"]["-"]["a"] = true;   // names of removed attributes: removing one that was never stored is harmless
+  for (const char* k : stored_attributes()) {
+    ev["a"]["*"]["a"][k] = true;
+    ev["c"]["*"]["+"]["a"][k] = true;
+  }
   ev["r"] = true;
   if (deserializeJson(doc, msg, DeserializationOption::Filter(filter))) return false;
   if (strcmp(doc["type"] | "", "event") != 0 || !doc["event"].is<JsonObjectConst>()) return false;
@@ -34,6 +52,7 @@ bool StateStore::apply_event(const char* msg, std::vector<std::string>* changed)
     st.state = kv.value()["s"] | "";
     st.attrs.clear();
     if (kv.value()["a"].is<JsonObjectConst>()) st.attrs.set(kv.value()["a"]);
+    st.attrs.shrinkToFit();   // a document grows by doubling: left alone, each entity held about 5 KB for 0.4 KB of data
     note(changed, kv.key().c_str());
   }
   for (JsonPairConst kv : e["c"].as<JsonObjectConst>()) {
@@ -45,6 +64,7 @@ bool StateStore::apply_event(const char* msg, std::vector<std::string>* changed)
     for (JsonPairConst a : plus["a"].as<JsonObjectConst>()) st.attrs[a.key().c_str()] = a.value();
     for (JsonVariantConst k : kv.value()["-"]["a"].as<JsonArrayConst>())
       if (k.is<const char*>()) st.attrs.remove(k.as<const char*>());
+    if (!plus["a"].isNull() || !kv.value()["-"]["a"].isNull()) st.attrs.shrinkToFit();
     note(changed, kv.key().c_str());
   }
   for (JsonVariantConst id : e["r"].as<JsonArrayConst>()) {

@@ -136,6 +136,14 @@ bool fill(const char* id, const char* state, JsonObjectConst a, Capabilities& c)
 
 }  // namespace
 
+const std::vector<const char*>& capability_attributes() {
+  static const std::vector<const char*> k = {"supported_features", "supported_color_modes", "min_color_temp_kelvin", "max_color_temp_kelvin", "effect_list",
+                                             "min_temp", "max_temp", "target_temp_step", "hvac_modes", "fan_modes", "min_humidity", "max_humidity",
+                                             "available_modes", "percentage_step", "preset_modes", "fan_speed_list", "source_list", "sound_mode_list",
+                                             "device_class", "friendly_name"};
+  return k;
+}
+
 bool parse_capabilities(const char* json, Capabilities& c) {
   JsonDocument doc;
   if (!json || deserializeJson(doc, json)) return false;
@@ -153,10 +161,7 @@ bool parse_states_message(const char* json, std::vector<Capabilities>& out) {
   JsonObject e = filter[0].to<JsonObject>();
   e["entity_id"] = true;
   e["state"] = true;
-  for (const char* k : {"supported_features", "supported_color_modes", "min_color_temp_kelvin", "max_color_temp_kelvin", "effect_list", "min_temp",
-                        "max_temp", "target_temp_step", "hvac_modes", "fan_modes", "min_humidity", "max_humidity", "available_modes", "percentage_step",
-                        "preset_modes", "fan_speed_list", "source_list", "sound_mode_list", "device_class", "friendly_name"})
-    e["attributes"][k] = true;
+  for (const char* k : capability_attributes()) e["attributes"][k] = true;
   outer["success"] = true;
   outer["result"].set(filter);
   while (*json == ' ' || *json == '\n' || *json == '\r' || *json == '\t') json++;

@@ -64,6 +64,9 @@ struct Capabilities {
   bool door = false;             // device_class door, window, opening or garage_door
 };
 
+// The attribute names parse_capabilities() and capabilities_of() read. Anything that stores attributes must keep these.
+const std::vector<const char*>& capability_attributes();
+
 // Parses one entity state object. False if the text is not a JSON object with an entity_id.
 bool parse_capabilities(const char* json, Capabilities& out);
 

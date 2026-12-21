@@ -150,6 +150,31 @@ void test_capabilities_match_the_one_shot_parser() {
   TEST_ASSERT_TRUE(a.door);
 }
 
+void test_unused_attributes_are_not_stored() {
+  StateStore s;
+  TEST_ASSERT_TRUE(s.apply_event(R"({"type":"event","event":{"a":{"scene.relax":{"s":"unknown","a":{"entity_id":["light.a","light.b","light.c"],
+    "friendly_name":"Relax","icon":"mdi:x","entity_picture":"/local/very/long/url.png","restored":true}}}}})"));
+  const EntityState* e = s.find("scene.relax");
+  TEST_ASSERT_TRUE(e->attrs["entity_id"].isNull());
+  TEST_ASSERT_TRUE(e->attrs["entity_picture"].isNull());
+  TEST_ASSERT_TRUE(e->attrs["restored"].isNull());
+  TEST_ASSERT_EQUAL_STRING("Relax", e->attrs["friendly_name"]);
+  // The same filter applies to diffs.
+  TEST_ASSERT_TRUE(s.apply_event(R"({"type":"event","event":{"c":{"scene.relax":{"+":{"a":{"entity_picture":"/x.png","friendly_name":"Relax 2"}}}}}})"));
+  TEST_ASSERT_TRUE(e->attrs["entity_picture"].isNull());
+  TEST_ASSERT_EQUAL_STRING("Relax 2", e->attrs["friendly_name"]);
+}
+
+void test_every_attribute_the_rules_read_is_stored() {
+  // Each name capabilities reads must survive the store, or capabilities() would quietly lose a control.
+  const auto& kept = stored_attributes();
+  for (const char* need : capability_attributes()) {
+    bool found = false;
+    for (const char* k : kept) found = found || !strcmp(k, need);
+    TEST_ASSERT_TRUE_MESSAGE(found, need);
+  }
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_snapshot_loads_state_and_attributes);
@@ -164,6 +189,8 @@ int main() {
   RUN_TEST(test_snapshot_replaces_an_entity_it_already_had);
   RUN_TEST(test_non_events_and_garbage_leave_the_store_alone);
   RUN_TEST(test_clear_for_reconnect);
+  RUN_TEST(test_unused_attributes_are_not_stored);
+  RUN_TEST(test_every_attribute_the_rules_read_is_stored);
   RUN_TEST(test_capabilities_follow_a_mode_change);
   RUN_TEST(test_capabilities_match_the_one_shot_parser);
   return UNITY_END();
