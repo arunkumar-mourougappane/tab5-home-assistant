@@ -636,6 +636,8 @@ void sheet_tall(Sheet* s) {
   lv_obj_set_height(s->sheet, 640);   // 16 px past the screen's bottom edge, so only the top corners show
   lv_obj_set_style_translate_y(s->sheet, s->travel, 0);
   for (int i = 0; i < 4; i++) if (s->panes[i]) lv_obj_set_height(s->panes[i], 720 - 96 - 88);
+  lv_obj_set_pos(s->scrim, 0, 88);          // leave the top ribbon bright: it carries the connection status
+  lv_obj_set_height(s->scrim, 720 - 88);
 }
 
 void sheet_pin(Sheet* s) {

@@ -12,6 +12,7 @@ namespace {
 constexpr int kMaxTiles = 24;   // per room: a tile is about 7 objects and 2.5 KB of internal heap
 constexpr int kMaxRooms = 18;
 constexpr int kTileW = 396, kTileH = 148, kGap = 14, kGridY = 100;
+constexpr int kPaneH = 720 - 96 - 88;   // the tall sheet's body (sheet_tall)
 
 struct Tile {
   lv_obj_t *box, *icon, *name, *state, *bar, *more;
@@ -290,20 +291,28 @@ void home_open_room(int card) {
   sheet_tall(g_modal);
   g_modal->on_closed = modal_closed;
   sheet_sub(g_modal, "%d devices", g_cards[card].count);
-  sheet_status(g_modal, g_status_text.c_str(), !g_online);
+  lv_obj_add_flag(g_modal->status, LV_OBJ_FLAG_HIDDEN);   // the top ribbon says it; not repeated here
+  lv_obj_add_flag(g_modal->dot, LV_OBJ_FLAG_HIDDEN);
   lv_obj_t* pane = g_modal->panes[0];
   lv_obj_t* grid = lv_obj_create(pane);
   lv_obj_remove_style_all(grid);
   lv_obj_set_pos(grid, 32, 8);
-  lv_obj_set_size(grid, 1216, lv_obj_get_height(pane) - 8);
+  lv_obj_set_size(grid, 1216, kPaneH - 8);   // not lv_obj_get_height(pane): that is stale until the next layout pass
   lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW_WRAP);
   lv_obj_set_style_pad_row(grid, kGap, 0);
   lv_obj_set_style_pad_column(grid, kGap, 0);
   lv_obj_set_scroll_dir(grid, LV_DIR_VER);
   lv_obj_set_scrollbar_mode(grid, LV_SCROLLBAR_MODE_OFF);
   build_tiles(grid, card);
-  g_room_veil = make_veil(pane, 0, 0, 1280, lv_obj_get_height(pane), K_SHEET);
+  g_room_veil = make_veil(pane, 0, 0, 1280, kPaneH, K_SHEET);
   if (g_online) lv_obj_add_flag(g_room_veil, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_update_layout(pane);
+  if (!g_tiles.empty()) {
+    lv_area_t a, g;
+    lv_obj_get_coords(g_tiles[0].box, &a);
+    lv_obj_get_coords(grid, &g);
+    Serial.printf("[home] room %d: %u tiles; grid y %d..%d, first tile x %d y %d..%d\n", card, (unsigned)g_tiles.size(), (int)g.y1, (int)g.y2, (int)a.x1, (int)a.y1, (int)a.y2);
+  }
   sheet_open(g_modal);
 }
 
@@ -328,7 +337,6 @@ void home_status(const char* text, bool online) {
   lv_obj_set_style_bg_color(g_dot, online ? K_MINT : K_CORAL, 0);
   if (online) lv_obj_add_flag(g_veil, LV_OBJ_FLAG_HIDDEN); else lv_obj_remove_flag(g_veil, LV_OBJ_FLAG_HIDDEN);
   if (g_modal) {
-    sheet_status(g_modal, g_status_text.c_str(), !online);
     if (g_room_veil) { if (online) lv_obj_add_flag(g_room_veil, LV_OBJ_FLAG_HIDDEN); else lv_obj_remove_flag(g_room_veil, LV_OBJ_FLAG_HIDDEN); }
   }
 }

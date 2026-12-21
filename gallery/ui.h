@@ -109,7 +109,7 @@ Sheet* sheet_new(lv_obj_t* root, const char* icon, lv_color_t icolor, const char
 extern int ui_open_mode;                      // 0 fade scrim + slide 300 ms, 1 static scrim + slide 220 ms (default), 2 instant
 void sheet_open(Sheet* s);
 void sheet_destroy(Sheet* s);                 // delete the sheet's objects and the Sheet itself; not from inside its own event or animation callback
-void sheet_tall(Sheet* s);                    // a taller sheet (624 px, top at y 96) for lists; call before sheet_open
+void sheet_tall(Sheet* s);                    // a taller sheet (624 px, top at y 96) for lists, with the top 88 px left undimmed; call before sheet_open
 void sheet_pin(Sheet* s);                     // a sheet that is the whole app: no close button, the scrim does not close it
 void sheet_close(Sheet* s);                   // slide down 200 ms, scrim out; also bound to the close button and the scrim
 void sheet_tab(Sheet* s, int i);              // show pane i (does not call on_tab)
