@@ -10,7 +10,7 @@
 
 namespace hacore {
 
-enum class Domain { Unknown, Light, Climate, Humidifier, Fan, Vacuum, MediaPlayer, BinarySensor, Switch };
+enum class Domain { Unknown, Light, Climate, Humidifier, Fan, Vacuum, MediaPlayer, BinarySensor, Switch, Scene };
 
 Domain domain_of(const std::string& entity_id);
 
@@ -22,6 +22,7 @@ struct Capabilities {
   std::string entity_id;
   unsigned long features = 0;
   std::string state;
+  std::string friendly_name;     // attributes.friendly_name, the last-resort display name
 
   // light
   bool onoff_only = false;       // supported_color_modes == ["onoff"] (a smart plug)

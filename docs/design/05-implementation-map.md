@@ -12,7 +12,7 @@ what the next piece is. Update it when a milestone moves.
 | Asset pipeline (not a milestone, M0 prerequisite) | **Done** | 12 text fonts + 2 clock fonts + 111 icon images generated and checked on the device. |
 | Device control sheets (part of M4 UI) | **Prototype done** | 10 sheets in `gallery/`, audited for touch size and contrast on the device. No Home Assistant wiring. |
 | M1 · WebSocket client, auth, registry dump | Not started | |
-| M2 · Profile, registry joins, capability rules (host-testable) | **Started** (first slice done: capability rules and setpoint logic in `lib/hacore`) | §4 is the rule table it implements. Still to do: profile parsing and the registry joins. |
+| M2 · Profile, registry joins, capability rules (host-testable) | **Host-side done** (`lib/hacore`: capability rules, setpoint logic, registry parsing and joins, device suggestions, profile JSON) | §4 is the rule table. Not yet used by the firmware: `env:tab5` is still the old dashboard, and the websocket client that feeds it (M1) is not written. |
 | M3 · Provisioning UI | Not started | Mockup only. |
 | M4 · Dashboard on live state | Not started | Gallery toolkit is the starting point. |
 | M5, M6 | Not started | |
@@ -44,8 +44,10 @@ gallery/                On-device test bench, builds as env:gallery. Not the pro
   main.cpp              Runner: cycles scenes, logs fps / heap over serial
 
 lib/hacore/             Pure C++, no Arduino. Done: capability rules (§4), sheet and tab selection, thermostat
-                        setpoint rules (the gallery calls these). To do: profile, registry joins.
-test/test_hacore/       Unity tests on synthetic entity JSON (24 cases), run with `pio test -e native`
+                        setpoint rules (the gallery calls these), registry parsing and joins (room, name, group),
+                        device suggestions (hide and duplicate rules), profile JSON with repair and round-trip.
+test/test_hacore/       Unity: capability rules and setpoints (24 cases)
+test/test_profile/      Unity: registry, suggestions, profile (24 cases). `pio test -e native` runs both
 ```
 
 Status words: **legacy** is replaced later, **generated** is rebuilt by a tool, **gallery** is a bench
@@ -154,7 +156,22 @@ M0's decision: **LVGL on Arduino, no PPA.** Revisit only if a screen the design 
   your reports, not by me. 22 px text legibility at the real viewing distance is open.
 - **Service names and the Sensi minimum gap** (the thermostat runs 72/74, so 2 °F is accepted; the
   smaller limit is untested).
-- **Scene-to-room mapping** assumes the room name prefix on the scene id; not checked against the registry.
+- **Scene-to-room mapping:** now read from the registry (scene entities sit on the Hue room device,
+  which has the area). Checked against the live snapshot (32 scenes), not against rooms edited later.
 - **Auto-mode ranges:** HA reports 45 to 99 in Auto; whether the device really accepts above 80 is unknown.
 - M1 questions from [02 §7](02-architecture.md): `esp_websocket_client` availability, the C6 Wi-Fi
   SDIO issues, token storage.
+
+### `lib/hacore` limits (M2)
+
+Checked by running the parsers over a live registry snapshot (219 entities, 55 devices, 6 areas, 222 states):
+every payload parses, 67 of 69 candidates are offered, 2 are hidden as duplicates, and the profile round-trips.
+Not done:
+
+- **Area icons** are copied as the raw HA name (`mdi:sofa`). Mapping them to the generated icon set is UI work.
+- **Unknown profile fields** are kept at the top level only. Extra fields inside `panel`, `ha` or an entity are dropped on save.
+- **States without a registry entry** (no unique id) are not offered, because they have no room or device.
+- **Switch entities** are not tiles. Same-device siblings for the Settings tab (`Extras.siblings`) are not computed yet.
+- **Duplicates** are detected by name across integrations. A TV that exposes three players keeps the one with the most
+  features and takes a room from a duplicate; whether that is the one you want to control is a UI choice not yet offered.
+- **No websocket client yet.** Registry payloads are tested from saved JSON, not fetched by the firmware.

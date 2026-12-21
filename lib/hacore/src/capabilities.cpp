@@ -46,6 +46,7 @@ Domain domain_of(const std::string& id) {
   if (d == "media_player") return Domain::MediaPlayer;
   if (d == "binary_sensor") return Domain::BinarySensor;
   if (d == "switch") return Domain::Switch;
+  if (d == "scene") return Domain::Scene;
   return Domain::Unknown;
 }
 
@@ -59,6 +60,7 @@ bool parse_capabilities(const char* json, Capabilities& c) {
   c.domain = domain_of(c.entity_id);
   c.state = doc["state"] | "";
   JsonObjectConst a = doc["attributes"].as<JsonObjectConst>();
+  c.friendly_name = a["friendly_name"] | "";
   c.features = a["supported_features"] | 0UL;
   const unsigned long f = c.features;
 
