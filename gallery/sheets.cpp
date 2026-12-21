@@ -555,8 +555,11 @@ static void thermo_setup(lv_obj_t* root) {
   lv_obj_set_style_text_align(t_val, LV_TEXT_ALIGN_CENTER, 0);
   static const Item pair[] = {{"72°", "Heat", nullptr}, {"74°", "Cool", nullptr}};
   GroupSpec ps;
-  // Two stacked rows inside the dial: label left, value right. Narrow enough to clear the ring (inner radius 123 px).
-  ps.x = 73; ps.y = 73; ps.w = 216; ps.cols = 1; ps.bh = 72; ps.gy = 8; ps.font = &tab5_inter_b_40; ps.accent = K_TEXT; ps.on_fg = K_DARK; ps.radius = 20;
+  // Two stacked rows inside the dial: label left, value right. They must clear the ring, whose inner radius is 123 px.
+  // A 72 px row keeps the touch floor, so the rows are 192 wide: the rounded corner (radius 20) then reaches
+  // sqrt((96-20)^2 + (76-20)^2) + 20 = 114 px from the centre, 9 px inside the ring. At 216 wide it reached 124 and
+  // covered the ring (seen on the panel).
+  ps.x = 85; ps.y = 73; ps.w = 192; ps.cols = 1; ps.bh = 72; ps.gy = 8; ps.font = &tab5_inter_b_40; ps.accent = K_TEXT; ps.on_fg = K_DARK; ps.radius = 20;
   ps.sub_first = true; ps.spread = true;
   t_pair = ui_group(p, pair, 2, 0, ps, t_sel_cb, nullptr);
   t_now = ui_label(p, "", &tab5_inter_m_26, K_DIM, 36, 204);
