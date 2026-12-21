@@ -94,16 +94,19 @@ lv_obj_t* ui_stepper_row(lv_obj_t* p, int x, int y, int w, const char* label, lv
 lv_obj_t* ui_bar_row(lv_obj_t* p, int x, int y, int w, const char* label, const char* value, int pct, lv_color_t c);
 
 // ---- sheet frame ------------------------------------------------------------------------------------
+struct Sheet;
 struct Sheet {
   lv_obj_t* scrim; lv_obj_t* sheet; lv_obj_t* icon; lv_obj_t* name; lv_obj_t* sub; lv_obj_t* status; lv_obj_t* close;
   lv_obj_t* tabs; lv_obj_t* panes[4]; int ntabs; int cur; lv_obj_t* dot;
   void (*on_tab)(int);
   bool closed;
+  void (*on_closed)(Sheet*);   // called when the close animation ends (not for sheet_pin'd sheets)
 };
 Sheet* sheet_new(lv_obj_t* root, const char* icon, lv_color_t icolor, const char* name, const char* const* tabs, int ntabs,
                  void (*on_tab)(int));
 extern int ui_open_mode;                      // 0 fade scrim + slide 300 ms, 1 static scrim + slide 220 ms (default), 2 instant
 void sheet_open(Sheet* s);
+void sheet_destroy(Sheet* s);                 // delete the sheet's objects and the Sheet itself; not from inside its own event or animation callback
 void sheet_pin(Sheet* s);                     // a sheet that is the whole app: no close button, the scrim does not close it
 void sheet_close(Sheet* s);                   // slide down 200 ms, scrim out; also bound to the close button and the scrim
 void sheet_tab(Sheet* s, int i);              // show pane i (does not call on_tab)

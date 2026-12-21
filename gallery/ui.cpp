@@ -599,9 +599,21 @@ void sheet_close(Sheet* s) {
   lv_anim_set_values(&a, 0, 520);
   lv_anim_set_duration(&a, 200);
   lv_anim_set_path_cb(&a, lv_anim_path_ease_in);
+  lv_anim_set_user_data(&a, s);
+  lv_anim_set_completed_cb(&a, [](lv_anim_t* an) {
+    Sheet* sh = (Sheet*)lv_anim_get_user_data(an);
+    if (sh->on_closed) sh->on_closed(sh);
+  });
   lv_anim_start(&a);
   lv_obj_set_style_opa(s->scrim, 0, 0);   // scrim goes at once: a fade would repaint the whole screen every frame
   lv_obj_remove_flag(s->scrim, LV_OBJ_FLAG_CLICKABLE);
+}
+
+void sheet_destroy(Sheet* s) {
+  lv_anim_delete(s->sheet, nullptr);
+  lv_obj_delete(s->sheet);
+  lv_obj_delete(s->scrim);
+  lv_free(s);
 }
 
 void sheet_pin(Sheet* s) {

@@ -33,7 +33,9 @@ struct ThermoHooks {
   void (*setpoint)(int mode, int lo, int hi);      // sent when the finger lifts or 0.7 s after the last +/- tap
   void (*fan)(int fan);                            // 0 auto, 1 on, 2 circulate
 };
-void thermo_live_show(lv_obj_t* root, const char* name, const ThermoHooks& hooks);
+// pinned: the sheet is the whole app (no close button). Not pinned: it opens over another screen, has a close button, and
+// is deleted after it closes; live_sheet_on_closed() is told.
+void thermo_live_show(lv_obj_t* root, const char* name, const ThermoHooks& hooks, bool pinned = true);
 void thermo_live_apply(const hacore::ClimateView& view);
 // `text` is the header status (nullptr: "Connected"). While not online the controls are covered by a veil, the readings
 // show as last known, and a tap says the change was not sent.
@@ -54,6 +56,9 @@ struct LampHooks {
   void (*hs)(int hue, int sat);
   void (*effect)(int index);
 };
-void lamp_live_show(lv_obj_t* root, const char* name, const hacore::Capabilities& caps, const LampHooks& hooks);
+void lamp_live_show(lv_obj_t* root, const char* name, const hacore::Capabilities& caps, const LampHooks& hooks, bool pinned = true);
+void live_sheet_on_closed(void (*cb)());   // after a not-pinned live sheet has closed and been deleted
+bool live_sheet_open();
+void live_sheet_close();                   // as the close button does; a no-op when no live sheet is open
 void lamp_live_apply(const hacore::LightView& view);
 void lamp_live_status(const char* text, bool online);

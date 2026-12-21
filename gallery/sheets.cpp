@@ -532,14 +532,19 @@ static lv_obj_t* t_arc_make(lv_obj_t* p, bool knob_only) {
 // Header of a sheet that is the whole app: a larger status line with room for "Reconnecting…", a larger sub-title for
 // notes, and no close button. The dot stays where the sheet frame puts it (x 966, right of the tab bar, which ends at 950)
 // and the text starts right after it; the label runs to the right edge now that the close button is gone.
-static const int LIVE_STATUS_W = 270;
+//
+// A sheet opened over the home screen (not pinned) keeps its close button, so the status keeps the frame's 22 px font and
+// the 184 px up to that button; the home screen's top bar shows the connection in 26 px above the sheet.
+static bool live_pinned = true;
+static int g_status_w = 270;
 static void live_header(Sheet* s) {
-  lv_obj_set_style_text_font(s->status, &tab5_inter_m_26, 0);
-  lv_obj_set_pos(s->status, 990, 28);
-  lv_obj_set_width(s->status, LIVE_STATUS_W);
+  g_status_w = live_pinned ? 270 : 184;
+  if (live_pinned) lv_obj_set_style_text_font(s->status, &tab5_inter_m_26, 0);
+  lv_obj_set_pos(s->status, 990, live_pinned ? 28 : 30);
+  lv_obj_set_width(s->status, g_status_w);
   lv_obj_set_style_text_align(s->status, LV_TEXT_ALIGN_LEFT, 0);
   lv_obj_set_style_text_font(s->sub, &tab5_inter_m_26, 0);
-  sheet_pin(s);
+  if (live_pinned) sheet_pin(s);
 }
 
 static void thermo_setup(lv_obj_t* root) {
@@ -660,12 +665,24 @@ void scene_sh_thermostat(lv_obj_t* root) { t_start_auto = false; run_sheet(root,
 void scene_sh_thermo_auto(lv_obj_t* root) { t_start_auto = true; run_sheet(root, "thermo_auto", thermo_setup, thermo_step); }
 
 // ---- thermostat, live ---------------------------------------------------------------------------------------
-void thermo_live_show(lv_obj_t* root, const char* name, const ThermoHooks& hooks) {
+// ---- opening and closing a live sheet over another screen ---------------------------------------------------------
+static int g_live_kind = 0;                  // 0 none, 1 thermostat, 2 lamp
+static void (*g_closed_cb)() = nullptr;
+void live_sheet_on_closed(void (*cb)()) { g_closed_cb = cb; }
+bool live_sheet_open() { return g_live_kind != 0; }
+void live_sheet_close() { if (g_live_kind != 0 && g_sh && !g_sh->closed) sheet_close(g_sh); }
+
+static void live_closed(Sheet*);
+
+void thermo_live_show(lv_obj_t* root, const char* name, const ThermoHooks& hooks, bool pinned) {
+  live_pinned = pinned;
   t_hk = hooks;
   t_live_on = true;
   t_start_auto = false;
   thermo_setup(root);
   lv_label_set_text(g_sh->name, name);
+  g_live_kind = 1;
+  if (!pinned) g_sh->on_closed = live_closed;
   thermo_live_status("Connecting…", false);
   sheet_open(g_sh);
 }
@@ -707,7 +724,7 @@ int thermo_live_status_width(const char* text) {
   lv_obj_update_layout(g_sh->status);
   const int w = lv_obj_get_width(g_sh->status);
   lv_label_set_text(g_sh->status, keep);
-  lv_obj_set_width(g_sh->status, LIVE_STATUS_W);
+  lv_obj_set_width(g_sh->status, g_status_w);
   return w;
 }
 
@@ -863,7 +880,31 @@ static void l_tick(lv_timer_t*) {
   }
 }
 
-void lamp_live_show(lv_obj_t* root, const char* name, const hacore::Capabilities& caps, const LampHooks& hooks) {
+static void live_destroy(void*) {
+  if (g_live_kind == 1) {
+    if (t_tick_timer) lv_timer_delete(t_tick_timer);
+    if (t_commit_timer) lv_timer_delete(t_commit_timer);
+    t_tick_timer = t_commit_timer = nullptr;
+    t_live_on = false;
+    t_veil = nullptr;
+    t_pending = false;
+  } else if (g_live_kind == 2) {
+    if (l_tick_timer) lv_timer_delete(l_tick_timer);
+    l_tick_timer = nullptr;
+    l_veil = nullptr;
+    l_pending = false;
+  }
+  ui_on_blocked = nullptr;
+  if (g_sh) sheet_destroy(g_sh);
+  g_sh = nullptr;
+  g_live_kind = 0;
+  if (g_closed_cb) g_closed_cb();
+}
+// Called at the end of the close animation, inside it: delete the objects on the next tick instead.
+static void live_closed(Sheet*) { lv_async_call(live_destroy, nullptr); }
+
+void lamp_live_show(lv_obj_t* root, const char* name, const hacore::Capabilities& caps, const LampHooks& hooks, bool pinned) {
+  live_pinned = pinned;
   l_hk = hooks;
   l_caps = caps;
   l_online = l_pending = l_on = l_have_last = false;
@@ -923,6 +964,8 @@ void lamp_live_show(lv_obj_t* root, const char* name, const hacore::Capabilities
   lv_obj_add_event_cb(l_veil, [](lv_event_t*) { l_note("Not sent: no connection"); }, LV_EVENT_CLICKED, nullptr);
   l_tick_timer = lv_timer_create(l_tick, 250, nullptr);
   l_refresh();
+  g_live_kind = 2;
+  if (!pinned) g_sh->on_closed = live_closed;
   lamp_live_status("Connecting…", false);
   sheet_open(g_sh);
 }
