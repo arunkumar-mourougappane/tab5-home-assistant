@@ -1,0 +1,99 @@
+// Tile text and tap actions; ids and values are made up.
+#include <unity.h>
+
+#include "tile_view.h"
+
+using namespace hacore;
+
+void setUp() {}
+void tearDown() {}
+
+static TileState ts(Kind k, const char* state, const char* attrs = "{}") {
+  static JsonDocument doc;
+  doc.clear();
+  TEST_ASSERT_FALSE(deserializeJson(doc, attrs));
+  return tile_state(k, state, doc.as<JsonObjectConst>());
+}
+
+void test_light_on_off_and_brightness() {
+  TileState on = ts(Kind::Light, "on", R"({"brightness":128})");
+  TEST_ASSERT_TRUE(on.available);
+  TEST_ASSERT_TRUE(on.on);
+  TEST_ASSERT_EQUAL_STRING("On · 50%", on.text.c_str());
+  TEST_ASSERT_EQUAL(50, on.level);
+  TileState off = ts(Kind::Light, "off", R"({"brightness":null})");
+  TEST_ASSERT_FALSE(off.on);
+  TEST_ASSERT_EQUAL_STRING("Off", off.text.c_str());
+  TEST_ASSERT_EQUAL(-1, off.level);
+  TEST_ASSERT_EQUAL_STRING("On", ts(Kind::Light, "on").text.c_str());   // no brightness reported
+  TEST_ASSERT_EQUAL(1, ts(Kind::Light, "on", R"({"brightness":1})").level);
+}
+
+void test_unavailable_and_unknown_are_not_off() {
+  for (const char* s : {"unavailable", "unknown", ""}) {
+    TileState t = ts(Kind::Light, s);
+    TEST_ASSERT_FALSE(t.available);
+    TEST_ASSERT_FALSE(t.on);
+    TEST_ASSERT_EQUAL_STRING("Unavailable", t.text.c_str());
+  }
+}
+
+void test_other_kinds() {
+  TEST_ASSERT_EQUAL_STRING("On", ts(Kind::Plug, "on").text.c_str());
+  TEST_ASSERT_EQUAL_STRING("On · 40%", ts(Kind::Fan, "on", R"({"percentage":40})").text.c_str());
+  TEST_ASSERT_EQUAL_STRING("On · 55%", ts(Kind::Humidifier, "on", R"({"humidity":55})").text.c_str());
+  TEST_ASSERT_EQUAL_STRING("Off", ts(Kind::Humidifier, "off", R"({"humidity":55})").text.c_str());
+  TEST_ASSERT_EQUAL_STRING("Playing", ts(Kind::Media, "playing").text.c_str());
+  TEST_ASSERT_TRUE(ts(Kind::Media, "playing").on);
+  TEST_ASSERT_EQUAL_STRING("Idle", ts(Kind::Media, "standby").text.c_str());
+  TEST_ASSERT_EQUAL_STRING("Docked", ts(Kind::Vacuum, "docked").text.c_str());
+  TEST_ASSERT_FALSE(ts(Kind::Vacuum, "docked").on);
+  TEST_ASSERT_TRUE(ts(Kind::Vacuum, "cleaning").on);
+  TEST_ASSERT_EQUAL_STRING("Scene", ts(Kind::Scene, "2026-01-01T00:00:00+00:00").text.c_str());
+}
+
+void test_door_is_open_when_the_sensor_is_on() {
+  TileState open = ts(Kind::Door, "on");
+  TEST_ASSERT_TRUE(open.on);
+  TEST_ASSERT_EQUAL_STRING("Open", open.text.c_str());
+  TEST_ASSERT_EQUAL_STRING("Closed", ts(Kind::Door, "off").text.c_str());
+}
+
+void test_climate_text() {
+  TEST_ASSERT_EQUAL_STRING("Heating · 70°", ts(Kind::Climate, "auto", R"({"hvac_action":"heating","current_temperature":70.4})").text.c_str());
+  TEST_ASSERT_EQUAL_STRING("Idle · 72°", ts(Kind::Climate, "heat", R"({"hvac_action":"idle","current_temperature":72})").text.c_str());
+  TileState off = ts(Kind::Climate, "off", R"({"current_temperature":71})");
+  TEST_ASSERT_FALSE(off.on);
+  TEST_ASSERT_EQUAL_STRING("Off · 71°", off.text.c_str());
+  TEST_ASSERT_EQUAL_STRING("Heat", ts(Kind::Climate, "heat").text.c_str());   // no action, no temperature: the mode
+}
+
+void test_tap_actions() {
+  TileTap t = tile_tap(Kind::Light, "light.a", false);
+  TEST_ASSERT_EQUAL_STRING("light", t.domain.c_str());
+  TEST_ASSERT_EQUAL_STRING("turn_on", t.service.c_str());
+  TEST_ASSERT_EQUAL_STRING("turn_off", tile_tap(Kind::Light, "light.a", true).service.c_str());
+  TEST_ASSERT_EQUAL_STRING("switch", tile_tap(Kind::Plug, "switch.p", true).domain.c_str());
+  TEST_ASSERT_EQUAL_STRING("scene", tile_tap(Kind::Scene, "scene.s", false).domain.c_str());
+  TEST_ASSERT_EQUAL_STRING("turn_on", tile_tap(Kind::Scene, "scene.s", false).service.c_str());
+  TEST_ASSERT_EQUAL_STRING("", tile_tap(Kind::Climate, "climate.c", false).service.c_str());
+  TEST_ASSERT_EQUAL_STRING("", tile_tap(Kind::Door, "binary_sensor.d", false).service.c_str());
+}
+
+void test_sheets_exist_for_the_wired_kinds() {
+  TEST_ASSERT_TRUE(kind_has_sheet(Kind::Climate));
+  TEST_ASSERT_TRUE(kind_has_sheet(Kind::Light));
+  TEST_ASSERT_FALSE(kind_has_sheet(Kind::Vacuum));
+}
+
+int main() {
+  UNITY_BEGIN();
+  RUN_TEST(test_light_on_off_and_brightness);
+  RUN_TEST(test_unavailable_and_unknown_are_not_off);
+  RUN_TEST(test_other_kinds);
+  RUN_TEST(test_door_is_open_when_the_sensor_is_on);
+  RUN_TEST(test_climate_text);
+  RUN_TEST(test_tap_actions);
+  RUN_TEST(test_sheets_exist_for_the_wired_kinds);
+  return UNITY_END();
+}
