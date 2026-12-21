@@ -50,6 +50,8 @@ class HaSession {
  public:
   using ChangedFn = std::function<void(const std::vector<std::string>& ids)>;
   using StateFn = std::function<void(SessionState)>;
+  // A service call's reply: its id, whether it succeeded, and HA's error code when it did not ("" otherwise).
+  using CallResultFn = std::function<void(uint32_t id, bool ok, const std::string& code)>;
 
   HaSession(HaLink& link, StateStore& store, SessionConfig cfg = {}) : link_(link), store_(store), cfg_(cfg) {}
 
@@ -65,6 +67,12 @@ class HaSession {
 
   void on_changed(ChangedFn f) { changed_ = std::move(f); }
   void on_state(StateFn f) { state_fn_ = std::move(f); }
+  void on_call_result(CallResultFn f) { call_fn_ = std::move(f); }
+
+  // Sends `{"type":"call_service",...,"target":{"entity_id":..}}`. Returns the message id, or 0 when nothing was sent: not
+  // live, no entity, or `data_json` is not a JSON object ("" means no service data). The panel does not change its
+  // own state: it waits for the state event HA sends back, so the screen only shows what HA reports.
+  uint32_t call_service(const std::string& domain, const std::string& service, const std::string& entity_id, const std::string& data_json = "");
 
   SessionState state() const { return state_; }
   SessionError error() const { return err_; }   // why the last connection ended; None while Live
@@ -89,6 +97,7 @@ class HaSession {
   SessionConfig cfg_;
   ChangedFn changed_;
   StateFn state_fn_;
+  CallResultFn call_fn_;
 
   std::string token_;
   std::vector<std::string> ids_;

@@ -365,6 +365,51 @@ void test_state_callbacks_report_each_transition_once() {
   for (size_t i = 0; i < want.size(); i++) TEST_ASSERT_EQUAL(want[i], r.states[i]);
 }
 
+// ---- service calls -----------------------------------------------------------------------------------------
+void test_call_service_message_and_ids() {
+  Rig r;
+  go_live(r);
+  const uint32_t a = r.s.call_service("light", "turn_on", "light.a", R"({"brightness":100})");
+  TEST_ASSERT_EQUAL(2, (int)a);                          // 1 is the subscription
+  TEST_ASSERT_EQUAL_STRING(R"({"id":2,"type":"call_service","domain":"light","service":"turn_on","service_data":{"brightness":100},"target":{"entity_id":"light.a"}})", r.last().c_str());
+  const uint32_t b = r.s.call_service("light", "turn_off", "light.a");
+  TEST_ASSERT_EQUAL(3, (int)b);
+  TEST_ASSERT_EQUAL_STRING(R"({"id":3,"type":"call_service","domain":"light","service":"turn_off","target":{"entity_id":"light.a"}})", r.last().c_str());
+  r.run(20500);                                          // a ping afterwards takes the next id, not a repeat
+  TEST_ASSERT_EQUAL_STRING(R"({"id":4,"type":"ping"})", r.last().c_str());
+}
+
+void test_call_service_refused_when_it_cannot_be_sent() {
+  Rig r;
+  TEST_ASSERT_EQUAL(0, (int)r.s.call_service("light", "turn_on", "light.a"));   // not begun
+  go_live(r);
+  const size_t n = r.link.sent.size();
+  TEST_ASSERT_EQUAL(0, (int)r.s.call_service("", "turn_on", "light.a"));
+  TEST_ASSERT_EQUAL(0, (int)r.s.call_service("light", "", "light.a"));
+  TEST_ASSERT_EQUAL(0, (int)r.s.call_service("light", "turn_on", ""));
+  TEST_ASSERT_EQUAL(0, (int)r.s.call_service("light", "turn_on", "light.a", "{broken"));
+  TEST_ASSERT_EQUAL(0, (int)r.s.call_service("light", "turn_on", "light.a", "[1,2]"));   // data must be an object
+  TEST_ASSERT_EQUAL(n, r.link.sent.size());               // nothing went out
+  r.link.opened = false;
+  r.run(100);
+  TEST_ASSERT_EQUAL(0, (int)r.s.call_service("light", "turn_on", "light.a"));   // link is down
+}
+
+void test_call_results_are_reported() {
+  Rig r;
+  std::vector<std::string> got;
+  r.s.on_call_result([&](uint32_t id, bool ok, const std::string& code) { got.push_back(std::to_string(id) + (ok ? ":ok" : ":" + code)); });
+  go_live(r);
+  r.s.call_service("light", "turn_on", "light.a");
+  r.s.call_service("light", "turn_on", "light.zzz");
+  r.msg(R"({"id":2,"type":"result","success":true,"result":{"context":{"id":"x"}}})");
+  r.msg(R"({"id":3,"type":"result","success":false,"error":{"code":"not_found","message":"Service not found."}})");
+  TEST_ASSERT_EQUAL(2, (int)got.size());
+  TEST_ASSERT_EQUAL_STRING("2:ok", got[0].c_str());
+  TEST_ASSERT_EQUAL_STRING("3:not_found", got[1].c_str());
+  TEST_ASSERT_EQUAL(SessionState::Live, r.s.state());     // a failed call does not drop the connection
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_happy_path_sends_auth_then_subscribe_and_goes_live);
@@ -389,5 +434,8 @@ int main() {
   RUN_TEST(test_restart_reconnects_at_once_and_resets_backoff);
   RUN_TEST(test_clock_wraparound);
   RUN_TEST(test_state_callbacks_report_each_transition_once);
+  RUN_TEST(test_call_service_message_and_ids);
+  RUN_TEST(test_call_service_refused_when_it_cannot_be_sent);
+  RUN_TEST(test_call_results_are_reported);
   return UNITY_END();
 }

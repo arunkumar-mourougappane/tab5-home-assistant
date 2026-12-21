@@ -98,6 +98,24 @@ void HaSession::send_subscribe() {
   send_json(s);
 }
 
+uint32_t HaSession::call_service(const std::string& domain, const std::string& service, const std::string& entity_id, const std::string& data_json) {
+  if (state_ != SessionState::Live || domain.empty() || service.empty() || entity_id.empty()) return 0;
+  JsonDocument data;
+  if (!data_json.empty() && (deserializeJson(data, data_json) || !data.is<JsonObject>())) return 0;
+  JsonDocument d;
+  const uint32_t id = next_id();
+  d["id"] = id;
+  d["type"] = "call_service";
+  d["domain"] = domain;
+  d["service"] = service;
+  if (!data.isNull()) d["service_data"] = data;
+  d["target"]["entity_id"] = entity_id;
+  std::string s;
+  serializeJson(d, s);
+  send_json(s);
+  return id;
+}
+
 void HaSession::tick() {
   const uint32_t now = link_.now_ms();
   switch (state_) {
@@ -141,6 +159,7 @@ void HaSession::on_message(const char* msg, size_t) {
   filter["type"] = true;
   filter["id"] = true;
   filter["success"] = true;
+  filter["error"]["code"] = true;
   if (deserializeJson(doc, msg, DeserializationOption::Filter(filter))) return;
   const char* type = doc["type"] | "";
 
@@ -165,7 +184,12 @@ void HaSession::on_message(const char* msg, size_t) {
     err_ = SessionError::AuthInvalid;
     set_state(SessionState::AuthFailed);
   } else if (!strcmp(type, "result")) {
-    if ((doc["id"] | 0u) == sub_id_ && sub_id_ != 0 && !(doc["success"] | false)) fail(SessionError::SubscribeFailed);
+    const uint32_t rid = doc["id"] | 0u;
+    if (rid == sub_id_ && sub_id_ != 0) {
+      if (!(doc["success"] | false)) fail(SessionError::SubscribeFailed);
+    } else if (rid != 0 && call_fn_) {
+      call_fn_(rid, doc["success"] | false, std::string(doc["error"]["code"] | ""));
+    }
   } else if (!strcmp(type, "event")) {
     if ((doc["id"] | 0u) != sub_id_ || sub_id_ == 0) return;
     if (!snapshot_) {
