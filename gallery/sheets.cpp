@@ -666,7 +666,8 @@ void scene_sh_thermo_auto(lv_obj_t* root) { t_start_auto = true; run_sheet(root,
 
 // ---- thermostat, live ---------------------------------------------------------------------------------------
 // ---- opening and closing a live sheet over another screen ---------------------------------------------------------
-static int g_live_kind = 0;                  // 0 none, 1 thermostat, 2 lamp
+static int g_live_kind = 0;                  // 0 none, 1 thermostat, 2 lamp, 3 media player
+static void media_cleanup();
 static void (*g_closed_cb)() = nullptr;
 void live_sheet_on_closed(void (*cb)()) { g_closed_cb = cb; }
 bool live_sheet_open() { return g_live_kind != 0; }
@@ -893,6 +894,8 @@ static void live_destroy(void*) {
     l_tick_timer = nullptr;
     l_veil = nullptr;
     l_pending = false;
+  } else if (g_live_kind == 3) {
+    media_cleanup();
   }
   ui_on_blocked = nullptr;
   if (g_sh) sheet_destroy(g_sh);
@@ -998,6 +1001,234 @@ void lamp_live_apply(const hacore::LightView& v) {
   }
   if (!holding || echo) l_adopt(v);
   l_refresh();
+}
+
+// ---- media player, live ---------------------------------------------------------------------------------------------
+// Same ideas as the lamp: a veil while offline, a hold after an edit, a verdict when HA does not show it. Play/pause, previous,
+// next and the volume steps are not verified: the first changes with the media and the rest have no value to compare.
+static MediaHooks mp_hk;
+static hacore::Capabilities mp_caps;
+static hacore::MediaView mp_last;
+static bool mp_online = false, mp_pending = false, mp_on = false, mp_playing = false, mp_muted = false, mp_have_last = false;
+static int mp_kind = 0;                      // what the pending edit changed: 0 power, 1 play/pause, 2 volume, 3 mute, 4 source
+static uint32_t mp_hold_until = 0, mp_edit_at = 0, mp_note_until = 0;
+static char mp_note_text[48];
+static lv_obj_t *mp_title, *mp_artist, *mp_art, *mp_vol, *mp_play, *mp_mute, *mp_src, *mp_pw, *mp_veil;
+static lv_timer_t* mp_tick_timer;
+static const uint32_t MP_POWER_HOLD_MS = 15000;
+
+static bool mp_note_on() { return mp_note_until && (int32_t)(mp_note_until - millis()) > 0; }
+static void mp_refresh() {
+  if (!g_sh) return;
+  if (mp_note_on()) {
+    lv_label_set_text(g_sh->sub, mp_note_text);
+    lv_obj_set_style_text_color(g_sh->sub, K_CORAL, 0);
+    return;
+  }
+  lv_obj_set_style_text_color(g_sh->sub, K_DIM, 0);
+  if (!mp_have_last) { lv_label_set_text(g_sh->sub, "Waiting for data"); return; }
+  if (!mp_last.available) { lv_label_set_text(g_sh->sub, "Unavailable"); return; }
+  char b[64];
+  snprintf(b, sizeof b, "%s%s", mp_on ? (mp_playing && mp_last.state != "Buffering" ? "Playing" : mp_last.state.c_str()) : "Off", mp_on && mp_muted ? " · Muted" : "");
+  lv_label_set_text(g_sh->sub, b);
+}
+static void mp_note(const char* text) {
+  snprintf(mp_note_text, sizeof mp_note_text, "%s", text);
+  mp_note_until = millis() + T_NOTE_MS;
+  Serial.printf("[sheet] note: %s\n", mp_note_text);
+  mp_refresh();
+}
+static void mp_edit(int kind) {
+  if (!mp_pending) mp_edit_at = millis();
+  mp_pending = true;
+  mp_kind = kind;
+  mp_hold_until = millis() + (kind == 0 ? MP_POWER_HOLD_MS : T_HOLD_MS);
+}
+static void mp_paint_power(bool on) {
+  if (!mp_pw) return;
+  if (on) lv_obj_add_state(mp_pw, LV_STATE_CHECKED); else lv_obj_remove_state(mp_pw, LV_STATE_CHECKED);
+  ui_button_set(mp_pw, on ? "Turn off" : "Turn on", nullptr, on, K_SKY);
+}
+static void mp_paint_play() { if (mp_play) ui_button_set(mp_play, nullptr, mp_playing ? "pause" : "play", true, K_SKY); }
+static void mp_paint_mute() { if (mp_mute) ui_button_set(mp_mute, nullptr, mp_muted ? "mute" : "vol", mp_muted, K_SKY); }
+
+static void mp_power_cb(bool on) {
+  mp_on = on;
+  mp_edit(0);
+  if (mp_hk.power) mp_hk.power(on);
+  mp_refresh();
+}
+static void mp_play_cb(lv_event_t*) {
+  const bool was = mp_playing;
+  mp_playing = !mp_playing;
+  mp_paint_play();
+  mp_edit(1);
+  if (mp_hk.play_pause) mp_hk.play_pause(was);
+}
+static void mp_prev_cb(lv_event_t*) { if (mp_hk.previous) mp_hk.previous(); }
+static void mp_next_cb(lv_event_t*) { if (mp_hk.next) mp_hk.next(); }
+static void mp_down_cb(lv_event_t*) { if (mp_hk.volume_step) mp_hk.volume_step(false); }
+static void mp_up_cb(lv_event_t*) { if (mp_hk.volume_step) mp_hk.volume_step(true); }
+static void mp_mute_cb(lv_event_t*) {
+  mp_muted = !mp_muted;
+  mp_paint_mute();
+  mp_edit(3);
+  if (mp_hk.mute) mp_hk.mute(mp_muted);
+  mp_refresh();
+}
+static void mp_src_cb(int idx, bool, void*) {
+  mp_edit(4);
+  if (mp_hk.source) mp_hk.source(idx);
+}
+static void mp_vol_press(lv_event_t*) { mp_edit(2); }
+static void mp_vol_release(lv_event_t*) {
+  mp_edit(2);
+  if (mp_hk.volume) mp_hk.volume((int)lv_slider_get_value(mp_vol));
+}
+
+static bool mp_matches(const hacore::MediaView& v) {
+  switch (mp_kind) {
+    case 0: return v.on == mp_on;
+    case 1: return v.playing == mp_playing;
+    case 2: return v.volume < 0 || abs(v.volume - (int)lv_slider_get_value(mp_vol)) <= 1;
+    case 3: return v.muted < 0 || (v.muted == 1) == mp_muted;
+    default: return v.source == ui_group_sel(mp_src);
+  }
+}
+static void mp_adopt(const hacore::MediaView& v) {
+  if (!v.available) return;
+  mp_on = v.on;
+  mp_playing = v.playing;
+  mp_paint_power(v.on);
+  mp_paint_play();
+  // What is playing: the title (and artist), or for a TV the source, or the sheet's own name.
+  const char* name = lv_label_get_text(g_sh->name);
+  const bool has_title = !v.title.empty();
+  const std::string src = v.source >= 0 ? mp_caps.source_list[v.source] : "";
+  lv_label_set_text(mp_title, !v.on ? name : has_title ? v.title.c_str() : !src.empty() ? src.c_str() : name);
+  lv_label_set_text(mp_artist, !v.on ? "" : has_title ? (v.artist.empty() ? src.c_str() : v.artist.c_str()) : "");
+  if (!v.on) return;
+  if (v.volume >= 0 && mp_vol) ui_slider_set(mp_vol, v.volume);
+  if (v.muted >= 0) { mp_muted = v.muted == 1; mp_paint_mute(); }
+  if (v.source >= 0 && mp_src) ui_group_set(mp_src, v.source, true);
+}
+static void mp_tick(lv_timer_t*) {
+  if (mp_note_until && !mp_note_on()) { mp_note_until = 0; mp_refresh(); }
+  if (mp_pending && mp_online && (int32_t)(mp_hold_until - millis()) <= 0) {
+    mp_pending = false;
+    if (mp_have_last && mp_last.available && !mp_matches(mp_last)) {
+      Serial.printf("[sheet] edit not applied after %u ms: showing what the player reports\n", (unsigned)(millis() - mp_edit_at));
+      mp_adopt(mp_last);
+      mp_note("Player did not apply that change");
+      mp_refresh();
+    }
+  }
+}
+static void media_cleanup() {
+  if (mp_tick_timer) lv_timer_delete(mp_tick_timer);
+  mp_tick_timer = nullptr;
+  mp_veil = nullptr;
+  mp_pending = false;
+}
+
+void media_live_show(lv_obj_t* root, const char* name, const hacore::Capabilities& caps, const MediaHooks& hooks, bool pinned) {
+  live_pinned = pinned;
+  mp_hk = hooks;
+  mp_caps = caps;
+  mp_online = mp_pending = mp_on = mp_playing = mp_muted = mp_have_last = false;
+  mp_note_until = mp_hold_until = 0;
+  mp_title = mp_artist = mp_art = mp_vol = mp_play = mp_mute = mp_src = mp_pw = nullptr;
+  g_npwr = 0;
+  const bool display = caps.sources;   // a TV or projector rather than a speaker
+  g_sh = sheet_new(root, display ? "tv" : "speaker", K_SKY, name, nullptr, 0, nullptr);
+  live_header(g_sh);
+  lv_obj_t* p = g_sh->panes[0];
+
+  mp_art = ui_box(p, 32, 16, 200, 200, K_RAISE, 24);
+  ui_icon(mp_art, display ? "tv" : "media", 40, K_SKY, 80, 80);
+  mp_title = ui_label(p, name, &tab5_inter_b_40, K_TEXT, 262, 16);
+  lv_obj_set_width(mp_title, caps.power ? 690 : 986);
+  lv_label_set_long_mode(mp_title, LV_LABEL_LONG_DOT);
+  mp_artist = ui_label(p, "", &tab5_inter_m_26, K_DIM, 262, 68);
+  lv_obj_set_width(mp_artist, caps.power ? 690 : 986);
+  lv_label_set_long_mode(mp_artist, LV_LABEL_LONG_DOT);
+  if (caps.power) mp_pw = power_btn(p, 972, 16, 276, 98, false, K_SKY, mp_power_cb);
+
+  int y = 112;
+  if (caps.playback || caps.track) {
+    int x = 262;
+    if (caps.track) { ui_button(p, x, y, 120, 72, "", "prev", false, K_SKY, mp_prev_cb, nullptr); x += 136; }
+    if (caps.playback) { mp_play = ui_button(p, x, y, 160, 72, "", "play", true, K_SKY, mp_play_cb, nullptr); x += 176; }
+    if (caps.track) ui_button(p, x, y, 120, 72, "", "next", false, K_SKY, mp_next_cb, nullptr);
+    y += 92;
+  }
+  if (caps.volume_set) {
+    mp_vol = lslider(p, 262, y, caps.mute ? 886 : 986, "Volume", 0, 100, 30, K_SKY, nullptr, "%d%%");
+    lv_obj_add_event_cb(mp_vol, mp_vol_press, LV_EVENT_PRESSED, nullptr);
+    lv_obj_add_event_cb(mp_vol, mp_vol_release, LV_EVENT_RELEASED, nullptr);
+    lv_obj_add_event_cb(mp_vol, mp_vol_release, LV_EVENT_PRESS_LOST, nullptr);
+    if (caps.mute) mp_mute = ui_button(p, 1168, y + 4, 80, 72, "", "vol", false, K_SKY, mp_mute_cb, nullptr);
+    y += 100;
+  } else if (caps.volume_step) {
+    ui_label(p, "Volume", &tab5_inter_b_26, K_TEXT, 262, y + 22);
+    ui_button(p, 400, y, 140, 72, "", "minus", false, K_SKY, mp_down_cb, nullptr);
+    ui_button(p, 556, y, 140, 72, "", "plus", false, K_SKY, mp_up_cb, nullptr);
+    if (caps.mute) mp_mute = ui_button(p, 712, y, 140, 72, "", "vol", false, K_SKY, mp_mute_cb, nullptr);
+    y += 92;
+  } else if (caps.mute) {
+    mp_mute = ui_button(p, 262, y, 140, 72, "", "vol", false, K_SKY, mp_mute_cb, nullptr);
+    y += 92;
+  }
+  if (caps.sources) {
+    static Item src[16];
+    static std::vector<std::string> names;
+    const int n = (int)std::min<size_t>(caps.source_list.size(), 16);
+    names.assign(caps.source_list.begin(), caps.source_list.begin() + n);
+    for (int k = 0; k < n; k++) src[k] = Item{names[k].c_str(), nullptr, nullptr};
+    GroupSpec s;
+    s.x = 262; s.y = std::min(y, 304); s.w = 986; s.h = 72; s.bh = 72; s.bw = 200; s.gx = 10; s.scroll = true; s.accent = K_SKY; s.fade = K_SHEET;
+    mp_src = ui_group(p, src, n, -1, s, mp_src_cb, nullptr);
+  }
+  mp_veil = ui_box(g_sh->sheet, 0, 88, 1280, 392, K_SHEET, 0);
+  lv_obj_set_style_bg_opa(mp_veil, 140, 0);
+  lv_obj_add_flag(mp_veil, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(mp_veil, [](lv_event_t*) { mp_note("Not sent: no connection"); }, LV_EVENT_CLICKED, nullptr);
+  mp_tick_timer = lv_timer_create(mp_tick, 250, nullptr);
+  mp_refresh();
+  g_live_kind = 3;
+  if (!pinned) g_sh->on_closed = live_closed;
+  media_live_status("Connecting…", false);
+  sheet_open(g_sh);
+}
+
+void media_live_status(const char* text, bool online) {
+  if (!g_sh || !mp_veil) return;
+  if (online != mp_online) {
+    mp_online = online;
+    if (online) lv_obj_add_flag(mp_veil, LV_OBJ_FLAG_HIDDEN);
+    else {
+      lv_obj_remove_flag(mp_veil, LV_OBJ_FLAG_HIDDEN);
+      mp_pending = false; mp_hold_until = 0;
+      if (mp_have_last) mp_adopt(mp_last);
+    }
+  }
+  sheet_status(g_sh, text ? text : "Connected", !online);
+  mp_refresh();
+}
+
+void media_live_apply(const hacore::MediaView& v) {
+  if (!g_sh || !mp_veil) return;
+  mp_last = v;
+  mp_have_last = true;
+  const bool holding = (int32_t)(mp_hold_until - millis()) > 0;
+  const bool echo = v.available && mp_matches(v);
+  if (holding && mp_pending && echo) {
+    Serial.printf("[sheet] echo after %u ms\n", (unsigned)(millis() - mp_edit_at));
+    mp_hold_until = 0;
+    mp_pending = false;
+  }
+  if (!holding || echo) mp_adopt(v);
+  mp_refresh();
 }
 
 // ---- humidifier -----------------------------------------------------------------------------------------------

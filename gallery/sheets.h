@@ -3,6 +3,7 @@
 
 #include "climate_view.h"
 #include "light_view.h"
+#include "media_view.h"
 
 // Device control sheets (docs/design: "Tab5 device control sheets" mockup), built from gallery/ui.h.
 // Each scene builds one sheet over a dimmed dashboard, slides it up, then a scripted driver cycles tabs
@@ -62,3 +63,21 @@ bool live_sheet_open();
 void live_sheet_close();                   // as the close button does; a no-op when no live sheet is open
 void lamp_live_apply(const hacore::LightView& view);
 void lamp_live_status(const char* text, bool online);
+
+// ---- media player sheet on live data -----------------------------------------------------------------------------
+// Blocks come from the capabilities: power, play/pause with previous and next, volume (slider or steps) and mute, and a
+// row of sources. Same rules as the lamp: a veil while the session is not live, values held for 6 s after an edit (15 s
+// for power: a TV or projector can take that long to wake) and a verdict when Home Assistant does not show the change.
+struct MediaHooks {
+  void (*power)(bool on);
+  void (*play_pause)(bool playing_now);   // the state before the tap
+  void (*previous)();
+  void (*next)();
+  void (*volume)(int percent);
+  void (*volume_step)(bool up);
+  void (*mute)(bool mute);
+  void (*source)(int index);
+};
+void media_live_show(lv_obj_t* root, const char* name, const hacore::Capabilities& caps, const MediaHooks& hooks, bool pinned = true);
+void media_live_apply(const hacore::MediaView& view);
+void media_live_status(const char* text, bool online);
