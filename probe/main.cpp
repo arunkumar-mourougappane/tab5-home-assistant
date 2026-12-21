@@ -2,11 +2,13 @@
 // Serial lines start with [probe]. Nothing secret is printed (no host, token or entity names).
 //
 // Phase 1 fetches the registries and states once over a bare WsClient and builds the profile, as provisioning will.
-// Phase 2 hands the chosen entities to hacore::HaSession, which owns the connection from then on. After it is live the
-// probe injects faults, so reconnect is exercised for real:
-//   t+15 s  closes the TCP socket under the session (what an HA restart or a dropped link looks like)
-//   t+45 s  turns Wi-Fi off for 8 s, then back on
-// and reports how long each took to be live again.
+// Phase 2 hands the chosen entities to hows::HaClient, the core-0 task that owns the connection from then on, and this
+// loop (core 1, standing in for the UI) reads from it as the UI will, as fast as it can for the whole run, recording the
+// longest a read waited. Faults are injected while it runs:
+//   t+15 s  a service call on an entity that does not exist (checks the result path; it changes nothing)
+//   t+30 s  reconnect(): the session restarts at once
+//   t+60 s  Wi-Fi off for 8 s, then back on
+// and it reports how long each took to be live again.
 #include <Arduino.h>
 #include <M5Unified.h>
 #include <WiFi.h>
@@ -17,8 +19,7 @@
 #include <string>
 #include <vector>
 
-#include "ha_link.h"
-#include "ha_session.h"
+#include "ha_client.h"
 #include "secrets.h"
 #include "selection.h"
 #include "state_store.h"
@@ -35,15 +36,13 @@ uint16_t g_port = 8123;
 
 enum Step { WAIT_AUTH, AREAS, DEVICES, ENTITIES, STATES, STREAM, DONE } g_step = WAIT_AUTH;
 uint32_t g_t0, g_t_step;
+bool g_ok = false;
 Registry g_reg;
 std::vector<Capabilities> g_states;
 std::vector<Candidate> g_cands;
 std::vector<std::string> g_chosen;
 
-StateStore g_store;
-std::unique_ptr<hows::HaWsLink> g_link;
-std::unique_ptr<HaSession> g_session;
-uint32_t g_changes = 0;
+hows::HaClient g_client;
 
 const char* state_name(SessionState s) {
   switch (s) {
@@ -87,23 +86,7 @@ void next(Step s, const char* what) {
 
 void request(int id, const char* type) { ws.send_text(String("{\"id\":") + id + ",\"type\":\"" + type + "\"}"); }
 
-void start_session() {
-  g_link.reset(new hows::HaWsLink(ws, g_tcp, g_host.c_str(), g_port));
-  g_session.reset(new HaSession(*g_link, g_store));
-  g_session->on_changed([](const std::vector<std::string>& ids) { g_changes += ids.size(); });
-  g_session->on_state([](SessionState s) {
-    Serial.printf("[probe] session -> %-11s (error: %s, attempts %u, store %u, internal %u free, psram %u free)\n", state_name(s), error_name(g_session->error()),
-                  (unsigned)g_session->attempts(), (unsigned)g_store.size(), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
-                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
-  });
-  g_session->begin(HA_TOKEN, g_chosen);
-}
-
 void on_message(const char* msg, size_t len) {
-  if (g_step == STREAM) {
-    if (g_session) g_session->on_message(msg, len);
-    return;
-  }
   switch (g_step) {
     case WAIT_AUTH:
       if (strstr(msg, "auth_required")) {
@@ -152,7 +135,8 @@ void on_message(const char* msg, size_t len) {
       heap("registries freed");
       ws.close();
       g_tcp.stop();
-      start_session();
+      g_ok = g_client.begin(HA_URL, HA_TOKEN, g_chosen);
+      Serial.printf("[probe] client begin: %s\n", g_ok ? "ok" : "FAIL");
       break;
     }
     default: break;
@@ -186,55 +170,90 @@ void setup() {
   g_t0 = g_t_step = millis();
   ws.on_message([](const char* m, size_t n) { on_message(m, n); });
   if (!ws.connect(g_tcp, g_host.c_str(), g_port, "/api/websocket")) {
-    Serial.printf("[probe] FAIL ws connect: %s\n", ws.last_error());
-    g_step = DONE;
+    // HA is not answering. Run the client anyway with a placeholder entity: this is the "HA down at boot" case, and shows
+    // the session backing off and retrying while reads from this loop stay fast.
+    Serial.printf("[probe] ws connect failed (%s); running the client against the unreachable server\n", ws.last_error());
+    g_chosen = {"light.placeholder"};
+    g_ok = g_client.begin(HA_URL, HA_TOKEN, g_chosen);
+    g_step = STREAM;
     return;
   }
   g_t_step = millis();
 }
 
 void loop() {
-  static uint32_t live_at = 0, fault1_at = 0, fault2_at = 0, wifi_back_at = 0, last_report = 0, down_at = 0;
-  static int stage = 0;   // 0 waiting for first live, 1 waiting to cut the socket, 2 recovering, 3 waiting to cut Wi-Fi, 4 Wi-Fi off, 5 recovering, 6 done
-  ws.poll();
-  if (g_step != STREAM || !g_session) return;
-  g_session->tick();
+  static uint32_t t_live = 0, fault_at = 0, down_at = 0, last_report = 0, reads = 0, read_max_us = 0, changed_total = 0, last_version = 0, versions = 0, stage_t = 0;
+  static uint32_t reads_in_window = 0;
+  static int stage = 0;   // 0 wait live, 1 wait call, 2 wait result, 3 wait reconnect, 4 recovering, 5 wait wifi cut, 6 wifi off, 7 recovering, 8 done
+  ws.poll();   // phase 1 only; the client polls its own socket in phase 2
+  delay(1);    // reads at about 1 kHz: far more often than a UI frame, and the idle task still runs
+  if (g_step != STREAM || !g_ok) return;
 
   const uint32_t now = millis();
-  const bool live = g_session->live();
-  if (stage == 0 && live) { live_at = now; fault1_at = now + 15000; stage = 1; Serial.println("[probe] live; will cut the socket in 15 s"); heap("live"); }
-  if (stage == 1 && now >= fault1_at) {
-    Serial.println("[probe] FAULT 1: closing the TCP socket under the session");
-    g_tcp.stop();
-    down_at = now;
+  const hows::HaClient::Status st = g_client.status();
+  const bool live = st.live;
+
+  // What the UI does each frame: see whether anything changed, then read an entity.
+  const uint32_t v = g_client.version();
+  if (v != last_version) { last_version = v; versions++; changed_total += g_client.take_changes().size(); }
+  {
+    EntityState e;
+    Capabilities c;
+    const uint32_t t = micros();
+    const bool got = g_client.read(g_chosen[reads % g_chosen.size()], e, &c);
+    const uint32_t us = micros() - t;
+    (void)got;
+    reads++;
+    reads_in_window++;
+    if (us > read_max_us) read_max_us = us;
+  }
+
+  if (stage == 0 && live) { t_live = now; fault_at = now + 15000; stage = 1; Serial.println("[probe] live; service call in 15 s"); heap("live"); }
+  if (stage == 1 && now >= fault_at) {
+    Serial.printf("[probe] call_service on a nonexistent entity: queued %d\n", g_client.call_service("light", "turn_on", "light.probe_does_not_exist"));
+    stage_t = now;
     stage = 2;
   }
-  if (stage == 2 && live && now - down_at > 200) {
-    Serial.printf("[probe] RECOVERED from socket loss in %u ms, store %u\n", (unsigned)(now - down_at), (unsigned)g_store.size());
-    fault2_at = now + 20000;
+  if (stage == 2 && now - stage_t > 2000) {
+    Serial.printf("[probe] after 2 s: calls_failed %u, still live %d (a rejected call must not drop the link)\n", (unsigned)st.calls_failed, live);
+    fault_at = now + 13000;
     stage = 3;
   }
-  if (stage == 3 && now >= fault2_at) {
-    Serial.println("[probe] FAULT 2: Wi-Fi off for 8 s");
-    WiFi.disconnect(false);
+  if (stage == 3 && now >= fault_at) {
+    Serial.println("[probe] reconnect()");
+    g_client.reconnect();
     down_at = now;
-    wifi_back_at = now + 8000;
     stage = 4;
   }
-  if (stage == 4 && now >= wifi_back_at) {
-    Serial.println("[probe] Wi-Fi back on");
-    WiFi.begin(WIFI_SSID_VALUE, WIFI_PASS_VALUE);
+  if (stage == 4 && live && now - down_at > 200) {
+    Serial.printf("[probe] RECOVERED from reconnect() in %u ms, entities %u\n", (unsigned)(now - down_at), (unsigned)g_client.entity_count());
+    fault_at = now + 25000;
     stage = 5;
   }
-  if (stage == 5 && live && now - down_at > 8200) {
-    Serial.printf("[probe] RECOVERED from Wi-Fi loss in %u ms (stale shown while down: store %u), changes applied %u\n", (unsigned)(now - down_at), (unsigned)g_store.size(), (unsigned)g_changes);
-    heap("recovered");
-    Serial.println("[probe] done");
+  if (stage == 5 && now >= fault_at) {
+    Serial.println("[probe] FAULT: Wi-Fi off for 8 s");
+    WiFi.disconnect(false);
+    down_at = now;
+    fault_at = now + 8000;
     stage = 6;
   }
+  if (stage == 6 && now >= fault_at) {
+    Serial.printf("[probe] Wi-Fi back on (status while down: state %s, stale %d, entities readable %u)\n", state_name(st.state), st.stale, (unsigned)g_client.entity_count());
+    WiFi.begin(WIFI_SSID_VALUE, WIFI_PASS_VALUE);
+    stage = 7;
+  }
+  if (stage == 7 && live && now - down_at > 8200) {
+    Serial.printf("[probe] RECOVERED from Wi-Fi loss in %u ms\n", (unsigned)(now - down_at));
+    heap("recovered");
+    Serial.println("[probe] done");
+    stage = 8;
+  }
   if (now - last_report >= 10000) {
+    Serial.printf("[probe] t+%us state %s entities %u stale %d reads %u (%u/s) slowest read %u us versions %u changes %u\n", (unsigned)((now - g_t0) / 1000), state_name(st.state),
+                  (unsigned)g_client.entity_count(), st.stale, (unsigned)reads, (unsigned)(reads_in_window * 1000 / (now - last_report ? now - last_report : 1)), (unsigned)read_max_us,
+                  (unsigned)versions, (unsigned)changed_total);
+    read_max_us = 0;
+    reads_in_window = 0;
     last_report = now;
-    Serial.printf("[probe] t+%us state %s store %u stale %d attempts %u\n", (unsigned)((now - g_t0) / 1000), state_name(g_session->state()), (unsigned)g_store.size(), g_session->stale(),
-                  (unsigned)g_session->attempts());
   }
 }

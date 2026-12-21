@@ -85,8 +85,9 @@ lib/hacore/           pure C++ (ArduinoJson only), host-testable: capability rul
                       and joins, device suggestions, profile JSON, thermostat setpoint rules,
                       WebSocket frame codec, state store for subscribe_entities diffs, reconnecting
                       connection state machine
-lib/hows/             Arduino WebSocket client built on hacore's frame codec
-test/                 Unity suites for env:native: test_hacore, test_profile, test_ws, test_state, test_session
+lib/hows/             Arduino WebSocket client built on hacore's frame codec, and the core-0 task
+                      that runs the Home Assistant session for the UI
+test/                 Unity suites for env:native: test_hacore, test_profile, test_ws, test_state, test_session, test_url
 assets/               generated LVGL fonts and icons (C sources). Do not edit by hand
 tools/assets/         generators for assets/ (Node: lv_font_conv, sharp; Python: fontTools)
 docs/design/          design documents
