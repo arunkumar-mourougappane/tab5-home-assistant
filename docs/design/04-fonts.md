@@ -18,7 +18,7 @@ clock from jittering. The mockup text is also too small for this panel (see
 | LVGL built-in Montserrat | Read `Opts:` line and cmaps in `lv_font_montserrat_*.c` (LVGL 9.6.1) | **Verified.** Range `0x20-0x7F,0xB0,0x2022` plus 63 FontAwesome symbols |
 | LVGL 9.6.1 + M5Unified + tiny_ttf builds for the Tab5 | Scratch PlatformIO project outside the repo, `pio run` | **Verified.** Builds; 731 KB flash (11% of the 6.25 MB slot). Nothing was flashed or drawn |
 | Digit widths in Montserrat | Read `adv_w` for glyphs `0`–`9` | **Verified.** See [Tabular digits](#tabular-digits) |
-| Inter glyph coverage, tabular digits, file sizes | Not checked: no font files downloaded | **Unverified** |
+| Inter 4.1 glyph coverage, licence, tabular digits, subset size | Downloaded `Inter-4.1.zip` (33.7 MB, rsms/inter release v4.1); read the static TTFs with `fontTools` | **Verified**, see [Inter 4.1 findings](#inter-41-findings) |
 | Rendering speed of any option on the Tab5 | Not measured | **Unverified.** Milestone M0 |
 
 ## Glyphs the on-device screens need
@@ -71,9 +71,11 @@ Neither `stb_truetype` (LVGL tiny_ttf) nor `lv_font_conv` applies OpenType `tnum
 `tnum`" cannot be reproduced on the device by switching the feature on. Options:
 
 1. Put each clock digit in its own fixed-width cell (works with any font, no font research needed).
-2. Generate the clock font from a face whose default digits are tabular. DejaVu Sans is confirmed tabular
-   (the M5GFX copies above have identical advances for all ten digits). Roboto, Noto Sans and IBM Plex
-   Sans are plausible but **unchecked**; measure the advances before choosing.
+2. Bake tabular digits into the generated font. Inter's default digits are proportional but the font has a
+   `tnum` feature with ten `.tf` glyphs that all advance 1327 units (Medium) or 1324 (Bold). Pointing the
+   digit codepoints at those glyphs before conversion gives tabular digits with no runtime feature support
+   (**verified**, see below). DejaVu Sans is also tabular by default (the M5GFX copies have identical
+   advances), but it is ASCII-only in M5GFX and looks nothing like the mockups.
 
 Option 1 is the safe default. It also covers every live number that changes (temperature, power),
 not just the clock.
@@ -121,10 +123,11 @@ shorter copy, two-line scene shortcuts. Only these six sizes appear in the devic
 
 **Generated LVGL bitmap fonts, one family in two weights, plus an icon font.**
 
-1. **Family.** Inter, since the mockups use it (licence believed to be SIL OFL 1.1, which allows embedding; confirm against the release's LICENSE file). Static Medium and Bold instances
-   (file sizes not checked), not the variable font, because neither `stb_truetype` nor `lv_font_conv` handles
-   variable fonts. *Unverified until a file is downloaded:* that Inter includes every glyph in the list
-   above (the check mark in particular).
+1. **Family.** Inter 4.1, since the mockups use it. Licence is SIL OFL 1.1 (read from the release's
+   `LICENSE.txt`), which allows embedding; ship the licence text with the firmware. Use the static
+   `Inter-Medium.ttf` and `Inter-Bold.ttf` from the release's `extras/ttf/`, not the variable font, because
+   neither `stb_truetype` nor `lv_font_conv` handles variable fonts. Every glyph the mockups use is present,
+   including `✓` and `µ`.
 2. **Generation.** `lv_font_conv` at 4 bpp, with the range limited to ASCII, Latin-1, and the
    punctuation, arrow and minus codepoints above. Compile into flash as C arrays, or write `.bin`
    fonts to LittleFS if rebuilds get slow.
@@ -168,9 +171,34 @@ names, it rasterises on demand into a cache you size (`cache_size` argument to
 
 ## Still to verify
 
-1. Download Inter static TTFs (Medium and Bold, from the upstream release; filename and size to be confirmed with you first) and
-   check codepoint coverage with `fontTools` before generating anything. Needs your OK to download.
-2. Generate one real subset and measure its size against the estimate above.
+1. Convert the baked, subset Inter TTFs to LVGL bitmap fonts with `lv_font_conv` (not installed here yet)
+   and measure the C-array sizes against the estimate above.
+2. Decide Inter vs Inter Display for the 40 and 56 px sizes (see findings).
 3. On the device: text rendering speed with a full-screen redraw, and legibility of 22 px text at
    arm's length on the real panel (milestone M0).
 4. Whether the unit's panel revision changes anything about text rendering (it should not).
+
+## Inter 4.1 findings
+
+Source: `Inter-4.1.zip` from the rsms/inter GitHub release v4.1 (33.7 MB). Files checked: `extras/ttf/`
+`Inter-Medium.ttf`, `Inter-Bold.ttf`, `InterDisplay-Medium.ttf`, `InterDisplay-Bold.ttf`, read with
+`fontTools` 4.69.1. All four have the same character coverage.
+
+- **Licence:** SIL Open Font License 1.1 (`LICENSE.txt` in the zip).
+- **Every non-ASCII character in the two device mockups is present:** `° ³ µ · – ’ “ ” • … → −`. The
+  earlier list also needed `✓ ×`; both present, as are `é ü`.
+- **Ranges (Medium):** Latin-1 supplement 95 of 128 (the 33 missing are the `U+0080–009F` control codes
+  and soft hyphen, so effectively complete), Latin Extended-A 127 of 128, Cyrillic 248 of 256, Greek 105 of
+  144, arrows 28 of 112, dingbats 13 of 192, emoji 2 of 2048, CJK none. Home Assistant names in
+  Latin, Cyrillic or Greek will render; CJK and emoji still need the fallback font described above.
+- **Tabular digits:** default `0`–`9` advance 1322, 850, 1262, 1284, 1344, 1235, 1290, 1170, 1289, 1290 units
+  (em = 2048), so `1` is 36 % narrower than `0`. The `.tf` glyphs are all 1327 (Medium) and 1324 (Bold).
+  A test build that remapped the digit codepoints to `.tf` gave ten identical advances.
+- **Subset size:** `Inter-Medium.ttf` is 407 KB whole. Subset to ASCII, Latin-1, `– ’ “ ” • … ← ↑ → ↓ − ✓` and
+  `kern` only, it is 226 glyphs and 42 KB (40 KB with baked tabular digits). That is the TTF input, not the
+  bitmap output.
+- **Inter Display** (the optical size drawn for large text) is in the same release. Its default digits are
+  proportional too (advances 761 to 1332 units) and it also has `.tf` glyphs; worth trying for 40 and 56 px headings and the 210 px
+  clock, but I have not compared the two visually at those sizes.
+
+Not verified: the `lv_font_conv` output size and how the baked digits look rendered at 22 px on the panel.
