@@ -159,10 +159,10 @@ void build_tiles(lv_obj_t* parent, int card) {
     lv_obj_add_event_cb(t.box, tile_cb, LV_EVENT_CLICKED, (void*)(intptr_t)i);
     t.icon = ui_icon(t.box, icon_of(e.kind), 40, K_TEXT, 20, 14);
     t.name = ui_label(t.box, e.name.c_str(), &tab5_inter_b_26, K_TEXT, 20, 66);
-    lv_obj_set_width(t.name, kTileW - 40);
+    lv_obj_set_size(t.name, kTileW - 40, 34);   // fixed height: a long name ends in "..." instead of wrapping over the state
     lv_label_set_long_mode(t.name, LV_LABEL_LONG_DOT);
     t.state = ui_label(t.box, "", &tab5_inter_m_26, K_DIM, 20, 100);
-    lv_obj_set_width(t.state, kTileW - 40);
+    lv_obj_set_size(t.state, kTileW - 40, 34);
     lv_label_set_long_mode(t.state, LV_LABEL_LONG_DOT);
     if (e.kind == hacore::Kind::Light) {
       t.bar = ui_box(t.box, 20, kTileH - 14, 10, 6, K_AMBER, 3);
@@ -280,7 +280,7 @@ void home_show(lv_obj_t* root, const hacore::Profile& profile, const HomeHooks& 
     c.icon = ui_icon(box, room_icon(g_profile.rooms[r]), 40, K_TEXT, 20, 14);
     const std::string name = room_name(g_profile.rooms[r]);
     lv_obj_t* nm = ui_label(box, name.c_str(), &tab5_inter_b_32, K_TEXT, 20, 62);
-    lv_obj_set_width(nm, kTileW - 80);
+    lv_obj_set_size(nm, kTileW - 80, 40);
     lv_label_set_long_mode(nm, LV_LABEL_LONG_DOT);
     ui_icon(box, "chevron", 32, K_DIM, kTileW - 56, 14);
     c.summary = ui_label(box, "", &tab5_inter_m_26, K_DIM, 20, 104);

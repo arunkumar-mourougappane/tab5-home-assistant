@@ -98,7 +98,12 @@ void apply_sheet(const hows::HaClient::Status& st) {
   if (g_client.read(pe.id, e, &c)) {
     if (pe.kind == Kind::Climate && climate_view(c, e.attrs.as<JsonObjectConst>(), g_cview)) { g_active_caps = c; g_have_view = true; }
     if (pe.kind == Kind::Light && light_view(c, e.attrs.as<JsonObjectConst>(), g_lview)) { g_active_caps = c; g_have_view = true; }
-    if (pe.kind == Kind::Media && media_view(c, e.attrs.as<JsonObjectConst>(), g_mview)) { g_active_caps = c; g_have_view = true; }
+    if (pe.kind == Kind::Media && media_view(c, e.attrs.as<JsonObjectConst>(), g_mview)) {
+      g_active_caps = c;
+      g_have_view = true;
+      Serial.printf("[live] media on=%d playing=%d volume=%d muted=%d source=%d title=%u chars, caps: vol_slider=%d vol_step=%d mute=%d power=%d sources=%u\n", g_mview.on, g_mview.playing,
+                    g_mview.volume, g_mview.muted, g_mview.source, (unsigned)g_mview.title.size(), c.volume_set, c.volume_step, c.mute, c.power, (unsigned)c.source_list.size());
+    }
   }
   if (pe.kind == Kind::Climate) {
     thermo_live_status(live::status_text(st), st.live);
@@ -210,7 +215,16 @@ void selftest() {
     return -1;
   };
   const int chips = home_rooms();
-  if (step == 0) { heap("selftest start"); Serial.printf("[live] selftest: %d rooms, %u tiles known, %d objects\n", chips, (unsigned)g_tiles.size(), ui_count(lv_screen_active())); }
+  if (step == 0) {
+    for (size_t i = 0; i < g_profile.entities.size(); i++) {
+      if (g_profile.entities[i].kind != Kind::Media) continue;
+      EntityState e; Capabilities c; MediaView mv;
+      if (g_client.read(g_profile.entities[i].id, e, &c) && media_view(c, e.attrs.as<JsonObjectConst>(), mv)) {
+        const JsonVariantConst raw = e.attrs.as<JsonObjectConst>()["volume_level"];
+        Serial.printf("[live] media %u: state=%s volume=%d raw_is_number=%d muted=%d vol_slider=%d vol_step=%d\n", (unsigned)i, c.state.c_str(), mv.volume, raw.is<double>(), mv.muted, c.volume_set, c.volume_step);
+      }
+    }
+ heap("selftest start"); Serial.printf("[live] selftest: %d rooms, %u tiles known, %d objects\n", chips, (unsigned)g_tiles.size(), ui_count(lv_screen_active())); }
   if (step < 2 * chips) {   // open each room, then close it
     if (step % 2 == 0) {
       home_open_room(step / 2);

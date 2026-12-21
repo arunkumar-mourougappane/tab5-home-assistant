@@ -537,6 +537,13 @@ static lv_obj_t* t_arc_make(lv_obj_t* p, bool knob_only) {
 // the 184 px up to that button; the home screen's top bar shows the connection in 26 px above the sheet.
 static bool live_pinned = true;
 static int g_status_w = 270;
+// A sheet opened over the home screen leaves the connection to the top ribbon and speaks up only when it is not live.
+static void live_status(Sheet* s, const char* text, bool online) {
+  sheet_status(s, text, !online);
+  const bool hide = !live_pinned && online;
+  if (hide) { lv_obj_add_flag(s->status, LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(s->dot, LV_OBJ_FLAG_HIDDEN); }
+  else { lv_obj_remove_flag(s->status, LV_OBJ_FLAG_HIDDEN); lv_obj_remove_flag(s->dot, LV_OBJ_FLAG_HIDDEN); }
+}
 static void live_header(Sheet* s) {
   g_status_w = live_pinned ? 270 : 184;
   if (live_pinned) lv_obj_set_style_text_font(s->status, &tab5_inter_m_26, 0);
@@ -701,7 +708,7 @@ void thermo_live_status(const char* text, bool online) {
       if (t_have_last) t_adopt(t_last);
     }
   }
-  sheet_status(g_sh, text ? text : "Connected", !online);
+  live_status(g_sh, text ? text : "Connected", online);
   t_refresh();
 }
 
@@ -984,7 +991,7 @@ void lamp_live_status(const char* text, bool online) {
       if (l_have_last) l_adopt(l_last);
     }
   }
-  sheet_status(g_sh, text ? text : "Connected", !online);
+  live_status(g_sh, text ? text : "Connected", online);
   l_refresh();
 }
 
@@ -1147,10 +1154,10 @@ void media_live_show(lv_obj_t* root, const char* name, const hacore::Capabilitie
   mp_art = ui_box(p, 32, 16, 200, 200, K_RAISE, 24);
   ui_icon(mp_art, display ? "tv" : "media", 40, K_SKY, 80, 80);
   mp_title = ui_label(p, name, &tab5_inter_b_40, K_TEXT, 262, 16);
-  lv_obj_set_width(mp_title, caps.power ? 690 : 986);
+  lv_obj_set_size(mp_title, caps.power ? 690 : 986, 48);   // a fixed height: with automatic height a long title wraps instead of ending in "..."
   lv_label_set_long_mode(mp_title, LV_LABEL_LONG_DOT);
   mp_artist = ui_label(p, "", &tab5_inter_m_26, K_DIM, 262, 68);
-  lv_obj_set_width(mp_artist, caps.power ? 690 : 986);
+  lv_obj_set_size(mp_artist, caps.power ? 690 : 986, 34);
   lv_label_set_long_mode(mp_artist, LV_LABEL_LONG_DOT);
   if (caps.power) mp_pw = power_btn(p, 972, 16, 276, 98, false, K_SKY, mp_power_cb);
 
@@ -1212,7 +1219,7 @@ void media_live_status(const char* text, bool online) {
       if (mp_have_last) mp_adopt(mp_last);
     }
   }
-  sheet_status(g_sh, text ? text : "Connected", !online);
+  live_status(g_sh, text ? text : "Connected", online);
   mp_refresh();
 }
 
