@@ -176,6 +176,19 @@ M0's decision: **LVGL on Arduino, no PPA.** Revisit only if a screen the design 
 
 ## 7. Not verified yet
 
+### Accessibility review of the live thermostat (2026-12-21, WCAG 2.1 AA, by reading the code)
+
+Done: while the session is not live a veil dims the controls and readings, the readout says "Last known N°", and a tap
+says "Not sent: no connection"; an edit HA does not show within 6 s is undone with "Thermostat did not apply that change";
+unavailable mode and fan chips draw at 40% and say "Not available on this thermostat" when tapped; the status line, the
+action text, the card labels and the chip text are 26 px (were 22); the status label is 260 px wide (the longest string is
+200 px, measured on the device); the fan chips are 88 px tall; heat and cool knobs differ in shape; the close button is
+gone on the live sheet; a waiting placeholder replaces "--". The copy went through the ux-copy checklist.
+Not done: the Heat/Cool chips inside the dial stay 72 px (6.2 mm at about 294 ppi) because larger ones leave the ring; the
++/- buttons are 80 px. 72 px is the project's floor, not a comfortable size. 4.1.2 (name, role, value) cannot be met: LVGL
+has no accessibility tree and the Tab5 has no screen reader. Contrast was computed from the colour tokens, not measured
+on the panel, and none of the above has been looked at by me: the veil's 55% dimming and the 26 px text need your eyes.
+
 - **Reconnect, mostly.** A cut socket, 8 s without Wi-Fi and a real `homeassistant.restart` all recover on the device
   without a reflash. The restart was observed only at its end: the probe was live again with 65 of 67 entities about 20 s
   after the request, 67 a few seconds later as HA finished loading, and the slowest UI read in that window was 14.7 ms. The
@@ -185,9 +198,10 @@ M0's decision: **LVGL on Arduino, no PPA.** Revisit only if a screen the design 
 - **Diff events.** The device applied 13 live entity changes in a 60 s probe run without an error. Attribute removal (`"-"`),
   entity removal (`"r"`) and the Sensi feature switch are covered by host tests on made-up events, not seen live.
 - **Real touch on the thermostat dial** (`touches=0` in every capture): the angle-to-temperature
-  handler has only been driven by script. The live commit path (send on release, 0.7 s after the last +/- tap, the 2.5 s
-  hold that keeps HA's old value from overwriting an edit) is untested on the device: the only calls sent were three
-  that set the values the thermostat already had, and it did not change. A command that changes the thermostat has not been sent.
+  handler has only been driven by script. The live commit path (send on release, 0.7 s after the last +/- tap, the 6 s
+  hold that keeps HA's old value from overwriting an edit) has been run by a finger only through the mode chips (you
+  confirmed the AC responded); the dial and +/- paths and the hold were run by simulated taps with nothing sent. How long
+  a real thermostat takes to show a change is not measured: the sheet logs `[sheet] echo after N ms` to tune the 6 s.
 - **Internal heap with the UI up.** With 2 x 180 KB draw strips the live app had 82 KB of internal heap free at boot and
   the Home Assistant TCP connects timed out (3 s, repeatedly), in two runs of three; with `-DSTRIP_ROWS=36` it has 193 KB
   with the client running and connected every time. The cause was inferred from that change, not traced. The frame rate at
