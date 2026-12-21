@@ -517,7 +517,7 @@ Sheet* sheet_new(lv_obj_t* root, const char* icon, lv_color_t icolor, const char
   s->status = ui_label(s->sheet, "Connected", &tab5_inter_m_22, K_DIM, 990, 30);
   lv_obj_set_width(s->status, 170);
   lv_obj_set_style_text_align(s->status, LV_TEXT_ALIGN_RIGHT, 0);
-  ui_box(s->sheet, 966, 37, 14, 14, K_MINT, LV_RADIUS_CIRCLE);
+  s->dot = ui_box(s->sheet, 966, 37, 14, 14, K_MINT, LV_RADIUS_CIRCLE);
   s->close = ui_box(s->sheet, 1184, 8, 72, 72, K_RAISE, LV_RADIUS_CIRCLE);
   paint(s->close, K_RAISE, K_EDGE);
   lv_obj_add_flag(s->close, LV_OBJ_FLAG_CLICKABLE);
@@ -598,6 +598,14 @@ void sheet_close(Sheet* s) {
   lv_obj_remove_flag(s->scrim, LV_OBJ_FLAG_CLICKABLE);
 }
 
+void sheet_reopen(Sheet* s) {
+  if (!s->closed) return;
+  s->closed = false;
+  lv_obj_add_flag(s->scrim, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_style_translate_y(s->sheet, 520, 0);
+  sheet_open(s);
+}
+
 void sheet_tab(Sheet* s, int i) {
   for (int k = 0; k < (s->ntabs > 0 ? s->ntabs : 1) && k < 4; k++) {
     if (k == i) lv_obj_remove_flag(s->panes[k], LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(s->panes[k], LV_OBJ_FLAG_HIDDEN);
@@ -617,6 +625,7 @@ void sheet_sub(Sheet* s, const char* fmt, ...) {
 void sheet_status(Sheet* s, const char* text, bool bad) {
   lv_label_set_text(s->status, text);
   lv_obj_set_style_text_color(s->status, bad ? K_CORAL : K_DIM, 0);
+  lv_obj_set_style_bg_color(s->dot, bad ? K_CORAL : K_MINT, 0);
 }
 
 void sheet_icon_color(Sheet* s, lv_color_t c) { lv_obj_set_style_image_recolor(s->icon, c, 0); }

@@ -94,7 +94,7 @@ lv_obj_t* ui_bar_row(lv_obj_t* p, int x, int y, int w, const char* label, const 
 // ---- sheet frame ------------------------------------------------------------------------------------
 struct Sheet {
   lv_obj_t* scrim; lv_obj_t* sheet; lv_obj_t* icon; lv_obj_t* name; lv_obj_t* sub; lv_obj_t* status; lv_obj_t* close;
-  lv_obj_t* tabs; lv_obj_t* panes[4]; int ntabs; int cur;
+  lv_obj_t* tabs; lv_obj_t* panes[4]; int ntabs; int cur; lv_obj_t* dot;
   void (*on_tab)(int);
   bool closed;
 };
@@ -102,6 +102,7 @@ Sheet* sheet_new(lv_obj_t* root, const char* icon, lv_color_t icolor, const char
                  void (*on_tab)(int));
 extern int ui_open_mode;                      // 0 fade scrim + slide 300 ms, 1 static scrim + slide 220 ms (default), 2 instant
 void sheet_open(Sheet* s);
+void sheet_reopen(Sheet* s);                  // after sheet_close: slide up again
 void sheet_close(Sheet* s);                   // slide down 200 ms, scrim out; also bound to the close button and the scrim
 void sheet_tab(Sheet* s, int i);              // show pane i (does not call on_tab)
 void sheet_sub(Sheet* s, const char* fmt, ...);

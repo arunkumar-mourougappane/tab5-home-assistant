@@ -5,6 +5,7 @@
 #include <stdio.h>
 
 #include "capabilities.h"
+#include "climate_view.h"
 #include "lv_port.h"
 #include "scenes.h"
 #include "ui.h"
@@ -301,6 +302,17 @@ static lv_obj_t *t_band, *t_klo, *t_khi, *t_hit, *t_val, *t_lead, *t_pair, *t_no
 static int t_lo = 72, t_hi = 74, t_cur = 73, t_m = 1, t_sel = 0, t_drag = 0;   // t_m: 0 off, 1 heat, 2 cool, 3 auto
 static bool t_start_auto = false;
 
+// Live mode (see thermo_live_show): the same sheet, fed by Home Assistant and reporting the user's changes through hooks.
+static ThermoHooks t_hk;
+static bool t_live_on = false;
+static lv_obj_t *t_in, *t_hum;
+static int t_act = -1;                  // live: 0 idle, 1 heating, 2 cooling, 3 other, -1 unknown. Demo derives it from the temperatures.
+static uint32_t t_hold_until = 0;       // after a local edit HA's state does not overwrite the edit until this time or its echo
+static int t_sent_mode = -1;
+static bool t_dirty = false;            // a setpoint was changed locally and not yet sent
+static lv_timer_t* t_commit_timer = nullptr;
+static const int T_UNKNOWN = hacore::ClimateView::kUnknown;
+
 static int t_hand() { return t_m == 3 ? t_sel : (t_m == 2 ? 1 : 0); }
 static int t_ang(int v) { return (v - T_MIN) * 270 / (T_MAX - T_MIN); }
 static void t_set(int h, int v) {
@@ -329,10 +341,13 @@ static void t_refresh() {
     lv_label_set_text_fmt(lv_obj_get_child(lv_obj_get_child(t_pair, 1), 1), "%d°", t_hi);
     ui_group_set(t_pair, t_sel, true);
   }
-  const char* act = off ? "Off" : (t_cur < t_lo && t_m != 2) ? "Heating" : (t_cur > t_hi && t_m != 1) ? "Cooling" : "Idle";
-  lv_label_set_text_fmt(t_now, "Now %d° · %s", t_cur, act);
+  static const char* const kAct[] = {"Idle", "Heating", "Cooling", "Fan"};
+  const char* act = off ? "Off" : t_live_on ? (t_act >= 0 && t_act < 4 ? kAct[t_act] : "")
+                                           : (t_cur < t_lo && t_m != 2) ? "Heating" : (t_cur > t_hi && t_m != 1) ? "Cooling" : "Idle";
+  if (t_cur == T_UNKNOWN) lv_label_set_text_fmt(t_now, "Now --° · %s", act);
+  else lv_label_set_text_fmt(t_now, "Now %d° · %s", t_cur, act);
   lv_obj_set_y(t_now, aut ? 238 : 204);
-  if (g_sh) sheet_sub(g_sh, off ? "Off" : aut ? "%s · heat %d° · cool %d°" : "%s · target %d°F", act, aut ? t_lo : v, aut ? t_hi : 0);
+  if (g_sh) sheet_sub(g_sh, off ? "Off" : aut ? "%s · heat %d° · cool %d°" : "%s · target %d°F", *act ? act : "On", aut ? t_lo : v, aut ? t_hi : 0);
 }
 static int t_nearest(int v) { return hacore::nearest_handle({t_lo, t_hi}, v) == hacore::Handle::Lo ? 0 : 1; }
 
@@ -360,6 +375,27 @@ int sheets_selftest() {
   return f;
 }
 
+// Sends the local edit to Home Assistant: the mode first if it changed, then the setpoint(s). The panel does not wait for
+// an answer; the state HA reports back is what the sheet ends up showing.
+static void t_commit() {
+  if (!t_live_on) return;
+  if (t_commit_timer) { lv_timer_delete(t_commit_timer); t_commit_timer = nullptr; }
+  if (!t_dirty && t_m == t_sent_mode) return;
+  t_hold_until = millis() + 2500;
+  if (t_m != t_sent_mode) { if (t_hk.mode) t_hk.mode(t_m); t_sent_mode = t_m; }
+  if (t_dirty && t_m != 0 && t_hk.setpoint) t_hk.setpoint(t_m, t_lo, t_hi);
+  t_dirty = false;
+}
+static void t_commit_cb(lv_timer_t*) { t_commit_timer = nullptr; t_commit(); }
+static void t_commit_soon() {   // +/- taps: wait for the last one
+  if (!t_live_on) return;
+  t_dirty = true;
+  t_hold_until = millis() + 2500;
+  if (t_commit_timer) { lv_timer_reset(t_commit_timer); return; }
+  t_commit_timer = lv_timer_create(t_commit_cb, 700, nullptr);
+  lv_timer_set_repeat_count(t_commit_timer, 1);
+}
+
 // A touch or drag at a dial value: pick the nearest handle on press (Auto), then move it.
 static void t_pick(int v, bool press) {
   if (press) {
@@ -368,6 +404,7 @@ static void t_pick(int v, bool press) {
     t_drag = t_hand();
   }
   t_set(t_drag, v);
+  if (t_live_on) { t_dirty = true; t_hold_until = millis() + 2500; }
   t_refresh();
 }
 static void t_touch(lv_event_t* e) {
@@ -383,14 +420,17 @@ static void t_touch(lv_event_t* e) {
   if (rel > 270) rel = rel > 315 ? 0 : 270;
   t_pick(T_MIN + (int)lroundf(rel / 270.0f * (T_MAX - T_MIN)), lv_event_get_code(e) == LV_EVENT_PRESSED);
 }
+static void t_release(lv_event_t*) { t_commit(); }   // the finger left the dial: send where it stopped
 static void t_step(lv_event_t* e) {
   const int d = (int)(intptr_t)lv_event_get_user_data(e);
   if (t_m == 0) { t_m = 1; ui_group_set(t_mode, 1, true); }
   const int h = t_hand();
   t_set(h, (h ? t_hi : t_lo) + d);
   t_refresh();
+  t_commit_soon();
 }
-static void t_mode_cb(int idx, bool, void*) { t_m = idx; t_refresh(); }
+static void t_mode_cb(int idx, bool, void*) { t_m = idx; t_refresh(); t_commit(); }
+static void t_fan_cb(int idx, bool, void*) { if (t_live_on) { t_hold_until = millis() + 2500; if (t_hk.fan) t_hk.fan(idx); } }
 static void t_sel_cb(int idx, bool, void*) { t_sel = idx; t_refresh(); }
 
 static lv_obj_t* t_arc_make(lv_obj_t* p, bool knob_only) {
@@ -422,8 +462,9 @@ static lv_obj_t* t_arc_make(lv_obj_t* p, bool knob_only) {
 
 static void thermo_setup(lv_obj_t* root) {
   static const char* tabs[2] = {"Control", "Settings"};
-  g_sh = sheet_new(root, "gauge", K_CORAL, "Thermostat", tabs, 2, nullptr);
-  t_m = t_start_auto ? 3 : 1; t_lo = 72; t_hi = 74; t_sel = 0; t_cur = 73;
+  // Live: one tab. The Settings rows are the demo's; the thermostat's own switches need sibling entities, not wired yet.
+  g_sh = sheet_new(root, "gauge", K_CORAL, "Thermostat", tabs, t_live_on ? 1 : 2, nullptr);
+  t_m = t_start_auto ? 3 : 1; t_lo = 72; t_hi = 74; t_sel = 0; t_cur = t_live_on ? T_UNKNOWN : 73; t_act = -1; t_hold_until = 0; t_sent_mode = -1; t_dirty = false;
   lv_obj_t* p = g_sh->panes[0];
   t_band = t_arc_make(p, false);
   lv_obj_set_style_bg_opa(t_band, LV_OPA_TRANSP, LV_PART_KNOB);
@@ -434,6 +475,8 @@ static void thermo_setup(lv_obj_t* root) {
   lv_obj_add_flag(t_hit, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(t_hit, t_touch, LV_EVENT_PRESSED, nullptr);
   lv_obj_add_event_cb(t_hit, t_touch, LV_EVENT_PRESSING, nullptr);
+  lv_obj_add_event_cb(t_hit, t_release, LV_EVENT_RELEASED, nullptr);
+  lv_obj_add_event_cb(t_hit, t_release, LV_EVENT_PRESS_LOST, nullptr);
   t_lead = ui_label(p, "Heat to", &tab5_inter_m_22, K_DIM, 36, 84);
   lv_obj_set_width(t_lead, 290);
   lv_obj_set_style_text_align(t_lead, LV_TEXT_ALIGN_CENTER, 0);
@@ -461,15 +504,16 @@ static void thermo_setup(lv_obj_t* root) {
   static const Item fan[] = {{"Auto", nullptr, nullptr}, {"On", nullptr, nullptr}, {"Circulate", nullptr, nullptr}};
   GroupSpec f;
   f.x = 480; f.y = 152; f.w = 768; f.bh = 72; f.well = true; f.gx = 6; f.radius = 17; f.accent = K_TEXT; f.on_fg = K_DARK; f.off_fg = K_DIM;
-  t_fan = ui_group(p, fan, 3, 0, f, nullptr, nullptr);
+  t_fan = ui_group(p, fan, 3, 0, f, t_live_on ? t_fan_cb : nullptr, nullptr);
 
   lv_obj_t* c1 = ui_box(p, 380, 250, 424, 126, K_SURF, 22);
   ui_label(c1, "Indoor", &tab5_inter_m_22, K_DIM, 24, 18);
-  ui_label(c1, "71°F", &tab5_disp_b_56, K_TEXT, 24, 52);
+  t_in = ui_label(c1, t_live_on ? "--" : "71°F", &tab5_disp_b_56, K_TEXT, 24, 52);
   lv_obj_t* c2 = ui_box(p, 824, 250, 424, 126, K_SURF, 22);
   ui_label(c2, "Humidity", &tab5_inter_m_22, K_DIM, 24, 18);
-  ui_label(c2, "44%", &tab5_disp_b_56, K_TEXT, 24, 52);
+  t_hum = ui_label(c2, t_live_on ? "--" : "44%", &tab5_disp_b_56, K_TEXT, 24, 52);
 
+  if (t_live_on) { t_refresh(); return; }
   static const Row rows[] = {
     {R_STEP, "Temperature offset", nullptr, 0, -5, 5, 1, "%+d °F", nullptr, K_CORAL},
     {R_STEP, "Humidity offset", nullptr, 0, -25, 25, 5, "%+d %%", nullptr, K_CORAL},
@@ -516,6 +560,48 @@ static void thermo_step(int n) {
 }
 void scene_sh_thermostat(lv_obj_t* root) { t_start_auto = false; run_sheet(root, "thermostat", thermo_setup, thermo_step); }
 void scene_sh_thermo_auto(lv_obj_t* root) { t_start_auto = true; run_sheet(root, "thermo_auto", thermo_setup, thermo_step); }
+
+// ---- thermostat, live ---------------------------------------------------------------------------------------
+void thermo_live_show(lv_obj_t* root, const char* name, const ThermoHooks& hooks) {
+  t_hk = hooks;
+  t_live_on = true;
+  t_start_auto = false;
+  thermo_setup(root);
+  lv_label_set_text(g_sh->name, name);
+  sheet_status(g_sh, "Connecting", false);
+  sheet_open(g_sh);
+}
+
+bool thermo_live_closed() { return g_sh && g_sh->closed; }
+void thermo_live_reopen() { if (g_sh) sheet_reopen(g_sh); }
+
+void thermo_live_apply(const hacore::ClimateView& v, const char* status, bool bad) {
+  if (!g_sh || !t_live_on) return;
+  using hacore::ClimateView;
+  const bool holding = (int32_t)(t_hold_until - millis()) > 0;
+  t_cur = v.cur;
+  t_act = v.action == ClimateView::kUnknown ? -1 : v.action;
+  if (v.humidity != ClimateView::kUnknown) lv_label_set_text_fmt(t_hum, "%d%%", v.humidity); else lv_label_set_text(t_hum, "--");
+  if (v.cur != ClimateView::kUnknown) lv_label_set_text_fmt(t_in, "%d°F", v.cur); else lv_label_set_text(t_in, "--");
+  for (int i = 0; i < 4; i++) ui_group_enable(t_mode, i, v.mode_ok[i]);
+  for (int i = 0; i < 3; i++) ui_group_enable(t_fan, i, v.fan_ok[i]);
+
+  // Does what HA reports match what the user just set? Then its echo has arrived and the hold can end.
+  bool echo = v.mode == t_m;
+  if (v.lo != ClimateView::kUnknown && v.lo != t_lo) echo = false;
+  if (v.hi != ClimateView::kUnknown && v.hi != t_hi) echo = false;
+  if (holding && echo) t_hold_until = 0;
+
+  if (!holding || echo) {
+    if (v.mode != ClimateView::kUnknown) { t_m = v.mode; t_sent_mode = v.mode; ui_group_set(t_mode, t_m, true); }
+    if (v.lo != ClimateView::kUnknown) t_lo = LV_CLAMP(T_MIN, v.lo, T_MAX);
+    if (v.hi != ClimateView::kUnknown) t_hi = LV_CLAMP(T_MIN, v.hi, T_MAX);
+    if (t_m == 3 && t_hi < t_lo + T_GAP) t_hi = LV_MIN(T_MAX, t_lo + T_GAP);
+    if (v.fan != ClimateView::kUnknown) ui_group_set(t_fan, v.fan, true);
+  }
+  t_refresh();
+  sheet_status(g_sh, status ? status : "Connected", bad);
+}
 
 // ---- humidifier -----------------------------------------------------------------------------------------------
 static lv_obj_t *h_target, *h_mode, *h_sw[4], *h_mist, *h_night;
