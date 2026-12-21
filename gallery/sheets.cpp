@@ -529,14 +529,15 @@ static lv_obj_t* t_arc_make(lv_obj_t* p, bool knob_only) {
   return a;
 }
 
-// Header of a sheet that is the whole app: a larger status line with room for "Reconnecting…", the dot right before it, a
-// larger sub-title for notes, and no close button.
+// Header of a sheet that is the whole app: a larger status line with room for "Reconnecting…", a larger sub-title for
+// notes, and no close button. The dot stays where the sheet frame puts it (x 966, right of the tab bar, which ends at 950)
+// and the text starts right after it; the label runs to the right edge now that the close button is gone.
+static const int LIVE_STATUS_W = 270;
 static void live_header(Sheet* s) {
   lv_obj_set_style_text_font(s->status, &tab5_inter_m_26, 0);
-  lv_obj_set_pos(s->status, 900, 28);
-  lv_obj_set_width(s->status, 260);
+  lv_obj_set_pos(s->status, 990, 28);
+  lv_obj_set_width(s->status, LIVE_STATUS_W);
   lv_obj_set_style_text_align(s->status, LV_TEXT_ALIGN_LEFT, 0);
-  lv_obj_set_x(s->dot, 876);
   lv_obj_set_style_text_font(s->sub, &tab5_inter_m_26, 0);
   sheet_pin(s);
 }
@@ -706,7 +707,7 @@ int thermo_live_status_width(const char* text) {
   lv_obj_update_layout(g_sh->status);
   const int w = lv_obj_get_width(g_sh->status);
   lv_label_set_text(g_sh->status, keep);
-  lv_obj_set_width(g_sh->status, 260);
+  lv_obj_set_width(g_sh->status, LIVE_STATUS_W);
   return w;
 }
 
@@ -901,9 +902,15 @@ void lamp_live_show(lv_obj_t* root, const char* name, const hacore::Capabilities
       l_pw[1] = power_btn(p, 912, 182, 336, 98, false, K_AMBER, l_power_cb);
       l_paint_swatch();
     } else if (tabs[i] == hacore::Tab::Effects) {
+      // HA lists effects in lowercase ("candle"); show them capitalised and send the original.
       static Item fx[15];
+      static std::vector<std::string> shown;
       const int n = (int)std::min<size_t>(l_caps.effect_list.size(), 15);
-      for (int k = 0; k < n; k++) fx[k] = Item{l_caps.effect_list[k].c_str(), nullptr, nullptr};
+      shown.assign(l_caps.effect_list.begin(), l_caps.effect_list.begin() + n);
+      for (int k = 0; k < n; k++) {
+        if (!shown[k].empty()) shown[k][0] = (char)toupper((unsigned char)shown[k][0]);
+        fx[k] = Item{shown[k].c_str(), nullptr, nullptr};
+      }
       GroupSpec s;
       s.x = 32; s.y = 16; s.w = 1216; s.cols = 5; s.bh = 84; s.gx = 12; s.gy = 12; s.accent = K_AMBER;
       l_fx = ui_group(p, fx, n, -1, s, l_fx_cb, nullptr);

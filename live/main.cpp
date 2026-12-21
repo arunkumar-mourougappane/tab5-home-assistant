@@ -148,7 +148,7 @@ void setup() {
   thermo_live_show(g_root, "Thermostat", kHooks);
   // Each header status must fit its 260 px label; log the widths so a clipped string shows up here.
   for (const char* t : {"Connected", "Connecting…", "Reconnecting…", "No Wi-Fi", "Sign-in rejected"})
-    Serial.printf("[live] status width %3d px (max 260): %s\n", thermo_live_status_width(t), t);
+    Serial.printf("[live] status width %3d px (max 270): %s\n", thermo_live_status_width(t), t);
   apply(true);
   Serial.printf("[live] internal heap %u KB free\n", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
 }
