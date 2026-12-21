@@ -1,0 +1,47 @@
+# Tab5 Home Assistant panel: design docs
+
+Replaces the hard-coded dashboard in `src/ui.cpp` / `include/config.h` with a registry-driven
+panel: the user connects to Home Assistant, picks what to show, and the UI is built from that
+selection.
+
+| Doc | What it covers |
+|---|---|
+| [01-research.md](01-research.md) | What was researched, what was verified against the live instance, what is still unverified |
+| [02-architecture.md](02-architecture.md) | Protocols, data model, profile format, firmware modules, milestones |
+| [03-ux-spec.md](03-ux-spec.md) | Provisioning flow, dashboard IA, components, states, motion, accessibility |
+| [04-fonts.md](04-fonts.md) | Which fonts the Tab5 toolchain has, what is missing, recommended type scale and font pipeline |
+
+## Interactive mockups
+
+Claude artifact (private to the owner): <https://claude.ai/artifact/PCByhZ6mxxLTJ5en3mj6ZE>
+
+| Artboard | Try this |
+|---|---|
+| 1 · Provisioning | Get started → pick `HomeNet-5G`, type 8+ characters, Join → select the Home instance → sign in (all three tabs work) → scan → choose devices (rooms rail, Select all per type, show hidden items) → Finish → Open dashboard |
+| 2 · Dashboard | Tap tiles; `⋯` opens a control sheet (light, fan, humidifier, vacuum, media); room power buttons; Rooms and Devices views; Edit (reorder, remove); Settings (brightness, reduced motion, simulate door alert, ambient clock) |
+| 3 · Design spec | Data-flow, state machine, IA, tokens, touch-target maths, motion table |
+
+Everything in the mockups is simulated (Wi-Fi scan, mDNS, sign-in), but entity names, rooms and
+counts come from a real Home Assistant 2026.6.3 instance.
+
+## Decisions that need your call
+
+1. **UI toolkit.** The mockups assume LVGL 9. The current firmware draws with M5GFX directly, which
+   will not scale to animation, sheets and a keyboard. Recommended: LVGL on Arduino first, measure
+   FPS, move to ESP-IDF only if it is too slow.
+2. **Sign-in method.** Recommended: Home Assistant's own login flow on the device (username,
+   password, MFA step), storing only the refresh token. Phone hand-off is a nicer-to-have. Pasting a
+   long-lived token stays as the advanced option.
+3. **Home Assistant version.** The instance is on 2026.6.3. The HA docs now reference 2026.12.x. A
+   docs-site banner mentioned a "critical security update" but it could not be read in the fetched
+   page, so it is **unverified**. Check the release notes before exposing HA beyond the LAN.
+4. **Text size.** Resolved in the mockups (v0.2): minimum 22 px, six sizes, two weights, tiles 3 per
+   row. v0.1 had 35% of dashboard text under 20 px, about 11 sp or less on this screen. Keep native
+   1280×720; see [04-fonts.md](04-fonts.md). Confirm legibility on the real panel at M0.
+5. **Tab5 hardware revision.** The Tab5 ships with two panel/touch combinations (ILI9881 + GT911,
+   later ST7123). Confirm M5GFX autodetects yours before debugging "black screen" or "no touch".
+
+## Status
+
+Design only. No firmware changes in this round. The existing firmware still builds and runs the old
+hard-coded dashboard.

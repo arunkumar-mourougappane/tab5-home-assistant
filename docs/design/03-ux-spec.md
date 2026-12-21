@@ -1,0 +1,176 @@
+# 03 · UX spec
+
+Reference implementation of every screen below: the interactive mockups (see the
+[README](README.md)). Sizes are device pixels on the 1280×720 panel (1 px in the mockup = 1 px on
+the device).
+
+## 1. Principles
+
+1. **Nothing hard-coded.** Rooms, devices and types come from Home Assistant.
+2. **Glanceable.** From across the room you can tell what is on, playing or open: colour and motion
+   carry state, text confirms it.
+3. **Big, forgiving targets.** Primary controls at least 88 px; whole tiles are the tap target.
+4. **Honest connectivity.** Always show whether data is live; controls pause visibly when HA or
+   Wi-Fi is gone.
+
+## 2. Provisioning flow
+
+Seven steps in a left stepper; the content area changes, the stepper never moves.
+
+| Step | Screen | Behaviour | Failure path |
+|---|---|---|---|
+| 1 Welcome | Title, time estimate, "Get started" | First boot or factory reset | n/a |
+| 2 Wi-Fi | Scanned networks with signal bars and lock icon; password on the on-screen keyboard; show/hide password; Join enabled at 8+ characters | Open networks join directly; success shows IP and RSSI | "Wrong password" vs "Can't reach network"; typed password is kept |
+| 3 Home Assistant | mDNS radar animation, then found instances (name, URL, version); "Enter an address" fallback | One tap selects; Continue enabled once chosen | "No Home Assistant found" with Search again and manual entry |
+| 4 Sign in | Tabs: Username & password, Use my phone (QR + short code), Access token | Keyboard lifts the form so fields and the Sign in button stay visible; success explains the revocable session | Wrong login; MFA step; unreachable |
+| 5 Scan | Counters for areas, devices, entities, then "sorting" | Automatic; Continue when complete; notes how many disabled entities were ignored | Partial data: continue and retry in the background |
+| 6 Devices | Room rail with selected/total counts; sections by type with Select all/Clear; large checkable cards; "Show hidden items" toggle; footer count; Reset to suggested | Suggested set is pre-selected; noise (diagnostic, config, trackers, automation switches) hidden; offline devices shown unchecked with an "Offline" tag; room groups tagged "Group" | Empty home: explain and offer Retry |
+| 7 Finish | Panel name, start screen (Home or Rooms), dim timer | Open dashboard | Profile save failure: run from RAM, warn once |
+
+### Suggestion rules (what is pre-selected)
+
+- Select: lights (groups and lamps), media players, fans, humidifiers, vacuums, door contact sensors,
+  scenes (bundled per room), plugs.
+- Do not select: `entity_category` diagnostic/config, unavailable devices, phone trackers,
+  printers and other "Other", automation switches.
+- Mark duplicates (same device name from several integrations) and keep only the first selected.
+
+### On-screen keyboard
+
+QWERTY plus number row, Shift, Delete, 123/abc toggle, `@ . -`, Space, Done. Keys flex to fill the
+width. Shift is one-shot. Password fields mask input with a Show toggle. When the keyboard opens,
+the screen content lifts so the focused field and its primary button remain visible.
+
+## 3. Dashboard
+
+Left rail (136 px): **Home**, **Rooms**, **Devices**, **Settings**. Top bar (88 px): clock over date,
+weather, doors status, ambient-mode button, Edit.
+
+### Information architecture
+
+- **Home**: "Now" strip (lights, media, vacuum, air quality; each tappable), a grid of room cards
+  with live glow and a power button, an "All lights off" button plus four favourite scenes.
+- **Rooms**: list of rooms with live summaries → **Room detail** with sections Lights, Media,
+  Climate & air, Cleaning, Doors & security, Scenes, and a master "All lights on/off".
+- **Devices**: tabs by type (Lights, Media, Climate & air, Cleaning, Security, Scenes); inside a
+  type, devices are grouped by room.
+- **Settings**: connection health, brightness, dim timer, motion (Full or Reduced), Manage devices
+  (re-runs provisioning), ambient preview, sign out.
+
+Rooms and Devices are two routes to the same tiles and the same control sheet. "Whole home" holds
+devices with no room.
+
+### Tile
+
+148 px tall, three per row on a content width of 1096 px (356 px each), 14 px gaps. Tapping the tile
+toggles; the `⋯` button opens the control sheet. (On device, a long press on the tile can do the
+same.)
+
+| Element | Rule |
+|---|---|
+| Icon | 38 px, tinted with the device's own colour when on |
+| Name | 26 px bold, single line, ellipsis (about 22 characters fit) |
+| State | 22 px, always text ("On · 60%", "Docked · 100%") |
+| Background | Off: Surface 2. On: gradient of the device colour at 10–38 % alpha (brightness) |
+| Border | 2 px at 55 % of the device colour when on |
+| Extras | Brightness bar for lights, equaliser for playing media, pulsing ring for cleaning, spinning icon for fans |
+
+### Control sheet (bottom sheet, 480 px)
+
+Dimmed scrim; tap outside or ✕ to close.
+
+| Device | Controls |
+|---|---|
+| Light | Power, brightness slider, colour-temperature slider, 8 colour swatches (white-only lamps show white swatches only) |
+| Fan / purifier | Speed: Off, 25, 50, 75, 100 %, Auto, Sleep; PM2.5 reading and verdict |
+| Humidifier | Power, target humidity 30–80 %, mode (Auto, Normal, Sleep), room temperature and humidity |
+| Vacuum | Start/Resume, Pause, Dock; suction (Quiet, Balanced, Turbo, Max); battery |
+| Media | Previous, Play/Pause, Next, volume, now playing |
+| Door sensor | Read-only status |
+
+The capabilities (speeds, modes, ranges) come from entity attributes at runtime: for example the
+purifier's `preset_modes`, the humidifier's `min_humidity`/`max_humidity` and `available_modes`, the
+vacuum's `fan_speed_list`, the light's `supported_color_modes`.
+
+### Edit mode
+
+Edit button turns into Done. Room cards show earlier/later arrows; tiles wobble and show a ✕ badge
+to hide them; a "+ Add or remove devices from Home Assistant" button re-opens the provisioning
+device chooser. Hidden items go to the profile's `hidden` list.
+
+### Alerts
+
+A banner drops from the top for events like "Front door opened" (coral) or "Wi-Fi connection lost"
+(amber), stays 7 s and dismisses on tap. A persistent "Live" indicator on the rail shows connectivity;
+when HA is unreachable, tiles dim and controls are paused rather than silently failing.
+
+### Ambient mode
+
+Full-screen dark clock with date, outside temperature and a lights summary. Tap anywhere to wake. On
+device it also starts after the dim timer, at a reduced brightness.
+
+## 4. Visual tokens
+
+| Token | Value | Use |
+|---|---|---|
+| Ground | `#0D1017` | Background |
+| Surface 1 / 2 / 3 | `#161A23` / `#1B202B` / `#2A3140` | Panels / tiles / buttons |
+| Text / Dim | `#EEF1F6` / `#A3ACBD` | Primary / secondary (15.4:1 and 7.6:1 on Surface 1) |
+| Amber | `#FFB02E` | Accent, lights, primary actions (text on it: `#1A1204`, 10.2:1) |
+| Sky / Violet / Mint / Coral | `#5CC8F5` / `#B79CFF` / `#6FD39A` / `#FF8A66` | Climate / media / cleaning and success / alerts |
+
+Type: Inter in two weights (500, 700), six sizes: 22 caption (the minimum), 26 label and body, 32 title,
+40 headline, 56 display, 210 ambient clock. Rationale and font pipeline in [04-fonts.md](04-fonts.md). Radii: tiles 24,
+cards 22–26, buttons 20, keys 14. Grid: 8 px base; screen padding 24.
+
+Never colour alone: every state change also changes text and, for active devices, shows motion or a
+bar. Coral and mint are never the only difference between two states.
+
+## 5. Motion
+
+Animate transform and opacity only. Keep at most three large animations running at once. Target
+30 fps minimum; measure first (see [02-architecture.md](02-architecture.md), M0).
+
+| Animation | Time | Notes |
+|---|---|---|
+| Tile state change | 350 ms | Cross-fade background, glow, border |
+| Press | 120 ms | Scale to 0.97 |
+| Light glow | 300 ms | Shadow width/opacity follow brightness and colour |
+| Fan spin | 0.7–2.6 s per turn | Faster at higher speed; stops when off |
+| Vacuum pulse | 1.6 s loop | Expanding ring while cleaning |
+| Equaliser | 0.5–0.9 s | Three bars while playing |
+| Sheet | 300 ms in, 220 ms out | Slide up with scrim fade |
+| View change | 300 ms | Content rises 22 px while fading in |
+| Alert banner | 350 ms | Drops from top |
+
+**Reduced motion** (Settings, or an OS-level equivalent when one exists): keep the colour and text
+changes, drop translation, rotation and pulses; spinners become a static ring with a label.
+
+## 6. Accessibility and ergonomics
+
+- Contrast: all text pairs listed above meet 4.5:1 on their surface. Text is never under 22 px (1.9 mm, 12 sp on this panel).
+- Targets: primary ≥ 88 px (7.6 mm), floor 81 px (7 mm), at least 12 px between targets.
+  **Known deviations in the mockups** to fix when building: keyboard keys 68 px tall, `⋯` and remove
+  badges 64 px, provisioning Back/Continue 76 px and form buttons 72 px, room power buttons 76 px.
+- State is never colour-only (see tokens). Icons have text labels or accessible names.
+- In the mockup, every control is a real button or input so keyboard and screen-reader testing works
+  there. On the device there is no screen reader; the equivalent is large type, high contrast and
+  no time-limited controls (alerts persist until dismissed, except informational banners).
+- Not covered: testing with a finger on the real panel, glare on a wall mount, and viewing distance.
+  Do that on the device before finalising sizes.
+
+## 7. Mapping mockup → implementation
+
+| Mockup | Firmware |
+|---|---|
+| `RAW` list in Provisioning | `ha/registry.*` joins and suggestion rules |
+| Step state in Provisioning | `ui/provision/*` state machine; each step a screen |
+| `INIT` devices in Dashboard | model fed by `subscribe_entities` |
+| `tileOf()` | `ui/widgets/tile.*`: one widget, content chosen by `Kind` |
+| Sheet markup | `ui/widgets/sheet.*` with a per-kind content builder |
+| Settings state | `app/settings.*` (NVS) |
+
+## 8. Copy to review
+
+New or reworded operator-facing text in safety-relevant flows (sign-in errors, "Sign out", the
+"Doors open" alert, "Wi-Fi connection lost") should go through UX-copy review before release.
