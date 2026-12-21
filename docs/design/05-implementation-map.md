@@ -14,7 +14,7 @@ what the next piece is. Update it when a milestone moves.
 | M1 · WebSocket client, auth, registry dump | **Spike done** (`env:probe`) | Wi-Fi, WebSocket, auth, the three registries, `get_states`, `subscribe_entities` all work on the device with the real instance. The state store and the reconnecting session (`HaSession`: backoff, keepalive, re-auth, resubscribe) are done and ran on the device, including a cut socket and 8 s without Wi-Fi. The core-0 task (`HaClient`) that runs it with a thread-safe read API is done and ran on the device. Still to do: token refresh (OAuth), wss, and wiring it into the real UI. |
 | M2 · Profile, registry joins, capability rules (host-testable) | **Host-side done** (`lib/hacore`: capability rules, setpoint logic, registry parsing and joins, device suggestions, profile JSON) | §4 is the rule table. Not yet used by the firmware: `env:tab5` is still the old dashboard, and the websocket client that feeds it (M1) is not written. |
 | M3 · Provisioning UI | Not started | Mockup only. |
-| M4 · Dashboard on live state | Not started | Gallery toolkit is the starting point. |
+| M4 · Dashboard on live state | **Started** (`env:live`) | One sheet, the thermostat, shows live state and sends mode, setpoint and fan changes (§6). Read path and no-op commands checked on the device by serial log; real touch and the look of the panel not checked. The rest of the sheets are not wired. |
 | M5, M6 | Not started | |
 
 The shipping firmware (`env:tab5`, `src/`) is still the old hard-coded REST-polling dashboard.
@@ -24,7 +24,7 @@ Nothing in `gallery/` or `lib/` is linked into it yet.
 
 ```
 docs/design/            01 research · 02 architecture · 03 UX spec · 04 fonts · 05 this file
-platformio.ini          env:tab5 (old dashboard)  env:gallery (LVGL gallery)  env:native (host tests)  env:probe (M1 spike)
+platformio.ini          env:tab5 (old dashboard)  env:gallery (LVGL gallery)  env:native (host tests)  env:probe (M1 spike)  env:live (thermostat on live data)
 extra_script.py         .env -> include/secrets.h at build time (gitignored; secrets never in git)
 
 src/                    LEGACY dashboard: ha.cpp (REST poll), ui.cpp (M5GFX), main.cpp. Replaced at M4.
@@ -55,7 +55,10 @@ lib/hows/               Arduino only: WebSocket client over a `Client` (handshak
                         `ha_client.*`: the FreeRTOS task on core 0 that runs socket and session, with a mutex-guarded
                         read API for the UI task (status, version, take_changes, read, call_service).
 probe/                  M1 spike firmware, builds as env:probe: Wi-Fi, auth, registries, suggestions, subscribe.
+live/                   env:live: Wi-Fi, finds a climate entity, HaClient, the gallery's thermostat sheet in live mode.
+                        hacore/climate_view maps a climate entity to the sheet's values and the sheet's controls to service calls.
 test/test_hacore/       Unity: capability rules and setpoints (26 cases)
+test/test_climate/      Unity: climate entity to sheet values, and sheet controls to service calls (12 cases)
 test/test_profile/      Unity: registry, suggestions, profile (27 cases)
 test/test_ws/           Unity: frame codec (14 cases)
 test/test_state/        Unity: state store, diff apply, attribute filter (16 cases)
@@ -165,6 +168,7 @@ Serial lines the gallery prints, and what they mean:
 | Core-0 task cost | the task stack (16 KB) and its socket buffers: internal heap 348 KB free while live with 67 entities, the same after a forced reconnect and after losing Wi-Fi |
 | State store memory | 67 entities cost about 53 KB of internal heap on the device. Unfiltered, with the default document growth, it was 135 KB, which would not fit beside the two display strips; fixed by keeping only the attributes the panel uses and shrinking each document |
 | `subscribe_entities` | request for 67 ids is 2.3 KB; the first event is a 26 KB snapshot, applied to the store in 32 ms; later diffs are 200 to 240 bytes and apply in 0.3 to 0.4 ms; ping round trip 5 to 20 ms |
+| Live thermostat (`env:live_selftest`, serial log) | boot to live with the sheet up and one entity subscribed: Wi-Fi 4.6 to 6.0 s, climate entity found in 150 to 270 ms, first applied state within the first second after `begin`; the sheet showed the thermostat's real mode, both setpoints, humidity and fan mode, and followed its current temperature going 73 to 74. Internal heap 193 KB free with the UI and the client running (36-row strips). Three no-op calls (`set_hvac_mode`, `set_temperature`, `set_fan_mode`, each to the current value) were accepted, `calls_failed` stayed 0 and the thermostat did not change |
 | Rules of thumb | Full-screen motion is capped near 9 to 10 fps; blurred shadows halve fps; software rotation is very slow; flat tint plus stripe beats glow |
 
 M0's decision: **LVGL on Arduino, no PPA.** Revisit only if a screen the design needs cannot hold
@@ -181,7 +185,13 @@ M0's decision: **LVGL on Arduino, no PPA.** Revisit only if a screen the design 
 - **Diff events.** The device applied 13 live entity changes in a 60 s probe run without an error. Attribute removal (`"-"`),
   entity removal (`"r"`) and the Sensi feature switch are covered by host tests on made-up events, not seen live.
 - **Real touch on the thermostat dial** (`touches=0` in every capture): the angle-to-temperature
-  handler has only been driven by script.
+  handler has only been driven by script. The live commit path (send on release, 0.7 s after the last +/- tap, the 2.5 s
+  hold that keeps HA's old value from overwriting an edit) is untested on the device: the only calls sent were three
+  that set the values the thermostat already had, and it did not change. A command that changes the thermostat has not been sent.
+- **Internal heap with the UI up.** With 2 x 180 KB draw strips the live app had 82 KB of internal heap free at boot and
+  the Home Assistant TCP connects timed out (3 s, repeatedly), in two runs of three; with `-DSTRIP_ROWS=36` it has 193 KB
+  with the client running and connected every time. The cause was inferred from that change, not traced. The frame rate at
+  36 rows is not measured.
 - **How the panel looks.** Everything visual has been checked by metrics, a browser mockup and
   your reports, not by me. 22 px text legibility at the real viewing distance is open.
 - **Service names and the Sensi minimum gap** (the thermostat runs 72/74, so 2 °F is accepted; the
