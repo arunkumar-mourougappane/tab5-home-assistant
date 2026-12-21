@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#define UI_SLIDER_HIT 29   // extended click area: 22 px track + 2 x 29 = 80 px (6.9 mm)
+
 // ---- helpers ----------------------------------------------------------------------------------------
 lv_obj_t* ui_box(lv_obj_t* p, int x, int y, int w, int h, lv_color_t bg, int radius) {
   lv_obj_t* o = lv_obj_create(p);
@@ -71,6 +73,29 @@ int ui_count(lv_obj_t* o) {
   return n;
 }
 
+static float rel_lum(lv_color_t c) {
+  auto f = [](uint8_t v) { const float x = v / 255.0f; return x <= 0.03928f ? x / 12.92f : powf((x + 0.055f) / 1.055f, 2.4f); };
+  return 0.2126f * f(c.red) + 0.7152f * f(c.green) + 0.0722f * f(c.blue);
+}
+float ui_contrast(lv_color_t a, lv_color_t b) {
+  const float la = rel_lum(a), lb = rel_lum(b);
+  return (fmaxf(la, lb) + 0.05f) / (fminf(la, lb) + 0.05f);
+}
+
+int ui_audit(lv_obj_t* o, int min_px, void (*report)(lv_obj_t*, int, int)) {
+  int n = 0;
+  if (lv_obj_has_flag(o, LV_OBJ_FLAG_CLICKABLE)) {
+    int w = lv_obj_get_style_width(o, LV_PART_MAIN), h = lv_obj_get_style_height(o, LV_PART_MAIN);
+    if (!LV_COORD_IS_SPEC(w) && !LV_COORD_IS_SPEC(h)) {
+      if (lv_obj_check_type(o, &lv_slider_class)) { w += 2 * UI_SLIDER_HIT; h += 2 * UI_SLIDER_HIT; }
+      if (w < min_px || h < min_px) { n++; if (report) report(o, w, h); }
+    }
+  }
+  const uint32_t c = lv_obj_get_child_count(o);
+  for (uint32_t i = 0; i < c; i++) n += ui_audit(lv_obj_get_child(o, i), min_px, report);
+  return n;
+}
+
 lv_obj_t* ui_backdrop(lv_obj_t* root) {
   lv_obj_t* b = ui_box(root, 0, 0, 1280, 720, K_BG, 0);
   const char* names[] = {"Dinning table side", "Core 400S purifier", "Qrevo S Pro", "Hue Essential lamp 2", "Soundwave", "Front door"};
@@ -85,12 +110,22 @@ lv_obj_t* ui_backdrop(lv_obj_t* root) {
 }
 
 // ---- buttons ----------------------------------------------------------------------------------------
+// Fill, outline and pressed fill in one place. Resting controls get the K_EDGE outline (1.4.11);
+// filled ones (selected / primary) blend it into the fill. Pressing lightens the fill.
+static void paint(lv_obj_t* b, lv_color_t bg, lv_color_t edge, bool outline = true) {
+  lv_obj_set_style_bg_color(b, bg, 0);
+  lv_obj_set_style_border_width(b, outline ? 2 : 0, 0);
+  lv_obj_set_style_border_color(b, edge, 0);
+  lv_obj_set_style_bg_color(b, lv_color_lighten(bg, 44), LV_STATE_PRESSED);
+  lv_obj_set_style_border_color(b, lv_color_lighten(edge, 44), LV_STATE_PRESSED);
+}
+
 static void btn_base(lv_obj_t* b, int w, int h, lv_color_t bg, int radius) {
   lv_obj_remove_style_all(b);
   lv_obj_set_size(b, w, h);
-  lv_obj_set_style_bg_color(b, bg, 0);
   lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
   lv_obj_set_style_radius(b, radius, 0);
+  paint(b, bg, K_EDGE);
   lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_flex_flow(b, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -101,9 +136,9 @@ lv_obj_t* ui_button(lv_obj_t* p, int x, int y, int w, int h, const char* text, c
                     lv_event_cb_t cb, void* ud) {
   lv_obj_t* b = lv_obj_create(p);
   btn_base(b, w, h, primary ? accent : K_RAISE, 22);
+  if (primary) paint(b, accent, accent, false);
   lv_obj_set_pos(b, x, y);
   lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_set_user_data(b, (void*)(uintptr_t)accent.red);  // unused, keeps the accent recoverable for ui_button_set
   lv_obj_t* im = ui_icon(b, icon ? icon : "check", 32, primary ? K_DARK : K_TEXT, 0, 0);
   if (!icon) lv_obj_add_flag(im, LV_OBJ_FLAG_HIDDEN);
   lv_obj_t* l = lv_label_create(b);
@@ -114,30 +149,37 @@ lv_obj_t* ui_button(lv_obj_t* p, int x, int y, int w, int h, const char* text, c
   return b;
 }
 
-void ui_button_set(lv_obj_t* b, const char* text, const char* icon, bool primary) {
+void ui_button_set(lv_obj_t* b, const char* text, const char* icon, bool primary, lv_color_t accent) {
   lv_obj_t* im = lv_obj_get_child(b, 0);
   lv_obj_t* l = lv_obj_get_child(b, 1);
   if (text) lv_label_set_text(l, text);
   if (icon) { ui_icon_set(im, icon, 32); lv_obj_remove_flag(im, LV_OBJ_FLAG_HIDDEN); }
   lv_obj_set_style_text_color(l, primary ? K_DARK : K_TEXT, 0);
   lv_obj_set_style_image_recolor(im, primary ? K_DARK : K_TEXT, 0);
+  if (primary) paint(b, accent, accent, false); else paint(b, K_RAISE, K_EDGE);
 }
 
 // ---- selector group -----------------------------------------------------------------------------------
-struct GroupCtx { int n; bool multi; GroupCb cb; void* ud; lv_color_t accent, base, on_fg, off_fg; };
+struct GroupCtx { int n; bool multi, well; GroupCb cb; void* ud; lv_color_t accent, base, on_fg, off_fg; lv_obj_t* more; bool sub_first; };
 
+// Selected: accent fill, dark text. Resting: raised fill with outline. Disabled: flat, outline only, and all text stays
+// readable (dim at 7:1) because the sub-line ("Not linked") explains why it is disabled.
 static void grp_style(GroupCtx* c, lv_obj_t* btn, bool checked, bool enabled) {
-  lv_obj_set_style_bg_color(btn, checked ? c->accent : c->base, 0);
-  lv_obj_set_style_opa(btn, enabled ? LV_OPA_COVER : LV_OPA_40, 0);
+  lv_color_t bg = checked ? c->accent : (enabled ? c->base : K_SHEET);
+  lv_obj_set_style_bg_color(btn, bg, 0);
+  lv_obj_set_style_bg_color(btn, lv_color_lighten(bg, enabled ? 44 : 0), LV_STATE_PRESSED);
+  lv_obj_set_style_border_width(btn, c->well ? 0 : 2, 0);
+  lv_obj_set_style_border_color(btn, checked ? c->accent : K_EDGE, 0);
+  lv_obj_set_style_border_color(btn, checked ? lv_color_lighten(c->accent, 44) : K_EDGE, LV_STATE_PRESSED);
   const uint32_t n = lv_obj_get_child_count(btn);
   for (uint32_t i = 0; i < n; i++) {
     lv_obj_t* ch = lv_obj_get_child(btn, i);
-    const lv_color_t fg = checked ? c->on_fg : c->off_fg;
+    const lv_color_t fg = !enabled ? K_DIM : (checked ? c->on_fg : c->off_fg);
     if (lv_obj_check_type(ch, &lv_image_class)) lv_obj_set_style_image_recolor(ch, fg, 0);
     else if (lv_obj_check_type(ch, &lv_label_class)) {
-      // second label (sub text) is dimmer when unselected
-      const bool sub = i > 0 && lv_obj_check_type(lv_obj_get_child(btn, i - 1), &lv_label_class);
-      lv_obj_set_style_text_color(ch, checked ? c->on_fg : (sub ? K_DIM : c->off_fg), 0);
+      const bool sub = c->sub_first ? (i + 1 < n && lv_obj_check_type(lv_obj_get_child(btn, i + 1), &lv_label_class))
+                                    : (i > 0 && lv_obj_check_type(lv_obj_get_child(btn, i - 1), &lv_label_class));
+      lv_obj_set_style_text_color(ch, !enabled ? K_DIM : (checked ? c->on_fg : (sub ? K_DIM : c->off_fg)), 0);
     }
   }
 }
@@ -162,6 +204,14 @@ static void grp_evt(lv_event_t* e) {
     }
   }
   if (c->cb) c->cb(idx, on, c->ud);
+}
+
+static void grp_scroll(lv_event_t* e) {
+  lv_obj_t* g = lv_event_get_target_obj(e);
+  GroupCtx* c = (GroupCtx*)lv_obj_get_user_data(g);
+  if (c && c->more) {
+    if (lv_obj_get_scroll_right(g) > 8) lv_obj_remove_flag(c->more, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(c->more, LV_OBJ_FLAG_HIDDEN);
+  }
 }
 
 static void grp_del(lv_event_t* e) {
@@ -190,9 +240,11 @@ lv_obj_t* ui_group(lv_obj_t* p, const Item* items, int n, int sel, const GroupSp
     lv_obj_remove_flag(g, LV_OBJ_FLAG_SCROLLABLE);
   }
   GroupCtx* c = (GroupCtx*)lv_malloc(sizeof(GroupCtx));
-  *c = GroupCtx{n, s.multi, cb, ud, s.accent, s.well ? K_WELL : s.base, s.on_fg, s.off_fg};
+  *c = GroupCtx{n, s.multi, s.well, cb, ud, s.accent, s.well ? K_WELL : s.base, s.on_fg, s.off_fg, nullptr, s.sub_first};
   lv_obj_set_user_data(g, c);
   lv_obj_add_event_cb(g, grp_del, LV_EVENT_DELETE, nullptr);
+  if (s.well) { lv_obj_set_style_border_width(g, 2, 0); lv_obj_set_style_border_color(g, K_EDGE, 0); }
+  else if (!s.scroll) lv_obj_remove_flag(g, LV_OBJ_FLAG_CLICKABLE);
   for (int i = 0; i < n; i++) {
     const int col = s.scroll && s.rows > 0 ? i / rows : i % cols;
     const int row = s.scroll && s.rows > 0 ? i % rows : i / cols;
@@ -204,18 +256,32 @@ lv_obj_t* ui_group(lv_obj_t* p, const Item* items, int n, int sel, const GroupSp
     if (s.vertical) lv_obj_set_flex_flow(b, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(b, 0, 0);
     if (items[i].icon) ui_icon(b, items[i].icon, 32, s.off_fg, 0, 0);
-    lv_obj_t* l = lv_label_create(b);
-    lv_label_set_text(l, items[i].text);
-    lv_obj_set_style_text_font(l, s.font, 0);
-    if (items[i].sub) {
+    auto make_sub = [&]() {
       lv_obj_t* sl = lv_label_create(b);
       lv_label_set_text(sl, items[i].sub);
       lv_obj_set_style_text_font(sl, &tab5_inter_m_22, 0);
+    };
+    if (s.sub_first && items[i].sub) make_sub();
+    lv_obj_t* l = lv_label_create(b);
+    lv_label_set_text(l, items[i].text);
+    lv_obj_set_style_text_font(l, s.font, 0);
+    if (!s.sub_first && items[i].sub) make_sub();
+    if (s.spread) {
+      lv_obj_set_flex_align(b, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+      lv_obj_set_style_pad_hor(b, 20, 0);
     }
     lv_obj_add_event_cb(b, grp_evt, LV_EVENT_CLICKED, nullptr);
     const bool on = i == sel;
     if (on) lv_obj_add_state(b, LV_STATE_CHECKED);
     grp_style(c, b, on, true);
+  }
+  // Scrolling rows: an arrow over the cut-off edge says there is more; it hides at the end.
+  const int content = (s.scroll && s.rows > 0 ? (n + rows - 1) / rows : n) * (bw + s.gx);
+  if (s.scroll && content > s.w) {
+    lv_obj_t* more = ui_box(p, s.x + s.w - 56, s.y, 56, ch, K_SHEET, 0);
+    ui_icon(more, "chevron", 32, K_TEXT, 12, ch / 2 - 16);
+    c->more = more;
+    lv_obj_add_event_cb(g, grp_scroll, LV_EVENT_SCROLL, nullptr);
   }
   return g;
 }
@@ -309,7 +375,7 @@ lv_obj_t* ui_slider(lv_obj_t* p, int x, int y, int w, int min, int max, int val,
   lv_obj_set_size(s, w, 22);
   lv_slider_set_range(s, min, max);
   lv_slider_set_value(s, val, LV_ANIM_OFF);
-  lv_obj_set_ext_click_area(s, 17);
+  lv_obj_set_ext_click_area(s, UI_SLIDER_HIT);
   lv_obj_set_style_radius(s, 11, LV_PART_MAIN);
   lv_obj_set_style_radius(s, 11, LV_PART_INDICATOR);
   lv_obj_set_style_bg_color(s, K_RAISE, LV_PART_MAIN);
@@ -319,11 +385,15 @@ lv_obj_t* ui_slider(lv_obj_t* p, int x, int y, int w, int min, int max, int val,
   lv_obj_set_style_bg_color(s, lv_color_white(), LV_PART_KNOB);
   lv_obj_set_style_bg_opa(s, LV_OPA_COVER, LV_PART_KNOB);
   lv_obj_set_style_pad_all(s, 15, LV_PART_KNOB);
+  lv_obj_set_style_pad_all(s, 19, (lv_style_selector_t)(LV_PART_KNOB | LV_STATE_PRESSED));  // grows under the finger
   lv_obj_set_style_radius(s, LV_RADIUS_CIRCLE, LV_PART_KNOB);
   if (strip) {
     lv_obj_set_style_bg_opa(s, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_style_bg_image_src(s, strip, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(s, LV_OPA_TRANSP, LV_PART_INDICATOR);
+  } else {
+    lv_obj_set_style_border_width(s, 2, LV_PART_MAIN);   // track outline: 3:1 against the surface
+    lv_obj_set_style_border_color(s, K_EDGE, LV_PART_MAIN);
   }
   if (cb) lv_obj_add_event_cb(s, cb, LV_EVENT_VALUE_CHANGED, ud);
   return s;
@@ -354,35 +424,49 @@ void ui_slider_marker(lv_obj_t* s, int w, int min, int max, int v) {
 }
 
 // ---- rows ---------------------------------------------------------------------------------------------
+static void row_toggle(lv_event_t* e) {
+  lv_obj_t* sw = (lv_obj_t*)lv_obj_get_user_data(lv_event_get_target_obj(e));
+  if (lv_obj_has_state(sw, LV_STATE_CHECKED)) lv_obj_remove_state(sw, LV_STATE_CHECKED); else lv_obj_add_state(sw, LV_STATE_CHECKED);
+  lv_obj_send_event(sw, LV_EVENT_VALUE_CHANGED, nullptr);
+}
+
+// The whole 80 px row is the touch target; the switch is only the indicator.
 lv_obj_t* ui_switch_row(lv_obj_t* p, int x, int y, int w, const char* label, const char* sub, bool on, lv_color_t accent,
                         lv_event_cb_t cb, void* ud) {
-  lv_obj_t* r = ui_box(p, x, y, w, 72, K_SURF, 20);
-  ui_label(r, label, &tab5_inter_b_26, K_TEXT, 22, sub ? 4 : 19);
-  if (sub) ui_label(r, sub, &tab5_inter_m_22, K_DIM, 22, 38);
+  lv_obj_t* r = ui_box(p, x, y, w, 80, K_SURF, 20);
+  lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_style_bg_color(r, lv_color_lighten(K_SURF, 30), LV_STATE_PRESSED);
+  ui_label(r, label, &tab5_inter_b_26, K_TEXT, 22, sub ? 8 : 24);
+  if (sub) ui_label(r, sub, &tab5_inter_m_22, K_DIM, 22, 42);
   lv_obj_t* sw = lv_switch_create(r);
   lv_obj_set_size(sw, 96, 56);
-  lv_obj_set_pos(sw, w - 96 - 20, 8);
+  lv_obj_set_pos(sw, w - 96 - 20, 12);
+  lv_obj_remove_flag(sw, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_set_style_bg_color(sw, K_RAISE, LV_PART_MAIN);
+  lv_obj_set_style_border_width(sw, 2, LV_PART_MAIN);
+  lv_obj_set_style_border_color(sw, K_EDGE, LV_PART_MAIN);
   lv_obj_set_style_bg_color(sw, accent, (lv_style_selector_t)(LV_PART_INDICATOR | LV_STATE_CHECKED));
   lv_obj_set_style_bg_color(sw, lv_color_white(), LV_PART_KNOB);
   lv_obj_set_style_pad_all(sw, -6, LV_PART_KNOB);
   if (on) lv_obj_add_state(sw, LV_STATE_CHECKED);
+  lv_obj_set_user_data(r, sw);
+  lv_obj_add_event_cb(r, row_toggle, LV_EVENT_CLICKED, nullptr);
   if (cb) lv_obj_add_event_cb(sw, cb, LV_EVENT_VALUE_CHANGED, ud);
   return sw;
 }
 
 lv_obj_t* ui_stepper_row(lv_obj_t* p, int x, int y, int w, const char* label, lv_event_cb_t cb, void* ud, lv_obj_t** value) {
-  lv_obj_t* r = ui_box(p, x, y, w, 72, K_SURF, 20);
-  ui_label(r, label, &tab5_inter_b_26, K_TEXT, 22, 19);
-  lv_obj_t* dn = ui_button(r, w - 262, 10, 66, 52, "", "minus", false, K_AMBER, cb, ud);
-  lv_obj_t* v = ui_label(r, "0", &tab5_inter_b_26, K_TEXT, w - 190, 19);
+  lv_obj_t* r = ui_box(p, x, y, w, 88, K_SURF, 20);
+  ui_label(r, label, &tab5_inter_b_26, K_TEXT, 22, 28);
+  lv_obj_t* dn = ui_button(r, w - 328, 8, 96, 72, "", "minus", false, K_AMBER, cb, ud);
+  lv_obj_t* v = ui_label(r, "0", &tab5_inter_b_26, K_TEXT, w - 224, 28);
   lv_obj_set_width(v, 100);
   lv_obj_set_style_text_align(v, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_t* up = ui_button(r, w - 86, 10, 66, 52, "", "plus", false, K_AMBER, cb, ud);
+  lv_obj_t* up = ui_button(r, w - 116, 8, 96, 72, "", "plus", false, K_AMBER, cb, ud);
   lv_obj_set_user_data(dn, (void*)(intptr_t)-1);
   lv_obj_set_user_data(up, (void*)(intptr_t)1);
-  lv_obj_set_style_radius(dn, 14, 0);
-  lv_obj_set_style_radius(up, 14, 0);
+  lv_obj_set_style_radius(dn, 16, 0);
+  lv_obj_set_style_radius(up, 16, 0);
   if (value) *value = v;
   return r;
 }
@@ -396,6 +480,7 @@ lv_obj_t* ui_bar_row(lv_obj_t* p, int x, int y, int w, const char* label, const 
   lv_obj_t* b = lv_bar_create(r);
   lv_obj_set_pos(b, 22, 54);
   lv_obj_set_size(b, w - 44, 14);
+  lv_obj_remove_flag(b, LV_OBJ_FLAG_CLICKABLE);   // display only
   lv_bar_set_value(b, pct, LV_ANIM_OFF);
   lv_obj_set_style_bg_color(b, K_RAISE, LV_PART_MAIN);
   lv_obj_set_style_bg_color(b, c, LV_PART_INDICATOR);
@@ -405,6 +490,8 @@ lv_obj_t* ui_bar_row(lv_obj_t* p, int x, int y, int w, const char* label, const 
 }
 
 // ---- sheet frame --------------------------------------------------------------------------------------------
+static void close_evt(lv_event_t* e) { sheet_close((Sheet*)lv_event_get_user_data(e)); }
+
 static void tab_cb(int idx, bool, void* ud) {
   Sheet* s = (Sheet*)ud;
   sheet_tab(s, idx);
@@ -419,7 +506,10 @@ Sheet* sheet_new(lv_obj_t* root, const char* icon, lv_color_t icolor, const char
   s->on_tab = on_tab;
   s->scrim = ui_box(root, 0, 0, 1280, 720, lv_color_hex(0x05070B), 0);
   lv_obj_set_style_opa(s->scrim, 0, 0);
+  lv_obj_add_flag(s->scrim, LV_OBJ_FLAG_CLICKABLE);                 // tap outside the sheet closes it
+  lv_obj_add_event_cb(s->scrim, close_evt, LV_EVENT_CLICKED, s);
   s->sheet = ui_box(root, 0, 240, 1280, 520, K_SHEET, 32);
+  lv_obj_add_flag(s->sheet, LV_OBJ_FLAG_CLICKABLE);                 // swallow taps on empty sheet area
   lv_obj_set_style_translate_y(s->sheet, 520, 0);
   s->icon = ui_icon(s->sheet, icon, 40, icolor, 32, 24);
   s->name = ui_label(s->sheet, name, &tab5_inter_b_32, K_TEXT, 96, 8);
@@ -429,21 +519,24 @@ Sheet* sheet_new(lv_obj_t* root, const char* icon, lv_color_t icolor, const char
   lv_obj_set_style_text_align(s->status, LV_TEXT_ALIGN_RIGHT, 0);
   ui_box(s->sheet, 966, 37, 14, 14, K_MINT, LV_RADIUS_CIRCLE);
   s->close = ui_box(s->sheet, 1184, 8, 72, 72, K_RAISE, LV_RADIUS_CIRCLE);
-  ui_icon(s->close, "close", 32, K_TEXT, 20, 20);
+  paint(s->close, K_RAISE, K_EDGE);
+  lv_obj_add_flag(s->close, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(s->close, close_evt, LV_EVENT_CLICKED, s);
+  ui_icon(s->close, "close", 32, K_TEXT, 18, 18);
   if (ntabs > 1) {
     Item it[4];
     for (int i = 0; i < ntabs && i < 4; i++) it[i] = Item{tabs[i], nullptr, nullptr};
     GroupSpec g;
     g.w = ntabs * 156 + 12 - 6;
     g.x = 950 - g.w;
-    g.y = 11;
-    g.bh = 58;
+    g.y = 2;
+    g.bh = 72;
     g.bw = 150;
     g.gx = 6;
     g.well = true;
     g.radius = 17;
-    g.accent = K_RAISE;
-    g.on_fg = K_TEXT;
+    g.accent = K_TEXT;      // the selected tab is a light pill, not a 1.4:1 grey
+    g.on_fg = K_DARK;
     g.off_fg = K_DIM;
     s->tabs = ui_group(s->sheet, it, ntabs, 0, g, tab_cb, s);
   }
@@ -461,7 +554,7 @@ Sheet* sheet_new(lv_obj_t* root, const char* icon, lv_color_t icolor, const char
 
 static void a_ty(void* o, int32_t v) { lv_obj_set_style_translate_y((lv_obj_t*)o, v, 0); }
 static void a_op(void* o, int32_t v) { lv_obj_set_style_opa((lv_obj_t*)o, v, 0); }
-int ui_open_mode = 0;
+int ui_open_mode = 1;
 void sheet_open(Sheet* s) {
   if (ui_open_mode == 2) {
     lv_obj_set_style_opa(s->scrim, 160, 0);
@@ -488,6 +581,21 @@ void sheet_open(Sheet* s) {
   lv_anim_set_duration(&a, ms);
   lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
   lv_anim_start(&a);
+}
+
+void sheet_close(Sheet* s) {
+  if (s->closed) return;
+  s->closed = true;
+  lv_anim_t a;
+  lv_anim_init(&a);
+  lv_anim_set_var(&a, s->sheet);
+  lv_anim_set_exec_cb(&a, a_ty);
+  lv_anim_set_values(&a, 0, 520);
+  lv_anim_set_duration(&a, 200);
+  lv_anim_set_path_cb(&a, lv_anim_path_ease_in);
+  lv_anim_start(&a);
+  lv_obj_set_style_opa(s->scrim, 0, 0);   // scrim goes at once: a fade would repaint the whole screen every frame
+  lv_obj_remove_flag(s->scrim, LV_OBJ_FLAG_CLICKABLE);
 }
 
 void sheet_tab(Sheet* s, int i) {

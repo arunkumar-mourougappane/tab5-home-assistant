@@ -20,6 +20,7 @@
 #define K_SKY    lv_color_hex(0x5CC8F5)
 #define K_VIOLET lv_color_hex(0xB79CFF)
 #define K_DARK   lv_color_hex(0x1A1204)
+#define K_EDGE   lv_color_hex(0x6A7388)   // outline of resting controls: 3.4:1 on sheet/surf (WCAG 1.4.11)
 
 // ---- plain helpers --------------------------------------------------------------------------------
 lv_obj_t* ui_box(lv_obj_t* p, int x, int y, int w, int h, lv_color_t bg, int radius);
@@ -29,12 +30,17 @@ void ui_icon_set(lv_obj_t* img, const char* name, int size);   // swap the icon 
 void ui_anim_spin(lv_obj_t* icon, uint32_t ms);                  // endless rotation
 lv_obj_t* ui_backdrop(lv_obj_t* root);                           // dimmed dashboard behind a sheet
 int ui_count(lv_obj_t* o);                                       // objects in a tree
+float ui_contrast(lv_color_t a, lv_color_t b);                   // WCAG contrast ratio
+// Walks a tree and calls report() for every touch target smaller than min_px in either direction
+// (slider hit areas include their extended click area). Returns the number reported.
+int ui_audit(lv_obj_t* root, int min_px, void (*report)(lv_obj_t*, int w, int h));
+#define UI_MIN_TOUCH 72   // 6.2 mm on the 5 inch 1280x720 panel
 
 // ---- buttons ---------------------------------------------------------------------------------------
 // A button with optional icon (left) and text. Colours follow the primary / normal convention.
 lv_obj_t* ui_button(lv_obj_t* p, int x, int y, int w, int h, const char* text, const char* icon, bool primary,
                     lv_color_t accent, lv_event_cb_t cb, void* ud);
-void ui_button_set(lv_obj_t* b, const char* text, const char* icon, bool primary);
+void ui_button_set(lv_obj_t* b, const char* text, const char* icon, bool primary, lv_color_t accent);
 
 // ---- selector group: segments, chips and cards ------------------------------------------------------------
 struct Item { const char* text; const char* sub; const char* icon; };
@@ -53,6 +59,8 @@ struct GroupSpec {
   lv_color_t base = K_RAISE;     // unselected fill
   lv_color_t on_fg = K_DARK;
   lv_color_t off_fg = K_TEXT;    // text colour when not selected
+  bool sub_first = false;  // sub line before the main text (label left, value right)
+  bool spread = false;     // push the two texts to opposite ends of the button
   int rows = 0;            // scrolling grids: fill column by column in this many rows
   int radius = 18;
 };
@@ -88,11 +96,13 @@ struct Sheet {
   lv_obj_t* scrim; lv_obj_t* sheet; lv_obj_t* icon; lv_obj_t* name; lv_obj_t* sub; lv_obj_t* status; lv_obj_t* close;
   lv_obj_t* tabs; lv_obj_t* panes[4]; int ntabs; int cur;
   void (*on_tab)(int);
+  bool closed;
 };
 Sheet* sheet_new(lv_obj_t* root, const char* icon, lv_color_t icolor, const char* name, const char* const* tabs, int ntabs,
                  void (*on_tab)(int));
-extern int ui_open_mode;                      // 0 fade scrim + slide 300 ms, 1 static scrim + slide 220 ms, 2 instant
+extern int ui_open_mode;                      // 0 fade scrim + slide 300 ms, 1 static scrim + slide 220 ms (default), 2 instant
 void sheet_open(Sheet* s);
+void sheet_close(Sheet* s);                   // slide down 200 ms, scrim out; also bound to the close button and the scrim
 void sheet_tab(Sheet* s, int i);              // show pane i (does not call on_tab)
 void sheet_sub(Sheet* s, const char* fmt, ...);
 void sheet_status(Sheet* s, const char* text, bool bad);

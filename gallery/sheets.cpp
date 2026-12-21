@@ -20,6 +20,7 @@ static void (*g_step)(int) = nullptr;
 static uint32_t g_t0 = 0, g_open_end = 0;
 static bool g_open_logged = false, g_drive_logged = false;
 static int g_tick = 0;
+static int g_npwr = 0;   // power buttons made by the current sheet
 
 void sheets_cleanup() {
   for (int i = 0; i < g_nstrips; i++) { lv_image_cache_drop(g_strips[i]); lv_draw_buf_destroy(g_strips[i]); }
@@ -60,12 +61,20 @@ static void driver(lv_timer_t* t) {
     log_phase("drive", now - g_open_end);
     g_drive_logged = true;
   }
-  if (g_step && now - g_t0 > 350) g_step(g_tick++);
+  if (g_step && now - g_t0 > 350) {
+    if (g_tick == 29) {   // close the sheet the way a person would: alternate the close button and a tap on the scrim
+      static int closes = 0;
+      lv_obj_send_event((closes++ & 1) ? g_sh->scrim : g_sh->close, LV_EVENT_CLICKED, nullptr);
+    }
+    if (g_tick < 29) g_step(g_tick);
+    g_tick++;
+  }
 }
 
 // Runs setup (which fills g_sh), measures it, slides the sheet in and starts the driver.
 static void run_sheet(lv_obj_t* root, const char* name, void (*setup)(lv_obj_t*), void (*step)(int)) {
   g_name = name;
+  g_npwr = 0;
   const size_t hi0 = heap_caps_get_free_size(MALLOC_CAP_INTERNAL), hp0 = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
   const uint32_t t0 = micros();
   ui_backdrop(root);
@@ -74,8 +83,14 @@ static void run_sheet(lv_obj_t* root, const char* name, void (*setup)(lv_obj_t*)
   const size_t hi1 = heap_caps_get_free_size(MALLOC_CAP_INTERNAL), hp1 = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
   Serial.printf("[sheet] %-12s build %6u us  objects=%d  heap internal %+d B  psram %+d B\n", name, (unsigned)us, ui_count(root),
                 (int)hi1 - (int)hi0, (int)hp1 - (int)hp0);
+  // touch-target audit: every clickable object, including hidden tabs, must be at least UI_MIN_TOUCH px both ways
+  const int small = ui_audit(g_sh->sheet, UI_MIN_TOUCH, [](lv_obj_t* o, int w, int h) {
+    Serial.printf("[a11y] %s: touch target %dx%d px at (%d,%d) is under %d px\n", g_name, w, h, (int)lv_obj_get_style_x(o, LV_PART_MAIN),
+                  (int)lv_obj_get_style_y(o, LV_PART_MAIN), UI_MIN_TOUCH);
+  });
+  Serial.printf("[a11y] %s: %s (%d targets under %d px)\n", g_name, small ? "FAIL" : "PASS", small, UI_MIN_TOUCH);
   sheet_open(g_sh);
-  ui_open_mode = 0;
+  ui_open_mode = 1;   // back to the default (static scrim + 220 ms slide) after a variant scene
   g_step = step;
   g_open_logged = g_drive_logged = false;
   g_tick = 0;
@@ -99,8 +114,22 @@ static lv_obj_t* lslider(lv_obj_t* p, int x, int y, int w, const char* label, in
   return s;
 }
 
-static lv_obj_t* power_btn(lv_obj_t* p, int x, int y, int w, int h, bool on, lv_color_t c) {
-  return ui_button(p, x, y, w, h, on ? "Turn off" : "Turn on", "power", on, c, nullptr, nullptr);
+struct PwrCtx { lv_color_t accent; void (*changed)(bool); };
+static PwrCtx g_pwr[4];
+static void power_cb(lv_event_t* e) {
+  PwrCtx* c = (PwrCtx*)lv_event_get_user_data(e);
+  lv_obj_t* b = lv_event_get_target_obj(e);
+  const bool on = !lv_obj_has_state(b, LV_STATE_CHECKED);
+  if (on) lv_obj_add_state(b, LV_STATE_CHECKED); else lv_obj_remove_state(b, LV_STATE_CHECKED);
+  ui_button_set(b, on ? "Turn off" : "Turn on", nullptr, on, c->accent);
+  if (c->changed) c->changed(on);
+}
+static lv_obj_t* power_btn(lv_obj_t* p, int x, int y, int w, int h, bool on, lv_color_t c, void (*changed)(bool) = nullptr) {
+  PwrCtx* ctx = &g_pwr[g_npwr++ % 4];
+  *ctx = PwrCtx{c, changed};
+  lv_obj_t* b = ui_button(p, x, y, w, h, on ? "Turn off" : "Turn on", "power", on, c, power_cb, ctx);
+  if (on) lv_obj_add_state(b, LV_STATE_CHECKED);
+  return b;
 }
 
 static void set_sw(lv_obj_t* sw, bool on) {
@@ -145,23 +174,24 @@ static void settings_rows(lv_obj_t* pane, const Row* rows, int n, int split, Bui
     const Row& r = rows[i];
     const int col = i < split ? 0 : 1;
     const int x = 32 + col * 624, w = 592;
-    int h = 72;
+    int h = 80;
     lv_obj_t* o = nullptr;
     switch (r.k) {
       case R_SWITCH: o = ui_switch_row(pane, x, y[col], w, r.label, r.sub, r.a, r.color, nullptr, nullptr); break;
-      case R_STEP: stepper(pane, x, y[col], w, r.label, r.a, r.b, r.c, r.d, r.fmt); break;
+      case R_STEP: h = 88; stepper(pane, x, y[col], w, r.label, r.a, r.b, r.c, r.d, r.fmt); break;
       case R_SLIDER: {
-        h = 96;
+        h = 100;
         ui_box(pane, x, y[col], w, h, K_SURF, 20);
-        o = lslider(pane, x + 22, y[col] + 6, w - 44, r.label, r.b, r.c, r.a, r.color, nullptr, r.fmt);
+        o = lslider(pane, x + 22, y[col] + 8, w - 44, r.label, r.b, r.c, r.a, r.color, nullptr, r.fmt);
         break;
       }
       case R_BAR: h = 84; o = ui_bar_row(pane, x, y[col], w, r.label, r.fmt, r.a, r.color); break;
       case R_SEG: {
+        h = 88;
         ui_box(pane, x, y[col], w, h, K_SURF, 20);
-        ui_label(pane, r.label, &tab5_inter_b_26, K_TEXT, x + 22, y[col] + 19);
+        ui_label(pane, r.label, &tab5_inter_b_26, K_TEXT, x + 22, y[col] + 28);
         GroupSpec g;
-        g.w = r.d * 112 + 12 - 6; g.x = x + w - 14 - g.w; g.y = y[col] + 8; g.bh = 56; g.bw = 106; g.gx = 6; g.well = true; g.radius = 16;
+        g.w = r.d * 112 + 12 - 6; g.x = x + w - 14 - g.w; g.y = y[col] + 2; g.bh = 72; g.bw = 106; g.gx = 6; g.well = true; g.radius = 16;
         g.accent = r.color;
         o = ui_group(pane, r.items, r.d, r.a, g, nullptr, nullptr);
         break;
@@ -196,7 +226,7 @@ static void build_lamp_panes(bool group) {
   s_kel = lslider(p0, 32, 120, 840, "Colour temperature", 2000, 6535, 2700, K_AMBER, strip(840, 0, 0), "%d K");
   static const Item pre[] = {{"Relax", nullptr, nullptr}, {"Concentrate", nullptr, nullptr}, {"Read", nullptr, nullptr}, {"Energize", nullptr, nullptr}};
   GroupSpec g;
-  g.x = 32; g.y = 232; g.w = 840; g.cols = 4; g.bh = 72;
+  g.x = 32; g.y = 232; g.w = 840; g.cols = 4; g.bh = 80;
   ui_group(p0, pre, 4, 0, g, nullptr, nullptr);
   power_btn(p0, 912, 16, 336, 98, true, K_AMBER);
   ui_box(p0, 912, 130, 336, 174, K_SURF, 22);
@@ -261,51 +291,174 @@ void scene_sh_lamp(lv_obj_t* root) { s_is_group = false; run_sheet(root, "lamp",
 void scene_sh_group(lv_obj_t* root) { s_is_group = true; run_sheet(root, "light_group", lamp_setup, lamp_step); }
 
 // ---- thermostat -----------------------------------------------------------------------------------------------
-static lv_obj_t *t_arc, *t_val, *t_mode, *t_fan, *t_slider, *t_sw[3];
-static void arc_show() { lv_label_set_text_fmt(t_val, "%d°", (int)lv_arc_get_value(t_arc)); }
-static void arc_cb(lv_event_t*) { arc_show(); }
-static void arc_step(lv_event_t* e) {
+// One dial, two setpoints in Auto. Heat and Cool show one handle; Auto shows two (target_temp_low and target_temp_high,
+// at least GAP apart) and the middle of the dial becomes two selector chips that say which one the dial and the
+// +/- buttons move. Three display-only arcs share one geometry: a band (track + coloured span) under two knob-only arcs.
+// Touch is handled here, not by lv_arc, so the nearest handle can be picked up.
+static const int T_MIN = 45, T_MAX = 80, T_GAP = 2;
+static lv_obj_t *t_band, *t_klo, *t_khi, *t_hit, *t_val, *t_lead, *t_pair, *t_now, *t_mode, *t_fan, *t_slider, *t_sw[3];
+static int t_lo = 72, t_hi = 74, t_cur = 73, t_m = 1, t_sel = 0, t_drag = 0;   // t_m: 0 off, 1 heat, 2 cool, 3 auto
+static bool t_start_auto = false;
+
+static int t_hand() { return t_m == 3 ? t_sel : (t_m == 2 ? 1 : 0); }
+static int t_ang(int v) { return (v - T_MIN) * 270 / (T_MAX - T_MIN); }
+static void t_set(int h, int v) {
+  if (h == 0) t_lo = LV_CLAMP(T_MIN, v, t_m == 3 ? t_hi - T_GAP : T_MAX);
+  else t_hi = LV_CLAMP(t_m == 3 ? t_lo + T_GAP : T_MIN, v, T_MAX);
+}
+static void t_refresh() {
+  const bool aut = t_m == 3, off = t_m == 0;
+  const lv_color_t col = off ? K_DIM : t_m == 1 ? K_CORAL : t_m == 2 ? K_SKY : K_MINT;
+  const int h = t_hand(), v = h ? t_hi : t_lo;
+  lv_obj_set_style_arc_color(t_band, col, LV_PART_INDICATOR);
+  if (aut) lv_arc_set_angles(t_band, t_ang(t_lo), t_ang(t_hi)); else lv_arc_set_angles(t_band, 0, off ? 0 : t_ang(v));
+  lv_arc_set_value(t_klo, aut ? t_lo : v);
+  lv_arc_set_value(t_khi, t_hi);
+  if (aut) lv_obj_remove_flag(t_khi, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(t_khi, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_set_style_border_width(t_klo, aut ? 6 : 0, LV_PART_KNOB);
+  lv_obj_set_style_pad_all(t_klo, aut && t_sel == 0 ? 5 : 2, LV_PART_KNOB);
+  lv_obj_set_style_pad_all(t_khi, t_sel == 1 ? 5 : 2, LV_PART_KNOB);
+  if (aut) { lv_obj_add_flag(t_val, LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(t_lead, LV_OBJ_FLAG_HIDDEN); lv_obj_remove_flag(t_pair, LV_OBJ_FLAG_HIDDEN); }
+  else { lv_obj_remove_flag(t_val, LV_OBJ_FLAG_HIDDEN); lv_obj_remove_flag(t_lead, LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(t_pair, LV_OBJ_FLAG_HIDDEN); }
+  if (off) lv_label_set_text(t_val, "Off"); else lv_label_set_text_fmt(t_val, "%d°", v);
+  lv_label_set_text(t_lead, off ? "Thermostat" : t_m == 1 ? "Heat to" : "Cool to");
+  if (aut) {
+    lv_label_set_text_fmt(lv_obj_get_child(lv_obj_get_child(t_pair, 0), 1), "%d°", t_lo);   // children: [label, value]
+    lv_label_set_text_fmt(lv_obj_get_child(lv_obj_get_child(t_pair, 1), 1), "%d°", t_hi);
+    ui_group_set(t_pair, t_sel, true);
+  }
+  const char* act = off ? "Off" : (t_cur < t_lo && t_m != 2) ? "Heating" : (t_cur > t_hi && t_m != 1) ? "Cooling" : "Idle";
+  lv_label_set_text_fmt(t_now, "Now %d° · %s", t_cur, act);
+  lv_obj_set_y(t_now, aut ? 238 : 204);
+  if (g_sh) sheet_sub(g_sh, off ? "Off" : aut ? "%s · heat %d° · cool %d°" : "%s · target %d°F", act, aut ? t_lo : v, aut ? t_hi : 0);
+}
+static int t_nearest(int v) { return (abs(v - t_lo) <= abs(v - t_hi) && !(v > t_hi)) ? 0 : 1; }
+
+// Logic checks for the setpoint rules, without touching any widget. Returns failures.
+int sheets_selftest() {
+  int f = 0;
+  const int sm = t_m, sl = t_lo, sh = t_hi;
+  struct C { int mode, lo, hi, which, v, expect_lo, expect_hi; const char* what; };
+  const C cases[] = {
+    {3, 72, 74, 0, 100, 72, 74, "auto: heat cannot pass cool minus 2"},   {3, 72, 74, 1, 0, 72, 74, "auto: cool cannot go below heat plus 2"},
+    {3, 72, 74, 0, 0, 45, 74, "auto: heat floors at 45"},                  {3, 72, 74, 1, 200, 72, 80, "auto: cool caps at 80"},
+    {3, 60, 70, 0, 69, 68, 70, "auto: heat stops 2 below cool"},          {1, 72, 74, 0, 100, 80, 74, "heat: single target caps at 80"},
+    {2, 72, 74, 1, 10, 72, 45, "cool: single target floors at 45"},
+  };
+  for (const C& c : cases) {
+    t_m = c.mode; t_lo = c.lo; t_hi = c.hi;
+    t_set(c.which, c.v);
+    if (t_lo != c.expect_lo || t_hi != c.expect_hi) { f++; Serial.printf("[check] FAIL thermostat %s: got %d/%d want %d/%d\n", c.what, t_lo, t_hi, c.expect_lo, c.expect_hi); }
+  }
+  t_lo = 72; t_hi = 76;
+  const int near[][2] = {{60, 0}, {73, 0}, {75, 1}, {74, 0}, {80, 1}};
+  for (auto& n : near) if (t_nearest(n[0]) != n[1]) { f++; Serial.printf("[check] FAIL thermostat nearest handle for %d: got %d want %d\n", n[0], t_nearest(n[0]), n[1]); }
+  t_m = sm; t_lo = sl; t_hi = sh;
+  Serial.printf("[check] %s thermostat setpoint rules (gap %d, range %d to %d, nearest handle)\n", f ? "FAIL" : "PASS", T_GAP, T_MIN, T_MAX);
+  return f;
+}
+
+// A touch or drag at a dial value: pick the nearest handle on press (Auto), then move it.
+static void t_pick(int v, bool press) {
+  if (press) {
+    if (t_m == 0) { t_m = 1; ui_group_set(t_mode, 1, true); }
+    if (t_m == 3) t_sel = t_nearest(v);
+    t_drag = t_hand();
+  }
+  t_set(t_drag, v);
+  t_refresh();
+}
+static void t_touch(lv_event_t* e) {
+  lv_indev_t* in = lv_indev_active();
+  if (!in) return;
+  lv_point_t pt;
+  lv_indev_get_point(in, &pt);
+  lv_area_t a;
+  lv_obj_get_coords(t_hit, &a);
+  const float dx = pt.x - (a.x1 + a.x2) / 2.0f, dy = pt.y - (a.y1 + a.y2) / 2.0f;
+  if (dx * dx + dy * dy < 90.0f * 90.0f) return;   // the middle belongs to the chips
+  float rel = fmodf(atan2f(dy, dx) * 57.29578f - 135.0f + 720.0f, 360.0f);
+  if (rel > 270) rel = rel > 315 ? 0 : 270;
+  t_pick(T_MIN + (int)lroundf(rel / 270.0f * (T_MAX - T_MIN)), lv_event_get_code(e) == LV_EVENT_PRESSED);
+}
+static void t_step(lv_event_t* e) {
   const int d = (int)(intptr_t)lv_event_get_user_data(e);
-  lv_arc_set_value(t_arc, lv_arc_get_value(t_arc) + d);
-  arc_show();
+  if (t_m == 0) { t_m = 1; ui_group_set(t_mode, 1, true); }
+  const int h = t_hand();
+  t_set(h, (h ? t_hi : t_lo) + d);
+  t_refresh();
+}
+static void t_mode_cb(int idx, bool, void*) { t_m = idx; t_refresh(); }
+static void t_sel_cb(int idx, bool, void*) { t_sel = idx; t_refresh(); }
+
+static lv_obj_t* t_arc_make(lv_obj_t* p, bool knob_only) {
+  lv_obj_t* a = lv_arc_create(p);
+  lv_obj_set_size(a, 290, 290);
+  lv_obj_set_pos(a, 36, 4);
+  lv_obj_remove_flag(a, LV_OBJ_FLAG_CLICKABLE);
+  lv_arc_set_rotation(a, 135);
+  lv_arc_set_bg_angles(a, 0, 270);
+  lv_arc_set_range(a, T_MIN, T_MAX);
+  lv_obj_set_style_arc_width(a, 22, LV_PART_MAIN);
+  lv_obj_set_style_arc_width(a, 22, LV_PART_INDICATOR);
+  lv_obj_set_style_arc_color(a, K_RAISE, LV_PART_MAIN);
+  lv_obj_set_style_bg_color(a, lv_color_white(), LV_PART_KNOB);
+  lv_obj_set_style_bg_opa(a, LV_OPA_COVER, LV_PART_KNOB);
+  lv_obj_set_style_pad_all(a, 2, LV_PART_KNOB);
+  lv_obj_set_style_arc_rounded(a, true, LV_PART_MAIN);
+  lv_obj_set_style_arc_rounded(a, true, LV_PART_INDICATOR);
+  lv_obj_set_style_border_width(a, 0, LV_PART_KNOB);
+  if (knob_only) {
+    lv_obj_set_style_arc_opa(a, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_style_arc_opa(a, LV_OPA_TRANSP, LV_PART_INDICATOR);
+  } else {
+    lv_obj_set_style_opa(a, LV_OPA_COVER, LV_PART_KNOB);
+    lv_obj_set_style_bg_opa(a, LV_OPA_TRANSP, LV_PART_KNOB);
+  }
+  return a;
 }
 
 static void thermo_setup(lv_obj_t* root) {
   static const char* tabs[2] = {"Control", "Settings"};
   g_sh = sheet_new(root, "gauge", K_CORAL, "Thermostat", tabs, 2, nullptr);
-  sheet_sub(g_sh, "Heating to 72°F · Indoor 71°F · 44%% humidity");
+  t_m = t_start_auto ? 3 : 1; t_lo = 72; t_hi = 74; t_sel = 0; t_cur = 73;
   lv_obj_t* p = g_sh->panes[0];
-  t_arc = lv_arc_create(p);
-  lv_obj_set_size(t_arc, 290, 290);
-  lv_obj_set_pos(t_arc, 36, 4);
-  lv_arc_set_rotation(t_arc, 135);
-  lv_arc_set_bg_angles(t_arc, 0, 270);
-  lv_arc_set_range(t_arc, 45, 80);
-  lv_arc_set_value(t_arc, 72);
-  lv_obj_set_style_arc_width(t_arc, 22, LV_PART_MAIN);
-  lv_obj_set_style_arc_width(t_arc, 22, LV_PART_INDICATOR);
-  lv_obj_set_style_arc_color(t_arc, K_RAISE, LV_PART_MAIN);
-  lv_obj_set_style_arc_color(t_arc, K_CORAL, LV_PART_INDICATOR);
-  lv_obj_set_style_bg_color(t_arc, lv_color_white(), LV_PART_KNOB);
-  lv_obj_set_style_pad_all(t_arc, 2, LV_PART_KNOB);
-  lv_obj_add_event_cb(t_arc, arc_cb, LV_EVENT_VALUE_CHANGED, nullptr);
-  t_val = ui_label(p, "72°", &tab5_inter_b_56, K_TEXT, 0, 0);
+  t_band = t_arc_make(p, false);
+  lv_obj_set_style_bg_opa(t_band, LV_OPA_TRANSP, LV_PART_KNOB);
+  lv_obj_t* lo = t_arc_make(p, true);  t_klo = lo;  lv_obj_set_style_border_color(lo, K_CORAL, LV_PART_KNOB);
+  lv_obj_t* hi = t_arc_make(p, true);  t_khi = hi;  lv_obj_set_style_border_color(hi, K_SKY, LV_PART_KNOB);
+  t_hit = ui_box(p, 36, 4, 290, 290, K_BG, LV_RADIUS_CIRCLE);
+  lv_obj_set_style_bg_opa(t_hit, LV_OPA_TRANSP, 0);
+  lv_obj_add_flag(t_hit, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(t_hit, t_touch, LV_EVENT_PRESSED, nullptr);
+  lv_obj_add_event_cb(t_hit, t_touch, LV_EVENT_PRESSING, nullptr);
+  t_lead = ui_label(p, "Heat to", &tab5_inter_m_22, K_DIM, 36, 84);
+  lv_obj_set_width(t_lead, 290);
+  lv_obj_set_style_text_align(t_lead, LV_TEXT_ALIGN_CENTER, 0);
+  t_val = ui_label(p, "72°", &tab5_inter_b_56, K_TEXT, 36, 112);
   lv_obj_set_width(t_val, 290);
   lv_obj_set_style_text_align(t_val, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_set_pos(t_val, 36, 110);
-  ui_label(p, "Target", &tab5_inter_m_22, K_DIM, 36 + 100, 78);
-  ui_button(p, 36, 304, 138, 72, "", "minus", false, K_CORAL, arc_step, (void*)(intptr_t)-1);
-  ui_button(p, 188, 304, 138, 72, "", "plus", false, K_CORAL, arc_step, (void*)(intptr_t)1);
+  static const Item pair[] = {{"72°", "Heat", nullptr}, {"74°", "Cool", nullptr}};
+  GroupSpec ps;
+  // Two stacked rows inside the dial: label left, value right. Narrow enough to clear the ring (inner radius 123 px).
+  ps.x = 73; ps.y = 73; ps.w = 216; ps.cols = 1; ps.bh = 72; ps.gy = 8; ps.font = &tab5_inter_b_40; ps.accent = K_TEXT; ps.on_fg = K_DARK; ps.radius = 20;
+  ps.sub_first = true; ps.spread = true;
+  t_pair = ui_group(p, pair, 2, 0, ps, t_sel_cb, nullptr);
+  t_now = ui_label(p, "", &tab5_inter_m_22, K_DIM, 36, 204);
+  lv_obj_set_width(t_now, 290);
+  lv_obj_set_style_text_align(t_now, LV_TEXT_ALIGN_CENTER, 0);
+  ui_button(p, 36, 300, 138, 80, "", "minus", false, K_CORAL, t_step, (void*)(intptr_t)-1);
+  ui_button(p, 188, 300, 138, 80, "", "plus", false, K_CORAL, t_step, (void*)(intptr_t)1);
 
   static const Item modes[] = {{"Off", nullptr, "power"}, {"Heat", nullptr, "flame"}, {"Cool", nullptr, "snow"}, {"Auto", nullptr, "auto"}};
   GroupSpec m;
   m.x = 380; m.y = 16; m.w = 868; m.cols = 4; m.bh = 120; m.gx = 12; m.vertical = true; m.radius = 24; m.accent = K_CORAL;
-  t_mode = ui_group(p, modes, 4, 1, m, nullptr, nullptr);
+  t_mode = ui_group(p, modes, 4, t_m, m, t_mode_cb, nullptr);
 
-  ui_label(p, "Fan", &tab5_inter_b_26, K_TEXT, 380, 168);
+  ui_label(p, "Fan", &tab5_inter_b_26, K_TEXT, 380, 180);
   static const Item fan[] = {{"Auto", nullptr, nullptr}, {"On", nullptr, nullptr}, {"Circulate", nullptr, nullptr}};
   GroupSpec f;
-  f.x = 480; f.y = 152; f.w = 768; f.bh = 60; f.well = true; f.gx = 6; f.radius = 17; f.accent = K_RAISE; f.on_fg = K_TEXT; f.off_fg = K_DIM;
+  f.x = 480; f.y = 152; f.w = 768; f.bh = 72; f.well = true; f.gx = 6; f.radius = 17; f.accent = K_TEXT; f.on_fg = K_DARK; f.off_fg = K_DIM;
   t_fan = ui_group(p, fan, 3, 0, f, nullptr, nullptr);
 
   lv_obj_t* c1 = ui_box(p, 380, 250, 424, 126, K_SURF, 22);
@@ -327,16 +480,31 @@ static void thermo_setup(lv_obj_t* root) {
   g_nsteps = 0;
   settings_rows(g_sh->panes[1], rows, 6, 3, &b);
   t_sw[0] = b.w[2]; t_slider = b.w[3]; t_sw[1] = b.w[4]; t_sw[2] = b.w[5];
+  t_refresh();
 }
 
 static void thermo_step(int n) {
   const int ph = (n / 10) % 3;
   if (n % 10 == 0) click_tab(ph == 1 ? 1 : 0);
   if (ph != 1) {
-    lv_arc_set_value(t_arc, tri(n, 14, 55, 78));
-    arc_show();
-    lv_obj_send_event(t_arc, LV_EVENT_VALUE_CHANGED, nullptr);
-    if (n % 4 == 0) ui_group_click(t_mode, (n / 4) % 4);
+    const int k = n % 10;
+    if (t_start_auto) {
+      // Auto only: alternate the two handles, each picked up where it is and dragged back and forth
+      if (n % 2 == 0) ui_group_click(t_pair, (n / 2) % 2);
+      const int h = t_sel;
+      const int centre = h ? t_hi : t_lo;
+      t_pick(LV_CLAMP(T_MIN, centre + tri(n, 8, -3, 3), T_MAX), true);
+      t_pick(LV_CLAMP(T_MIN, centre + tri(n + 1, 8, -4, 4), T_MAX), false);
+    } else {
+      // Heat, then Cool, then Auto with both handles, so the three looks are all exercised
+      if (k == 0 || k == 3 || k == 5) ui_group_click(t_mode, k == 0 ? 1 : k == 3 ? 2 : 3);
+      if (t_m == 3) {
+        if (k >= 5 && k % 2 == 1) ui_group_click(t_pair, (k / 2) % 2);
+        t_pick(tri(n, 12, 55, 76), true);
+      } else {
+        t_pick(tri(n, 14, 55, 78), true);
+      }
+    }
     if (n % 3 == 0) ui_group_click(t_fan, (n / 3) % 3);
   } else {
     ui_slider_set(t_slider, tri(n, 10, 10, 100));
@@ -344,7 +512,8 @@ static void thermo_step(int n) {
     if (n % 2 == 0) g_steps[n % 4 < 2 ? 0 : 1].v += (n % 8 < 4 ? 1 : -1), step_show(&g_steps[n % 4 < 2 ? 0 : 1]);
   }
 }
-void scene_sh_thermostat(lv_obj_t* root) { run_sheet(root, "thermostat", thermo_setup, thermo_step); }
+void scene_sh_thermostat(lv_obj_t* root) { t_start_auto = false; run_sheet(root, "thermostat", thermo_setup, thermo_step); }
+void scene_sh_thermo_auto(lv_obj_t* root) { t_start_auto = true; run_sheet(root, "thermo_auto", thermo_setup, thermo_step); }
 
 // ---- humidifier -----------------------------------------------------------------------------------------------
 static lv_obj_t *h_target, *h_mode, *h_sw[4], *h_mist, *h_night;
@@ -396,7 +565,11 @@ static void humid_step(int n) {
 void scene_sh_humidifier(lv_obj_t* root) { run_sheet(root, "humidifier", humid_setup, humid_step); }
 
 // ---- air purifier ---------------------------------------------------------------------------------------------
-static lv_obj_t *a_mode, *a_speed, *a_fan, *a_sw[2], *a_pm;
+static lv_obj_t *a_mode, *a_speed, *a_fan, *a_sw[2], *a_pm, *a_pwr;
+static void purifier_power(bool on) {
+  ui_anim_spin(a_fan, on ? 1800 : 0);
+  if (!on) lv_obj_set_style_transform_rotation(a_fan, 0, 0);
+}
 static void purifier_setup(lv_obj_t* root) {
   g_sh = sheet_new(root, "fan", K_MINT, "Core 400S purifier", nullptr, 0, nullptr);
   sheet_sub(g_sh, "On · Auto · Air quality good");
@@ -419,13 +592,14 @@ static void purifier_setup(lv_obj_t* root) {
   ui_label(card, "Good", &tab5_inter_b_40, K_MINT, 124, 52);
   a_pm = ui_label(card, "7 µg/m³", &tab5_disp_b_56, K_TEXT, 24, 120);
   ui_label(card, "PM2.5", &tab5_inter_m_22, K_DIM, 24, 188);
-  power_btn(p, 832, 280, 416, 84, true, K_MINT);
+  a_pwr = power_btn(p, 832, 280, 416, 84, true, K_MINT, purifier_power);
 }
 static void purifier_step(int n) {
   if (n % 3 == 0) ui_group_click(a_mode, (n / 3) % 3);
   if (n % 2 == 0) ui_group_click(a_speed, (n / 2) % 4);
   if (n % 4 == 0) set_sw(a_sw[(n / 4) % 2], (n / 4) % 3 != 0);
   lv_label_set_text_fmt(a_pm, "%d µg/m³", 5 + tri(n, 16, 0, 22));
+  if (n == 18 || n == 24) lv_obj_send_event(a_pwr, LV_EVENT_CLICKED, nullptr);   // off, then on again: the fan stops and restarts
 }
 void scene_sh_purifier(lv_obj_t* root) { run_sheet(root, "purifier", purifier_setup, purifier_step); }
 
@@ -436,20 +610,20 @@ static void vac_setup(lv_obj_t* root) {
   g_sh = sheet_new(root, "vac", K_VIOLET, "Qrevo S Pro", tabs, 3, nullptr);
   sheet_sub(g_sh, "Cleaning · Living room");
   lv_obj_t* p = g_sh->panes[0];
-  v_status = ui_label(p, "Cleaning", &tab5_inter_b_40, K_TEXT, 32, 10);
-  ui_label(p, "Living room · 18 min", &tab5_inter_m_26, K_DIM, 240, 20);
-  lv_obj_t* bat = ui_box(p, 1040, 10, 208, 52, K_SURF, 26);
+  v_status = ui_label(p, "Cleaning", &tab5_inter_b_40, K_TEXT, 32, 0);
+  ui_label(p, "Living room · 18 min", &tab5_inter_m_26, K_DIM, 240, 10);
+  lv_obj_t* bat = ui_box(p, 1040, 0, 208, 52, K_SURF, 26);
   ui_icon(bat, "battery", 32, K_MINT, 16, 10);
   ui_label(bat, "82%", &tab5_inter_b_26, K_TEXT, 62, 12);
-  v_prog = ui_bar_row(p, 32, 76, 1216, "Progress", "35%", 35, K_VIOLET);
-  ui_button(p, 32, 176, 292, 72, "Pause", "pause", true, K_VIOLET, nullptr, nullptr);
-  ui_button(p, 340, 176, 292, 72, "Dock", "dock", false, K_VIOLET, nullptr, nullptr);
-  ui_button(p, 648, 176, 292, 72, "Locate", "pin", false, K_VIOLET, nullptr, nullptr);
-  ui_button(p, 956, 176, 292, 72, "Spot", "wave", false, K_VIOLET, nullptr, nullptr);
+  v_prog = ui_bar_row(p, 32, 56, 1216, "Progress", "35%", 35, K_VIOLET);
+  ui_button(p, 32, 150, 292, 76, "Pause", "pause", true, K_VIOLET, nullptr, nullptr);
+  ui_button(p, 340, 150, 292, 76, "Dock", "dock", false, K_VIOLET, nullptr, nullptr);
+  ui_button(p, 648, 150, 292, 76, "Locate", "pin", false, K_VIOLET, nullptr, nullptr);
+  ui_button(p, 956, 150, 292, 76, "Spot", "wave", false, K_VIOLET, nullptr, nullptr);
   static const Item su[] = {{"Quiet", nullptr, nullptr}, {"Balanced", nullptr, nullptr}, {"Turbo", nullptr, nullptr}, {"Max", nullptr, nullptr},
                             {"Max+", nullptr, nullptr},  {"Smart", nullptr, nullptr},    {"Custom", nullptr, nullptr}, {"Off", nullptr, nullptr}};
   GroupSpec s;
-  s.x = 32; s.y = 268; s.w = 1216; s.cols = 4; s.bh = 54; s.gx = 12; s.gy = 10; s.accent = K_VIOLET; s.radius = 16;
+  s.x = 32; s.y = 238; s.w = 1216; s.cols = 4; s.bh = 72; s.gx = 12; s.gy = 10; s.accent = K_VIOLET; s.radius = 16;
   v_suction = ui_group(p, su, 8, 1, s, nullptr, nullptr);
 
   lv_obj_t* r = g_sh->panes[1];
@@ -468,19 +642,19 @@ static void vac_setup(lv_obj_t* root) {
   static const Item mm[] = {{"Standard", nullptr, nullptr}, {"Deep", nullptr, nullptr}, {"Deep+", nullptr, nullptr}, {"Fast", nullptr, nullptr},
                             {"Smart", nullptr, nullptr},    {"Custom", nullptr, nullptr}};
   GroupSpec c;
-  c.x = 32; c.y = 46; c.w = 592; c.bh = 56; c.bw = 150; c.scroll = true; c.accent = K_VIOLET; c.radius = 16; c.gx = 10;
+  c.x = 32; c.y = 44; c.w = 592; c.bh = 72; c.bw = 150; c.scroll = true; c.accent = K_VIOLET; c.radius = 16; c.gx = 10;
   v_mop = ui_group(s3, mm, 6, 0, c, nullptr, nullptr);
-  ui_label(s3, "Mop intensity", &tab5_inter_b_26, K_TEXT, 32, 126);
+  ui_label(s3, "Mop intensity", &tab5_inter_b_26, K_TEXT, 32, 128);
   static const Item mi[] = {{"Off", nullptr, nullptr}, {"Mild", nullptr, nullptr}, {"Moderate", nullptr, nullptr}, {"Intense", nullptr, nullptr},
                             {"Max", nullptr, nullptr}, {"Smart", nullptr, nullptr}, {"Custom", nullptr, nullptr}};
-  c.y = 162;
+  c.y = 164;
   ui_group(s3, mi, 7, 2, c, nullptr, nullptr);
-  ui_box(s3, 32, 240, 592, 96, K_SURF, 20);
-  v_vol = lslider(s3, 54, 246, 548, "Volume", 0, 100, 60, K_VIOLET, nullptr, "%d%%");
+  ui_box(s3, 32, 252, 592, 100, K_SURF, 20);
+  v_vol = lslider(s3, 54, 260, 548, "Volume", 0, 100, 60, K_VIOLET, nullptr, "%d%%");
   v_dnd = ui_switch_row(s3, 656, 16, 592, "Do not disturb", "22:00 to 08:00", true, K_VIOLET, nullptr, nullptr);
-  ui_bar_row(s3, 656, 100, 592, "Main brush", "86%", 86, K_MINT);
-  ui_bar_row(s3, 656, 194, 592, "Filter", "64%", 64, K_MINT);
-  ui_bar_row(s3, 656, 288, 592, "Side brush", "41%", 41, K_AMBER);
+  ui_bar_row(s3, 656, 106, 592, "Main brush", "86%", 86, K_MINT);
+  ui_bar_row(s3, 656, 200, 592, "Filter", "64%", 64, K_MINT);
+  ui_bar_row(s3, 656, 294, 592, "Side brush", "41%", 41, K_AMBER);
 }
 static void vac_step(int n) {
   const int ph = (n / 10) % 3;
@@ -494,7 +668,7 @@ static void vac_step(int n) {
     ui_group_click(v_rooms, (int[]){0, 3, 4}[n % 3]);
     int sel[6];
     const int k = ui_group_selected(v_rooms, sel, 6);
-    ui_button_set(v_clean, k == 1 ? "Clean 1 room" : (k ? "Clean selected rooms" : "Clean 0 rooms"), nullptr, k > 0);
+    ui_button_set(v_clean, k == 1 ? "Clean 1 room" : (k ? "Clean selected rooms" : "Clean 0 rooms"), nullptr, k > 0, K_VIOLET);
   } else {
     ui_slider_set(v_vol, tri(n, 10, 0, 100));
     if (n % 3 == 0) ui_group_click(v_mop, (n / 3) % 6);
@@ -535,7 +709,7 @@ static void media_setup(lv_obj_t* root) {
   }
   if (m_caps.vol_slider) {
     m_vol = lslider(p, 262, y, right - 262 - 100, "Volume", 0, 100, 40, K_SKY, nullptr, "%d%%");
-    ui_button(p, right - 80, y + 6, 80, 64, "", "mute", false, K_SKY, nullptr, nullptr);
+    ui_button(p, right - 80, y + 4, 80, 72, "", "mute", false, K_SKY, nullptr, nullptr);
   } else if (m_caps.vol_step) {
     ui_label(p, "Volume", &tab5_inter_b_26, K_TEXT, 262, y + 22);
     ui_button(p, 400, y, 140, 72, "", "minus", false, K_SKY, nullptr, nullptr);
@@ -546,7 +720,7 @@ static void media_setup(lv_obj_t* root) {
     power_btn(p, 972, 16, 276, 98, true, K_SKY);
     static const Item src[] = {{"HDMI 1", nullptr, nullptr}, {"HDMI 2", nullptr, nullptr}, {"Netflix", nullptr, nullptr}, {"YouTube", nullptr, nullptr}};
     GroupSpec s;
-    s.x = 972; s.y = 130; s.w = 276; s.cols = 1; s.bh = 60; s.gy = 8; s.accent = K_SKY;
+    s.x = 972; s.y = 130; s.w = 276; s.cols = 2; s.bh = 72; s.gx = 8; s.gy = 8; s.accent = K_SKY;
     m_src = ui_group(p, src, 4, 0, s, nullptr, nullptr);
   }
 }
@@ -554,7 +728,7 @@ static void media_step(int n) {
   if (m_caps.seek) ui_slider_set(m_seek, 30 + n % 60), lv_slider_set_value(m_seek, 30 + n % 60, LV_ANIM_OFF);
   if (m_caps.vol_slider) ui_slider_set(m_vol, tri(n, 12, 0, 100));
   if (m_caps.source && n % 3 == 0) ui_group_click(m_src, (n / 3) % 4);
-  if (m_play && n % 6 == 0) ui_button_set(m_play, nullptr, (n / 6) % 2 ? "play" : "pause", true);
+  if (m_play && n % 6 == 0) ui_button_set(m_play, nullptr, (n / 6) % 2 ? "play" : "pause", true, K_SKY);
 }
 void scene_sh_media(lv_obj_t* root) { m_caps = {true, true, false, false, true}; m_play = nullptr; run_sheet(root, "media_full", media_setup, media_step); }
 void scene_sh_tv(lv_obj_t* root) { m_caps = {false, false, true, true, false}; m_play = nullptr; run_sheet(root, "media_tv", media_setup, media_step); }
@@ -608,5 +782,5 @@ void scene_sh_door(lv_obj_t* root) { d_plug = false; run_sheet(root, "door", doo
 void scene_sh_plug(lv_obj_t* root) { d_plug = true; run_sheet(root, "plug", door_setup, door_step); }
 
 // Open-animation variants, measured on the heaviest sheet.
-void scene_sh_vac_slide(lv_obj_t* root) { ui_open_mode = 1; run_sheet(root, "vac_slide", vac_setup, vac_step); }
+void scene_sh_vac_fade(lv_obj_t* root) { ui_open_mode = 0; run_sheet(root, "vac_fade", vac_setup, vac_step); }
 void scene_sh_vac_cut(lv_obj_t* root) { ui_open_mode = 2; run_sheet(root, "vac_cut", vac_setup, vac_step); }

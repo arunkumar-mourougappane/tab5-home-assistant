@@ -1,5 +1,6 @@
 #include "scenes.h"
 #include "sheets.h"
+#include "ui.h"
 
 #include <Arduino.h>
 #include <math.h>
@@ -653,11 +654,11 @@ const Scene kScenes[] = {
   {"fonts", 4000, scene_fonts},             {"glyphs", 4000, scene_glyphs},             {"icons", 4000, scene_icons},
   {"clock", 3000, scene_clock},             {"tiles", 3000, scene_tiles},
   // device control sheets (gallery/sheets.cpp)
-  {"sh_lamp", 5000, scene_sh_lamp},         {"sh_group", 5000, scene_sh_group},         {"sh_thermostat", 5000, scene_sh_thermostat},
+  {"sh_lamp", 5000, scene_sh_lamp},         {"sh_group", 5000, scene_sh_group},         {"sh_thermostat", 5000, scene_sh_thermostat}, {"sh_thermo_auto", 5000, scene_sh_thermo_auto},
   {"sh_humidifier", 5000, scene_sh_humidifier}, {"sh_purifier", 5000, scene_sh_purifier}, {"sh_vacuum", 5000, scene_sh_vacuum},
   {"sh_media", 5000, scene_sh_media},       {"sh_tv", 5000, scene_sh_tv},               {"sh_door", 5000, scene_sh_door},
   {"sh_plug", 5000, scene_sh_plug},
-  {"sh_vac_slide", 5000, scene_sh_vac_slide}, {"sh_vac_cut", 5000, scene_sh_vac_cut},
+  {"sh_vac_fade", 5000, scene_sh_vac_fade}, {"sh_vac_cut", 5000, scene_sh_vac_cut},
   // variants from the motion-alternatives mockup (measured first)
   {"edit_chrome", 5000, scene_edit_chrome}, {"edit_pulse", 5000, scene_edit_pulse},
   {"toggle_halo", 4000, scene_toggle_halo}, {"toggle_stripe", 4000, scene_toggle_stripe},
@@ -713,5 +714,41 @@ int run_asset_checks() {
   }
   Serial.printf("[check] %s %d icon images, header size and data length consistent\n", bad ? "FAIL" : "PASS", TAB5_ICON_COUNT);
   fails += bad ? 1 : 0;
+
+  // Contrast of the design tokens (WCAG 1.4.3 text 4.5, 1.4.11 controls 3.0). A change to a token that breaks one fails here.
+  struct Pair { const char* what; lv_color_t fg, bg; float need; };
+  const Pair pairs[] = {
+    {"text on sheet", K_TEXT, K_SHEET, 4.5f},      {"text on surf", K_TEXT, K_SURF, 4.5f},       {"text on raise", K_TEXT, K_RAISE, 4.5f},
+    {"dim on sheet", K_DIM, K_SHEET, 4.5f},        {"dim on surf", K_DIM, K_SURF, 4.5f},         {"dim on raise", K_DIM, K_RAISE, 4.5f},
+    {"dim on well (tabs)", K_DIM, K_WELL, 4.5f},   {"dark on text (tab pill)", K_DARK, K_TEXT, 4.5f},
+    {"dark on amber", K_DARK, K_AMBER, 4.5f},      {"dark on mint", K_DARK, K_MINT, 4.5f},       {"dark on coral", K_DARK, K_CORAL, 4.5f},
+    {"dark on sky", K_DARK, K_SKY, 4.5f},          {"dark on violet", K_DARK, K_VIOLET, 4.5f},
+    {"mint status on surf", K_MINT, K_SURF, 4.5f}, {"coral status on sheet", K_CORAL, K_SHEET, 4.5f},
+    {"outline on sheet", K_EDGE, K_SHEET, 3.0f},   {"outline on surf", K_EDGE, K_SURF, 3.0f},    {"outline on well", K_EDGE, K_WELL, 3.0f},
+    {"slider fill amber on raise", K_AMBER, K_RAISE, 3.0f}, {"slider knob on raise", lv_color_white(), K_RAISE, 3.0f},
+    {"selected pill on well", K_TEXT, K_WELL, 3.0f},
+  };
+  int cfail = 0;
+  for (const Pair& p : pairs) {
+    const float r = ui_contrast(p.fg, p.bg);
+    if (r < p.need) { cfail++; Serial.printf("[check] FAIL contrast %-28s %.2f:1 (need %.1f)\n", p.what, r, p.need); }
+  }
+  Serial.printf("[check] %s %d token contrast pairs (min needed 4.5 text / 3.0 controls)\n", cfail ? "FAIL" : "PASS", (int)(sizeof(pairs) / sizeof(pairs[0])));
+  fails += cfail ? 1 : 0;
+
+  fails += sheets_selftest() ? 1 : 0;
+
+  // Pressed feedback: a button and a chip must look different while pressed.
+  {
+    lv_obj_t* scr = lv_screen_active();
+    lv_obj_t* b = ui_button(scr, 0, 0, 200, 80, "x", nullptr, false, K_AMBER, nullptr, nullptr);
+    const uint32_t rest = lv_color_to_u32(lv_obj_get_style_bg_color(b, LV_PART_MAIN));
+    lv_obj_add_state(b, LV_STATE_PRESSED);
+    const uint32_t down = lv_color_to_u32(lv_obj_get_style_bg_color(b, LV_PART_MAIN));
+    lv_obj_delete(b);
+    const bool ok = rest != down;
+    Serial.printf("[check] %s pressed state changes button fill (%06X -> %06X)\n", ok ? "PASS" : "FAIL", (unsigned)(rest & 0xFFFFFF), (unsigned)(down & 0xFFFFFF));
+    fails += ok ? 0 : 1;
+  }
   return fails;
 }

@@ -7,6 +7,7 @@
 void scene_sh_lamp(lv_obj_t* root);
 void scene_sh_group(lv_obj_t* root);
 void scene_sh_thermostat(lv_obj_t* root);
+void scene_sh_thermo_auto(lv_obj_t* root);
 void scene_sh_humidifier(lv_obj_t* root);
 void scene_sh_purifier(lv_obj_t* root);
 void scene_sh_vacuum(lv_obj_t* root);
@@ -15,7 +16,8 @@ void scene_sh_tv(lv_obj_t* root);
 void scene_sh_door(lv_obj_t* root);
 void scene_sh_plug(lv_obj_t* root);
 
-void scene_sh_vac_slide(lv_obj_t* root);
+void scene_sh_vac_fade(lv_obj_t* root);
 void scene_sh_vac_cut(lv_obj_t* root);
 
+int sheets_selftest();   // thermostat setpoint rules; returns failures
 void sheets_cleanup();   // frees draw buffers and the Sheet struct of the last scene
