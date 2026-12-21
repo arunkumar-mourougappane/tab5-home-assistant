@@ -211,12 +211,22 @@ static void grp_evt(lv_event_t* e) {
   if (c->cb) c->cb(idx, on, c->ud);
 }
 
+// The page arrow at the right end of a scrolling row: it points right while there is more to the right and left once the
+// end is reached; a tap moves one page that way.
+static void grp_arrow(lv_obj_t* more, lv_obj_t* g) {
+  lv_obj_t* img = lv_obj_get_child(more, 0);
+  if (img) lv_image_set_rotation(img, lv_obj_get_scroll_right(g) > 8 ? 0 : 1800);
+}
 static void grp_scroll(lv_event_t* e) {
   lv_obj_t* g = lv_event_get_target_obj(e);
   GroupCtx* c = (GroupCtx*)lv_obj_get_user_data(g);
-  if (c && c->more) {
-    if (lv_obj_get_scroll_right(g) > 8) lv_obj_remove_flag(c->more, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(c->more, LV_OBJ_FLAG_HIDDEN);
-  }
+  if (c && c->more) grp_arrow(c->more, g);
+}
+static void grp_page(lv_event_t* e) {
+  lv_obj_t* g = (lv_obj_t*)lv_event_get_user_data(e);
+  const int page = lv_obj_get_width(g) - 100;
+  if (lv_obj_get_scroll_right(g) > 8) lv_obj_scroll_by(g, -page, 0, LV_ANIM_ON);
+  else lv_obj_scroll_by(g, page, 0, LV_ANIM_ON);
 }
 
 static void grp_del(lv_event_t* e) {
@@ -283,8 +293,11 @@ lv_obj_t* ui_group(lv_obj_t* p, const Item* items, int n, int sel, const GroupSp
   // Scrolling rows: an arrow over the cut-off edge says there is more; it hides at the end.
   const int content = (s.scroll && s.rows > 0 ? (n + rows - 1) / rows : n) * (bw + s.gx);
   if (s.scroll && content > s.w) {
-    lv_obj_t* more = ui_box(p, s.x + s.w - 56, s.y, 56, ch, K_SHEET, 0);
-    ui_icon(more, "chevron", 32, K_TEXT, 12, ch / 2 - 16);
+    lv_obj_t* more = ui_box(p, s.x + s.w - 72, s.y, 72, ch, s.fade, 0);
+    lv_obj_t* img = ui_icon(more, "chevron", 32, K_TEXT, 20, ch / 2 - 16);
+    lv_image_set_pivot(img, 16, 16);
+    lv_obj_add_flag(more, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(more, grp_page, LV_EVENT_CLICKED, g);
     c->more = more;
     lv_obj_add_event_cb(g, grp_scroll, LV_EVENT_SCROLL, nullptr);
   }
@@ -509,6 +522,7 @@ Sheet* sheet_new(lv_obj_t* root, const char* icon, lv_color_t icolor, const char
   Sheet* s = (Sheet*)lv_malloc(sizeof(Sheet));
   memset(s, 0, sizeof(Sheet));
   s->ntabs = ntabs;
+  s->travel = 520;
   s->on_tab = on_tab;
   s->scrim = ui_box(root, 0, 0, 1280, 720, lv_color_hex(0x05070B), 0);
   lv_obj_set_style_opa(s->scrim, 0, 0);
@@ -572,7 +586,7 @@ void sheet_open(Sheet* s) {
   lv_anim_init(&a);
   lv_anim_set_var(&a, s->sheet);
   lv_anim_set_exec_cb(&a, a_ty);
-  lv_anim_set_values(&a, 520, 0);
+  lv_anim_set_values(&a, s->travel, 0);
   lv_anim_set_duration(&a, ms);
   lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
   lv_anim_start(&a);
@@ -596,7 +610,7 @@ void sheet_close(Sheet* s) {
   lv_anim_init(&a);
   lv_anim_set_var(&a, s->sheet);
   lv_anim_set_exec_cb(&a, a_ty);
-  lv_anim_set_values(&a, 0, 520);
+  lv_anim_set_values(&a, 0, s->travel);
   lv_anim_set_duration(&a, 200);
   lv_anim_set_path_cb(&a, lv_anim_path_ease_in);
   lv_anim_set_user_data(&a, s);
@@ -614,6 +628,14 @@ void sheet_destroy(Sheet* s) {
   lv_obj_delete(s->sheet);
   lv_obj_delete(s->scrim);
   lv_free(s);
+}
+
+void sheet_tall(Sheet* s) {
+  s->travel = 640;
+  lv_obj_set_pos(s->sheet, 0, 96);
+  lv_obj_set_height(s->sheet, 640);   // 16 px past the screen's bottom edge, so only the top corners show
+  lv_obj_set_style_translate_y(s->sheet, s->travel, 0);
+  for (int i = 0; i < 4; i++) if (s->panes[i]) lv_obj_set_height(s->panes[i], 720 - 96 - 88);
 }
 
 void sheet_pin(Sheet* s) {

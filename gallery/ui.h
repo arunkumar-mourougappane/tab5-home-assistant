@@ -63,6 +63,7 @@ struct GroupSpec {
   bool spread = false;     // push the two texts to opposite ends of the button
   int rows = 0;            // scrolling grids: fill column by column in this many rows
   int radius = 18;
+  lv_color_t fade = K_SHEET;   // scrolling rows: the colour behind the page arrow, i.e. what the row sits on
 };
 typedef void (*GroupCb)(int idx, bool on, void* ud);
 lv_obj_t* ui_group(lv_obj_t* p, const Item* items, int n, int sel, const GroupSpec& s, GroupCb cb, void* ud);
@@ -100,6 +101,7 @@ struct Sheet {
   lv_obj_t* tabs; lv_obj_t* panes[4]; int ntabs; int cur; lv_obj_t* dot;
   void (*on_tab)(int);
   bool closed;
+  int travel;                  // how far it slides: its height
   void (*on_closed)(Sheet*);   // called when the close animation ends (not for sheet_pin'd sheets)
 };
 Sheet* sheet_new(lv_obj_t* root, const char* icon, lv_color_t icolor, const char* name, const char* const* tabs, int ntabs,
@@ -107,6 +109,7 @@ Sheet* sheet_new(lv_obj_t* root, const char* icon, lv_color_t icolor, const char
 extern int ui_open_mode;                      // 0 fade scrim + slide 300 ms, 1 static scrim + slide 220 ms (default), 2 instant
 void sheet_open(Sheet* s);
 void sheet_destroy(Sheet* s);                 // delete the sheet's objects and the Sheet itself; not from inside its own event or animation callback
+void sheet_tall(Sheet* s);                    // a taller sheet (624 px, top at y 96) for lists; call before sheet_open
 void sheet_pin(Sheet* s);                     // a sheet that is the whole app: no close button, the scrim does not close it
 void sheet_close(Sheet* s);                   // slide down 200 ms, scrim out; also bound to the close button and the scrim
 void sheet_tab(Sheet* s, int i);              // show pane i (does not call on_tab)
