@@ -11,4 +11,7 @@ void setup() {
   ha::begin();
 }
 
-void loop() { ui::loop(); }
+void loop() 
+{ 
+  ui::loop(); 
+}
