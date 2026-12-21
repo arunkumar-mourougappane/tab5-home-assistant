@@ -55,10 +55,13 @@ lib/hows/               Arduino only: WebSocket client over a `Client` (handshak
                         `ha_client.*`: the FreeRTOS task on core 0 that runs socket and session, with a mutex-guarded
                         read API for the UI task (status, version, take_changes, read, call_service).
 probe/                  M1 spike firmware, builds as env:probe: Wi-Fi, auth, registries, suggestions, subscribe.
+                        store_test.cpp builds as env:storetest: the profile store on the board's flash.
 live/                   env:live: Wi-Fi, finds a climate entity, HaClient, the gallery's thermostat sheet in live mode.
                         hacore/climate_view maps a climate entity to the sheet's values and the sheet's controls to service calls.
 test/test_hacore/       Unity: capability rules and setpoints (26 cases)
 test/test_climate/      Unity: climate entity to sheet values, and sheet controls to service calls (12 cases)
+test/test_light/        Unity: light entity to lamp sheet values and back (12 cases)
+test/test_store/        Unity: profile save and load, power loss and damage at every step (13 cases)
 test/test_profile/      Unity: registry, suggestions, profile (27 cases)
 test/test_ws/           Unity: frame codec (14 cases)
 test/test_state/        Unity: state store, diff apply, attribute filter (16 cases)
@@ -176,6 +179,12 @@ M0's decision: **LVGL on Arduino, no PPA.** Revisit only if a screen the design 
 30 fps with the rules above.
 
 ## 7. Not verified yet
+
+- **Profile storage.** The profile is two files on the LittleFS partition (`profile.a`, `profile.b`, each with a generation
+  counter and a CRC), not NVS: NVS in `default_16MB.csv` is 20 KB and a profile of 70 entities is 5.3 KB. Host tests cut a
+  save at five points, flip bits, truncate, and wrap the counter; on the device a save takes 33 to 58 ms, a load 27 to 37 ms,
+  and the newest copy survived being damaged and truncated in place. Not tried: a real power cut during a save, and
+  the Wi-Fi password and token, which are still only in `.env` (secrets.h): NVS storage for them is not written.
 
 ### Accessibility review of the live thermostat (2026-12-21, WCAG 2.1 AA, by reading the code)
 

@@ -12,6 +12,7 @@ This is a work in progress. Only one of the firmware targets is a working produc
 | `env:tab5` (`src/`) | Hard-coded dashboard that polls the Home Assistant REST API. Rooms and entities are listed in `include/config.h`. | The only shipping firmware. Scheduled to be replaced. |
 | `env:gallery` (`gallery/`) | On-device LVGL 9.6 test bench: 10 device control sheets, asset checks, fps and heap logs over serial. | Prototype. Not connected to Home Assistant. |
 | `env:live` (`live/`) | The gallery's thermostat sheet on live Home Assistant data: finds the first `climate.*` entity, shows its state and sends the sheet's changes back as service calls. `env:live_selftest` adds three calls that set the thermostat to the values it already has. | Prototype. One entity, one sheet. |
+| `env:storetest` (`probe/store_test.cpp`) | Saves a 70-entity profile to the board's flash, reads it back, damages the newest copy and loads again. | Check. Writes only `profile.a` and `profile.b`. |
 | `env:probe` (`probe/`) | M1 spike. Joins Wi-Fi, authenticates to Home Assistant over WebSocket, fetches the registries and `get_states`, runs the device suggestion rules, subscribes to the chosen entities, and prints sizes, timings and heap over serial. | Spike. Prints numbers, no UI. |
 | `env:native` | Host unit tests (Unity). No board needed. | Working. |
 
@@ -89,7 +90,7 @@ lib/hacore/           pure C++ (ArduinoJson only), host-testable: capability rul
                       connection state machine
 lib/hows/             Arduino WebSocket client built on hacore's frame codec, and the core-0 task
                       that runs the Home Assistant session for the UI
-test/                 Unity suites for env:native: test_hacore, test_profile, test_ws, test_state, test_session, test_url, test_climate
+test/                 Unity suites for env:native: test_hacore, test_profile, test_ws, test_state, test_session, test_url, test_climate, test_light, test_store
 assets/               generated LVGL fonts and icons (C sources). Do not edit by hand
 tools/assets/         generators for assets/ (Node: lv_font_conv, sharp; Python: fontTools)
 docs/design/          design documents
