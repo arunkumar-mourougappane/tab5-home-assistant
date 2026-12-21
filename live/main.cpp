@@ -20,8 +20,7 @@
 #include "lv_port.h"
 #include "secrets.h"
 #include "sheets.h"
-#include "url.h"
-#include "ws_client.h"
+#include "common.h"
 
 using namespace hacore;
 
@@ -31,40 +30,6 @@ hows::HaClient g_client;
 std::string g_entity;
 Capabilities g_caps;
 lv_obj_t* g_root = nullptr;
-
-// ---- finding the thermostat ---------------------------------------------------------------------------------
-bool find_climate(std::string& id) {
-  HaUrl u;
-  if (!parse_ha_url(HA_URL, u) || u.tls) return false;
-  WiFiClient tcp;
-  hows::WsClient ws;
-  enum { AUTH, STATES, DONE } step = AUTH;
-  bool found = false;
-  ws.on_message([&](const char* m, size_t) {
-    if (step == AUTH) {
-      if (strstr(m, "auth_required")) ws.send_text(String("{\"type\":\"auth\",\"access_token\":\"") + HA_TOKEN + "\"}");
-      else if (strstr(m, "\"auth_ok\"")) { ws.send_text("{\"id\":1,\"type\":\"get_states\"}"); step = STATES; }
-      else if (strstr(m, "auth_invalid")) step = DONE;
-    } else if (step == STATES) {
-      std::vector<Capabilities> all;
-      if (parse_states_message(m, all))
-        for (const Capabilities& c : all)
-          if (c.domain == Domain::Climate) { id = c.entity_id; found = true; break; }
-      step = DONE;
-    }
-  });
-  Serial.printf("[live] connecting: wifi %d heap internal %u KB largest %u KB\n", (int)WiFi.status(), (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
-                (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
-  if (!ws.connect(tcp, u.host.c_str(), u.port, "/api/websocket")) { Serial.printf("[live] connect failed: %s\n", ws.last_error()); return false; }
-  const uint32_t t0 = millis();
-  while (step != DONE && ws.connected() && millis() - t0 < 15000) { ws.poll(); delay(2); }
-  Serial.printf("[live] wifi %d rssi %d heap internal %u KB largest %u KB\n", (int)WiFi.status(), WiFi.RSSI(),
-                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024), (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
-  Serial.printf("[live] get_states step %d after %u ms, connected %d, err '%s', found %d\n", (int)step, (unsigned)(millis() - t0), ws.connected(), ws.last_error(), found);
-  ws.close();
-  tcp.stop();
-  return found;
-}
 
 // ---- the sheet's controls -> service calls -----------------------------------------------------------------
 void send(const ServiceCall& c, const char* what) {
@@ -82,17 +47,6 @@ void hook_fan(int f) { if (g_dry) Serial.printf("[live] (dry) fan %d\n", f); els
 const ThermoHooks kHooks = {hook_mode, hook_setpoint, hook_fan};
 
 // ---- state -> sheet -------------------------------------------------------------------------------------------
-// Header status. "Sign-in rejected" stands for a token Home Assistant refused: there is nothing to retry, someone has to
-// enter a new one.
-const char* status_text(const hows::HaClient::Status& st) {
-  if (st.live) return nullptr;   // "Connected"
-  switch (st.error) {
-    case SessionError::AuthInvalid: return "Sign-in rejected";
-    case SessionError::WifiDown: return "No Wi-Fi";
-    default: return st.stale ? "Reconnecting…" : "Connecting…";
-  }
-}
-
 ClimateView g_view;
 bool g_have_view = false;
 
@@ -112,7 +66,7 @@ void apply(bool force) {
     g_caps = c;
     g_have_view = true;
   }
-  thermo_live_status(status_text(st), st.live);
+  thermo_live_status(live::status_text(st), st.live);
   if (g_have_view) thermo_live_apply(g_view);
   Serial.printf("[live] apply live=%d stale=%d mode=%d lo=%d hi=%d cur=%d hum=%d action=%d fan=%d\n", st.live, st.stale, g_view.mode, g_view.lo, g_view.hi, g_view.cur,
                 g_view.humidity, g_view.action, g_view.fan);
@@ -177,17 +131,11 @@ void setup() {
   lv_obj_set_style_bg_opa(g_root, LV_OPA_COVER, 0);
   lv_obj_remove_flag(g_root, LV_OBJ_FLAG_SCROLLABLE);
 
-  const uint32_t t0 = millis();
-  WiFi.mode(WIFI_STA);
-  WiFi.setAutoReconnect(true);
-  WiFi.begin(WIFI_SSID_VALUE, WIFI_PASS_VALUE);
-  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 30000) delay(100);
-  if (WiFi.status() != WL_CONNECTED) Serial.println("[live] wifi did not connect in 30 s; the client will keep trying");
-  else Serial.printf("[live] wifi up in %u ms\n", (unsigned)(millis() - t0));
+  live::wifi_up();
 
   // Without a connection there is no entity to show yet; retry until HA answers. (Provisioning will store the id.)
   uint32_t tries = 0;
-  while (!find_climate(g_entity)) {
+  while (!live::find_entity(g_entity, [](const Capabilities& c) { return c.domain == Domain::Climate; })) {
     Serial.printf("[live] no climate entity yet (try %u)\n", (unsigned)++tries);
     delay(2000);
     if (tries >= 5) break;

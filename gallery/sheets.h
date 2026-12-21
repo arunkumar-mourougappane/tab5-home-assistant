@@ -2,6 +2,7 @@
 #include <lvgl.h>
 
 #include "climate_view.h"
+#include "light_view.h"
 
 // Device control sheets (docs/design: "Tab5 device control sheets" mockup), built from gallery/ui.h.
 // Each scene builds one sheet over a dimmed dashboard, slides it up, then a scripted driver cycles tabs
@@ -42,3 +43,17 @@ int thermo_live_status_width(const char* text);
 #ifdef LIVE_SELFTEST
 void thermo_live_simulate(int what);   // 0 tap on the veil, 1 the + button, 2 a tap on an unavailable chip
 #endif
+
+// ---- lamp sheet on live data -------------------------------------------------------------------------------
+// Tabs come from the light's capabilities (White, Colour, Effects). Same rules as the thermostat: calls on the LVGL
+// thread, values go out when the finger lifts, a veil covers the sheet while the session is not live.
+struct LampHooks {
+  void (*power)(bool on);
+  void (*brightness)(int percent);
+  void (*kelvin)(int kelvin);
+  void (*hs)(int hue, int sat);
+  void (*effect)(int index);
+};
+void lamp_live_show(lv_obj_t* root, const char* name, const hacore::Capabilities& caps, const LampHooks& hooks);
+void lamp_live_apply(const hacore::LightView& view);
+void lamp_live_status(const char* text, bool online);

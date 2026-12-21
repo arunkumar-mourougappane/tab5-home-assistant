@@ -6,6 +6,7 @@
 
 #include "capabilities.h"
 #include "climate_view.h"
+#include "light_view.h"
 #include "lv_port.h"
 #include "scenes.h"
 #include "ui.h"
@@ -528,6 +529,18 @@ static lv_obj_t* t_arc_make(lv_obj_t* p, bool knob_only) {
   return a;
 }
 
+// Header of a sheet that is the whole app: a larger status line with room for "Reconnecting…", the dot right before it, a
+// larger sub-title for notes, and no close button.
+static void live_header(Sheet* s) {
+  lv_obj_set_style_text_font(s->status, &tab5_inter_m_26, 0);
+  lv_obj_set_pos(s->status, 900, 28);
+  lv_obj_set_width(s->status, 260);
+  lv_obj_set_style_text_align(s->status, LV_TEXT_ALIGN_LEFT, 0);
+  lv_obj_set_x(s->dot, 876);
+  lv_obj_set_style_text_font(s->sub, &tab5_inter_m_26, 0);
+  sheet_pin(s);
+}
+
 static void thermo_setup(lv_obj_t* root) {
   static const char* tabs[2] = {"Control", "Settings"};
   // Live: one tab. The Settings rows are the demo's; the thermostat's own switches need sibling entities, not wired yet.
@@ -587,14 +600,7 @@ static void thermo_setup(lv_obj_t* root) {
   t_hum = ui_label(c2, t_live_on ? "--" : "44%", &tab5_disp_b_56, K_TEXT, 24, 52);
 
   if (t_live_on) {
-    // Header: a larger status line with room for "Reconnecting…", and a larger sub-title for the notes.
-    lv_obj_set_style_text_font(g_sh->status, &tab5_inter_m_26, 0);
-    lv_obj_set_pos(g_sh->status, 900, 28);
-    lv_obj_set_width(g_sh->status, 260);
-    lv_obj_set_style_text_align(g_sh->status, LV_TEXT_ALIGN_LEFT, 0);   // the dot sits right before the text, whatever its length
-    lv_obj_set_x(g_sh->dot, 876);
-    lv_obj_set_style_text_font(g_sh->sub, &tab5_inter_m_26, 0);
-    sheet_pin(g_sh);   // this is the whole app: nothing sits behind the sheet, so it has no close button
+    live_header(g_sh);
     // The veil: while the session is not live it dims the controls and readings and says why a tap did nothing.
     t_veil = ui_box(p, 0, 0, 1280, 392, K_SHEET, 0);
     lv_obj_set_style_bg_opa(t_veil, 140, 0);
@@ -726,6 +732,222 @@ void thermo_live_apply(const hacore::ClimateView& v) {
   }
   if (!holding || echo) t_adopt(v);
   t_refresh();
+}
+
+// ---- lamp, live -------------------------------------------------------------------------------------------------
+// Same ideas as the live thermostat (veil while offline, hold after an edit, a verdict when HA does not show it), for one
+// light. Not yet shared with the thermostat's copy: do that when a third live sheet needs it.
+static LampHooks l_hk;
+static hacore::Capabilities l_caps;
+static hacore::LightView l_last;
+static bool l_online = false, l_pending = false, l_on = false, l_have_last = false;
+static int l_kind = 0;                       // what the pending edit changed: 0 power, 1 brightness, 2 colour temperature, 3 hue/saturation, 4 effect
+static uint32_t l_hold_until = 0, l_edit_at = 0, l_note_until = 0;
+static char l_note_text[48];
+static lv_obj_t *l_bri, *l_kel, *l_hue, *l_sat, *l_swatch, *l_fx, *l_veil, *l_pw[2];
+static lv_draw_buf_t* l_sat_strip;
+static lv_timer_t* l_tick_timer;
+static const int L_UNKNOWN = hacore::LightView::kUnknown;
+
+static int l_val(lv_obj_t* s) { return s ? (int)lv_slider_get_value(s) : 0; }
+static bool l_note_on() { return l_note_until && (int32_t)(l_note_until - millis()) > 0; }
+
+static void l_refresh() {
+  if (!g_sh) return;
+  if (l_note_on()) {
+    lv_label_set_text(g_sh->sub, l_note_text);
+    lv_obj_set_style_text_color(g_sh->sub, K_CORAL, 0);
+    return;
+  }
+  lv_obj_set_style_text_color(g_sh->sub, K_DIM, 0);
+  if (!l_have_last) { lv_label_set_text(g_sh->sub, "Waiting for data"); return; }
+  if (!l_last.available) { lv_label_set_text(g_sh->sub, "Unavailable"); return; }
+  char b[64];
+  int n = snprintf(b, sizeof b, "%s", l_on ? "On" : "Off");
+  if (l_on && l_bri) n += snprintf(b + n, sizeof b - n, " · %d%%", l_val(l_bri));
+  if (l_on && l_kel && l_last.kelvin != L_UNKNOWN) snprintf(b + n, sizeof b - n, " · %d K", l_val(l_kel));
+  lv_label_set_text(g_sh->sub, b);
+}
+static void l_note(const char* text) {
+  snprintf(l_note_text, sizeof l_note_text, "%s", text);
+  l_note_until = millis() + T_NOTE_MS;
+  Serial.printf("[sheet] note: %s\n", l_note_text);
+  l_refresh();
+}
+static void l_edit(int kind) {
+  if (!l_pending) l_edit_at = millis();
+  l_pending = true;
+  l_kind = kind;
+  l_hold_until = millis() + T_HOLD_MS;
+}
+static void l_power_ui(bool on) {
+  for (lv_obj_t* b : l_pw) {
+    if (!b) continue;
+    if (on) lv_obj_add_state(b, LV_STATE_CHECKED); else lv_obj_remove_state(b, LV_STATE_CHECKED);
+    ui_button_set(b, on ? "Turn off" : "Turn on", nullptr, on, K_AMBER);
+  }
+}
+static void l_paint_swatch() {
+  if (l_swatch) lv_obj_set_style_bg_color(l_swatch, lv_color_hsv_to_rgb((uint16_t)l_val(l_hue), (uint8_t)l_val(l_sat), 100), 0);
+}
+
+static void l_power_cb(bool on) {
+  l_on = on;
+  l_edit(0);
+  if (l_hk.power) l_hk.power(on);
+  l_refresh();
+}
+static void l_press_cb(lv_event_t* e) { l_edit((int)(intptr_t)lv_event_get_user_data(e)); }   // hold HA's values while a finger is on a slider
+static void l_release_cb(lv_event_t* e) {
+  const int kind = (int)(intptr_t)lv_event_get_user_data(e);
+  l_edit(kind);
+  if (!l_on) { l_on = true; l_power_ui(true); }   // setting a value on a light that is off turns it on
+  if (kind == 1 && l_hk.brightness) l_hk.brightness(l_val(l_bri));
+  if (kind == 2 && l_hk.kelvin) l_hk.kelvin(l_val(l_kel));
+  if (kind == 3 && l_hk.hs) l_hk.hs(l_val(l_hue), l_val(l_sat));
+  l_refresh();
+}
+static void l_hue_cb(lv_event_t*) {
+  ui_strip_fill(l_sat_strip, 2, l_val(l_hue));
+  lv_obj_invalidate(l_sat);
+  l_paint_swatch();
+}
+static void l_sat_cb(lv_event_t*) { l_paint_swatch(); }
+static void l_fx_cb(int idx, bool, void*) {
+  l_edit(4);
+  if (!l_on) { l_on = true; l_power_ui(true); }
+  if (l_hk.effect) l_hk.effect(idx);
+  l_refresh();
+}
+static void l_wire_slider(lv_obj_t* s, int kind) {
+  lv_obj_add_event_cb(s, l_press_cb, LV_EVENT_PRESSED, (void*)(intptr_t)kind);
+  lv_obj_add_event_cb(s, l_release_cb, LV_EVENT_RELEASED, (void*)(intptr_t)kind);
+  lv_obj_add_event_cb(s, l_release_cb, LV_EVENT_PRESS_LOST, (void*)(intptr_t)kind);
+}
+
+// Does the sheet show what HA reports for the field the user changed? Lossy round trips (mireds, xy) get a tolerance.
+static bool l_matches(const hacore::LightView& v) {
+  switch (l_kind) {
+    case 0: return v.on == l_on;
+    case 1: return v.on && (v.brightness == L_UNKNOWN || abs(v.brightness - l_val(l_bri)) <= 1);
+    case 2: return v.on && v.kelvin != L_UNKNOWN && abs(v.kelvin - l_val(l_kel)) <= 120;
+    case 3: {
+      if (!v.on || v.hue == L_UNKNOWN) return false;
+      int dh = abs(v.hue - l_val(l_hue));
+      if (dh > 180) dh = 360 - dh;
+      return dh <= 8 && abs(v.sat - l_val(l_sat)) <= 8;
+    }
+    default: return v.on && v.effect == ui_group_sel(l_fx);
+  }
+}
+static void l_adopt(const hacore::LightView& v) {
+  if (!v.available) return;
+  l_on = v.on;
+  l_power_ui(v.on);
+  if (!v.on) return;
+  if (v.brightness != L_UNKNOWN && l_bri) ui_slider_set(l_bri, v.brightness);
+  if (v.kelvin != L_UNKNOWN && l_kel) ui_slider_set(l_kel, v.kelvin);
+  if (v.hue != L_UNKNOWN && l_hue) { ui_slider_set(l_hue, v.hue); ui_slider_set(l_sat, v.sat); }
+  if (v.effect != L_UNKNOWN && l_fx) ui_group_set(l_fx, v.effect, true);
+}
+static void l_tick(lv_timer_t*) {
+  if (l_note_until && !l_note_on()) { l_note_until = 0; l_refresh(); }
+  if (l_pending && l_online && (int32_t)(l_hold_until - millis()) <= 0) {
+    l_pending = false;
+    if (l_have_last && l_last.available && !l_matches(l_last)) {
+      Serial.printf("[sheet] edit not applied after %u ms: showing what the light reports\n", (unsigned)(millis() - l_edit_at));
+      l_adopt(l_last);
+      l_note("Light did not apply that change");
+    }
+  }
+}
+
+void lamp_live_show(lv_obj_t* root, const char* name, const hacore::Capabilities& caps, const LampHooks& hooks) {
+  l_hk = hooks;
+  l_caps = caps;
+  l_online = l_pending = l_on = l_have_last = false;
+  l_note_until = l_hold_until = 0;
+  l_bri = l_kel = l_hue = l_sat = l_swatch = l_fx = nullptr;
+  l_pw[0] = l_pw[1] = nullptr;
+  g_npwr = 0;
+
+  const std::vector<hacore::Tab> tabs = hacore::tabs_for(caps, hacore::Extras{});
+  static const char* names[4];
+  const int nt = (int)std::min<size_t>(tabs.size(), 4);
+  for (int i = 0; i < nt; i++) names[i] = hacore::tab_name(tabs[i]);
+  g_sh = sheet_new(root, "light", K_AMBER, name, names, nt, nullptr);
+  live_header(g_sh);
+
+  for (int i = 0; i < nt; i++) {
+    lv_obj_t* p = g_sh->panes[i];
+    if (tabs[i] == hacore::Tab::White) {
+      l_bri = lslider(p, 32, 16, 840, "Brightness", 1, 100, 50, K_AMBER, nullptr, "%d%%");
+      l_wire_slider(l_bri, 1);
+      if (caps.white) {
+        const int lo = caps.kelvin_min > 0 ? caps.kelvin_min : 2000, hi = caps.kelvin_max > lo ? caps.kelvin_max : 6535;
+        l_kel = lslider(p, 32, 120, 840, "Colour temperature", lo, hi, (lo + hi) / 2, K_AMBER, strip(840, 0, 0), "%d K");
+        l_wire_slider(l_kel, 2);
+      }
+      l_pw[0] = power_btn(p, 912, 16, 336, 98, false, K_AMBER, l_power_cb);
+    } else if (tabs[i] == hacore::Tab::Colour) {
+      l_sat_strip = strip(840, 2, 30);
+      l_hue = lslider(p, 32, 16, 840, "Hue", 0, 359, 30, K_AMBER, strip(840, 1, 0), "%d°");
+      l_sat = lslider(p, 32, 120, 840, "Saturation", 0, 100, 60, K_AMBER, l_sat_strip, "%d%%");
+      lv_obj_add_event_cb(l_hue, l_hue_cb, LV_EVENT_VALUE_CHANGED, nullptr);
+      lv_obj_add_event_cb(l_sat, l_sat_cb, LV_EVENT_VALUE_CHANGED, nullptr);
+      l_wire_slider(l_hue, 3);
+      l_wire_slider(l_sat, 3);
+      l_swatch = ui_box(p, 912, 16, 336, 150, K_AMBER, 22);
+      l_pw[1] = power_btn(p, 912, 182, 336, 98, false, K_AMBER, l_power_cb);
+      l_paint_swatch();
+    } else if (tabs[i] == hacore::Tab::Effects) {
+      static Item fx[15];
+      const int n = (int)std::min<size_t>(l_caps.effect_list.size(), 15);
+      for (int k = 0; k < n; k++) fx[k] = Item{l_caps.effect_list[k].c_str(), nullptr, nullptr};
+      GroupSpec s;
+      s.x = 32; s.y = 16; s.w = 1216; s.cols = 5; s.bh = 84; s.gx = 12; s.gy = 12; s.accent = K_AMBER;
+      l_fx = ui_group(p, fx, n, -1, s, l_fx_cb, nullptr);
+    }
+  }
+  // The veil: while not live it dims the panes and says why a tap did nothing.
+  l_veil = ui_box(g_sh->sheet, 0, 88, 1280, 392, K_SHEET, 0);
+  lv_obj_set_style_bg_opa(l_veil, 140, 0);
+  lv_obj_add_flag(l_veil, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(l_veil, [](lv_event_t*) { l_note("Not sent: no connection"); }, LV_EVENT_CLICKED, nullptr);
+  l_tick_timer = lv_timer_create(l_tick, 250, nullptr);
+  l_refresh();
+  lamp_live_status("Connecting…", false);
+  sheet_open(g_sh);
+}
+
+void lamp_live_status(const char* text, bool online) {
+  if (!g_sh || !l_veil) return;
+  if (online != l_online) {
+    l_online = online;
+    if (online) lv_obj_add_flag(l_veil, LV_OBJ_FLAG_HIDDEN);
+    else {
+      lv_obj_remove_flag(l_veil, LV_OBJ_FLAG_HIDDEN);
+      l_pending = false; l_hold_until = 0;
+      if (l_have_last) l_adopt(l_last);
+    }
+  }
+  sheet_status(g_sh, text ? text : "Connected", !online);
+  l_refresh();
+}
+
+void lamp_live_apply(const hacore::LightView& v) {
+  if (!g_sh || !l_veil) return;
+  l_last = v;
+  l_have_last = true;
+  const bool holding = (int32_t)(l_hold_until - millis()) > 0;
+  const bool echo = v.available && l_matches(v);
+  if (holding && l_pending && echo) {
+    Serial.printf("[sheet] echo after %u ms\n", (unsigned)(millis() - l_edit_at));
+    l_hold_until = 0;
+    l_pending = false;
+  }
+  if (!holding || echo) l_adopt(v);
+  l_refresh();
 }
 
 // ---- humidifier -----------------------------------------------------------------------------------------------
