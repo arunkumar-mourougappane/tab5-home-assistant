@@ -68,7 +68,9 @@ typedef void (*GroupCb)(int idx, bool on, void* ud);
 lv_obj_t* ui_group(lv_obj_t* p, const Item* items, int n, int sel, const GroupSpec& s, GroupCb cb, void* ud);
 void ui_group_set(lv_obj_t* g, int idx, bool on);   // does not call the callback
 void ui_group_click(lv_obj_t* g, int idx);          // as if tapped: calls the callback
+// A button that is not enabled is drawn at 45% and ignores taps. Set ui_on_blocked to hear about those taps (to say why).
 void ui_group_enable(lv_obj_t* g, int idx, bool en);
+extern void (*ui_on_blocked)(lv_obj_t* group, int idx);
 int ui_group_sel(lv_obj_t* g);
 int ui_group_selected(lv_obj_t* g, int* out, int max);
 
@@ -102,7 +104,7 @@ Sheet* sheet_new(lv_obj_t* root, const char* icon, lv_color_t icolor, const char
                  void (*on_tab)(int));
 extern int ui_open_mode;                      // 0 fade scrim + slide 300 ms, 1 static scrim + slide 220 ms (default), 2 instant
 void sheet_open(Sheet* s);
-void sheet_reopen(Sheet* s);                  // after sheet_close: slide up again
+void sheet_pin(Sheet* s);                     // a sheet that is the whole app: no close button, the scrim does not close it
 void sheet_close(Sheet* s);                   // slide down 200 ms, scrim out; also bound to the close button and the scrim
 void sheet_tab(Sheet* s, int i);              // show pane i (does not call on_tab)
 void sheet_sub(Sheet* s, const char* fmt, ...);

@@ -164,6 +164,11 @@ struct GroupCtx { int n; bool multi, well; GroupCb cb; void* ud; lv_color_t acce
 
 // Selected: accent fill, dark text. Resting: raised fill with outline. Disabled: flat, outline only, and all text stays
 // readable (dim at 7:1) because the sub-line ("Not linked") explains why it is disabled.
+// Blocked (not available) buttons carry a user flag instead of LV_STATE_DISABLED: LVGL sends no events to a disabled
+// object, and a tap that does nothing should be able to say why.
+static bool grp_blocked(lv_obj_t* b) { return lv_obj_has_flag(b, LV_OBJ_FLAG_USER_1); }
+void (*ui_on_blocked)(lv_obj_t* group, int idx) = nullptr;
+
 static void grp_style(GroupCtx* c, lv_obj_t* btn, bool checked, bool enabled) {
   lv_color_t bg = checked ? c->accent : (enabled ? c->base : K_SHEET);
   lv_obj_set_style_bg_color(btn, bg, 0);
@@ -188,8 +193,8 @@ static void grp_evt(lv_event_t* e) {
   lv_obj_t* btn = lv_event_get_target_obj(e);
   lv_obj_t* g = lv_obj_get_parent(btn);
   GroupCtx* c = (GroupCtx*)lv_obj_get_user_data(g);
-  if (lv_obj_has_state(btn, LV_STATE_DISABLED)) return;
   const int idx = (int)lv_obj_get_index(btn);
+  if (grp_blocked(btn)) { if (ui_on_blocked) ui_on_blocked(g, idx); return; }
   bool on = true;
   if (c->multi) {
     on = !lv_obj_has_state(btn, LV_STATE_CHECKED);
@@ -200,7 +205,7 @@ static void grp_evt(lv_event_t* e) {
       lv_obj_t* b = lv_obj_get_child(g, i);
       const bool is = b == btn;
       if (is) lv_obj_add_state(b, LV_STATE_CHECKED); else lv_obj_remove_state(b, LV_STATE_CHECKED);
-      grp_style(c, b, is, !lv_obj_has_state(b, LV_STATE_DISABLED));
+      grp_style(c, b, is, !grp_blocked(b));
     }
   }
   if (c->cb) c->cb(idx, on, c->ud);
@@ -293,7 +298,7 @@ void ui_group_set(lv_obj_t* g, int idx, bool on) {
     bool st = lv_obj_has_state(b, LV_STATE_CHECKED);
     if (i == idx) st = on; else if (!c->multi) st = false;
     if (st) lv_obj_add_state(b, LV_STATE_CHECKED); else lv_obj_remove_state(b, LV_STATE_CHECKED);
-    grp_style(c, b, st, !lv_obj_has_state(b, LV_STATE_DISABLED));
+    grp_style(c, b, st, !grp_blocked(b));
   }
 }
 
@@ -302,7 +307,8 @@ void ui_group_click(lv_obj_t* g, int idx) { lv_obj_send_event(lv_obj_get_child(g
 void ui_group_enable(lv_obj_t* g, int idx, bool en) {
   GroupCtx* c = (GroupCtx*)lv_obj_get_user_data(g);
   lv_obj_t* b = lv_obj_get_child(g, idx);
-  if (en) lv_obj_remove_state(b, LV_STATE_DISABLED); else lv_obj_add_state(b, LV_STATE_DISABLED);
+  if (en) lv_obj_remove_flag(b, LV_OBJ_FLAG_USER_1); else lv_obj_add_flag(b, LV_OBJ_FLAG_USER_1);
+  lv_obj_set_style_opa(b, en ? LV_OPA_COVER : LV_OPA_40, 0);
   grp_style(c, b, lv_obj_has_state(b, LV_STATE_CHECKED), en);
 }
 
@@ -598,12 +604,9 @@ void sheet_close(Sheet* s) {
   lv_obj_remove_flag(s->scrim, LV_OBJ_FLAG_CLICKABLE);
 }
 
-void sheet_reopen(Sheet* s) {
-  if (!s->closed) return;
-  s->closed = false;
-  lv_obj_add_flag(s->scrim, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_set_style_translate_y(s->sheet, 520, 0);
-  sheet_open(s);
+void sheet_pin(Sheet* s) {
+  lv_obj_add_flag(s->close, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_remove_flag(s->scrim, LV_OBJ_FLAG_CLICKABLE);
 }
 
 void sheet_tab(Sheet* s, int i) {

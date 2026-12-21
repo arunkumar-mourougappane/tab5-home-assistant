@@ -72,22 +72,24 @@ void send(const ServiceCall& c, const char* what) {
   const bool ok = g_client.call_service("climate", c.service, g_entity, c.data);
   Serial.printf("[live] cmd %s %s queued=%d\n", what, c.service.c_str(), ok);
 }
-void hook_mode(int m) { send(climate_cmd_mode(g_caps, m), "mode"); }
+bool g_dry = false;   // selftest: log the call and send nothing
+void hook_mode(int m) { if (g_dry) Serial.printf("[live] (dry) mode %d\n", m); else send(climate_cmd_mode(g_caps, m), "mode"); }
 void hook_setpoint(int m, int lo, int hi) {
-  Serial.printf("[live] setpoint mode %d lo %d hi %d\n", m, lo, hi);
-  send(climate_cmd_target(m, lo, hi), "target");
+  Serial.printf("[live] setpoint mode %d lo %d hi %d%s\n", m, lo, hi, g_dry ? " (dry, not sent)" : "");
+  if (!g_dry) send(climate_cmd_target(m, lo, hi), "target");
 }
-void hook_fan(int f) { send(climate_cmd_fan(g_caps, f), "fan"); }
+void hook_fan(int f) { if (g_dry) Serial.printf("[live] (dry) fan %d\n", f); else send(climate_cmd_fan(g_caps, f), "fan"); }
 const ThermoHooks kHooks = {hook_mode, hook_setpoint, hook_fan};
 
 // ---- state -> sheet -------------------------------------------------------------------------------------------
-const char* status_text(const hows::HaClient::Status& st, bool& bad) {
-  bad = true;
-  if (st.live) { bad = false; return nullptr; }
+// Header status. "Sign-in rejected" stands for a token Home Assistant refused: there is nothing to retry, someone has to
+// enter a new one.
+const char* status_text(const hows::HaClient::Status& st) {
+  if (st.live) return nullptr;   // "Connected"
   switch (st.error) {
-    case SessionError::AuthInvalid: return "Token rejected";
+    case SessionError::AuthInvalid: return "Sign-in rejected";
     case SessionError::WifiDown: return "No Wi-Fi";
-    default: return st.stale ? "Reconnecting" : "Connecting";
+    default: return st.stale ? "Reconnecting…" : "Connecting…";
   }
 }
 
@@ -110,9 +112,8 @@ void apply(bool force) {
     g_caps = c;
     g_have_view = true;
   }
-  bool bad = false;
-  const char* txt = status_text(st, bad);
-  if (g_have_view) thermo_live_apply(g_view, txt, bad);
+  thermo_live_status(status_text(st), st.live);
+  if (g_have_view) thermo_live_apply(g_view);
   Serial.printf("[live] apply live=%d stale=%d mode=%d lo=%d hi=%d cur=%d hum=%d action=%d fan=%d\n", st.live, st.stale, g_view.mode, g_view.lo, g_view.hi, g_view.cur,
                 g_view.humidity, g_view.action, g_view.fan);
 }
@@ -120,10 +121,13 @@ void apply(bool force) {
 #ifdef LIVE_SELFTEST
 // Calls that change nothing: each sets what the thermostat already reports.
 void selftest() {
-  static uint32_t live_since = 0;
+  static uint32_t live_since = 0, off_at = 0;
+  static bool tapped = false;
   static int stage = 0;
+  if (stage == 3 && millis() - off_at > 7000 && !tapped) { tapped = true; thermo_live_simulate(0); }   // a tap on the veil
+  if (stage == 3 && millis() - off_at > 10000) { WiFi.begin(WIFI_SSID_VALUE, WIFI_PASS_VALUE); stage = 4; }
   const bool live = g_client.status().live;
-  if (!live) { live_since = 0; return; }
+  if (!live) { if (stage < 3) live_since = 0; return; }
   if (!live_since) live_since = millis();
   if (stage == 0 && millis() - live_since > 12000 && g_have_view) {
     Serial.println("[live] selftest: no-op calls with the current values");
@@ -134,7 +138,20 @@ void selftest() {
   }
   if (stage == 1 && millis() - live_since > 17000) {
     Serial.printf("[live] selftest: after 5 s calls_failed=%u live=%d\n", (unsigned)g_client.status().calls_failed, g_client.status().live);
+    // An edit that is never sent (dry): after the hold the sheet must go back to what the thermostat reports and say so.
+    Serial.println("[live] selftest: edit with nothing sent: expect '[sheet] edit not applied' in about 6 s");
+    g_dry = true;
+    thermo_live_simulate(1);
     stage = 2;
+    live_since = millis();   // measure the rest from here
+  }
+  if (stage == 2 && millis() - live_since > 10000) {
+    g_dry = false;
+    thermo_live_simulate(2);   // a tap on an unavailable chip
+    Serial.println("[live] selftest: Wi-Fi off for 10 s: expect Reconnecting…, veil, then a note on a tap");
+    WiFi.disconnect(false);
+    off_at = millis();
+    stage = 3;
   }
 }
 #endif
@@ -180,6 +197,10 @@ void setup() {
   const bool ok = g_client.begin(HA_URL, HA_TOKEN, {g_entity});
   Serial.printf("[live] client begin: %s\n", ok ? "ok" : "FAIL");
   thermo_live_show(g_root, "Thermostat", kHooks);
+  // Each header status must fit its 260 px label; log the widths so a clipped string shows up here.
+  for (const char* t : {"Connected", "Connecting…", "Reconnecting…", "No Wi-Fi", "Sign-in rejected"})
+    Serial.printf("[live] status width %3d px (max 260): %s\n", thermo_live_status_width(t), t);
+  apply(true);
   Serial.printf("[live] internal heap %u KB free\n", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
 }
 
@@ -188,11 +209,6 @@ void loop() {
   lv_timer_handler();
   if (!g_entity.empty()) {
     apply(false);
-    static uint32_t closed_at = 0;
-    if (thermo_live_closed()) {   // the sheet's close button: a wall panel has nothing behind it, so bring it back
-      if (!closed_at) closed_at = millis();
-      else if (millis() - closed_at > 400) { thermo_live_reopen(); closed_at = 0; }
-    } else closed_at = 0;
 #ifdef LIVE_SELFTEST
     selftest();
 #endif
