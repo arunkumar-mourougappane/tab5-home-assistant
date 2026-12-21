@@ -45,7 +45,11 @@ void test_other_kinds() {
   TEST_ASSERT_EQUAL_STRING("Off", ts(Kind::Humidifier, "off", R"({"humidity":55})").text.c_str());
   TEST_ASSERT_EQUAL_STRING("Playing", ts(Kind::Media, "playing").text.c_str());
   TEST_ASSERT_TRUE(ts(Kind::Media, "playing").on);
-  TEST_ASSERT_EQUAL_STRING("Idle", ts(Kind::Media, "standby").text.c_str());
+  TEST_ASSERT_EQUAL_STRING("Standby", ts(Kind::Media, "standby").text.c_str());
+  TEST_ASSERT_FALSE(ts(Kind::Media, "standby").on);
+  TEST_ASSERT_TRUE(ts(Kind::Media, "on").on);   // a TV that is on but not playing is lit
+  TEST_ASSERT_EQUAL_STRING("On", ts(Kind::Media, "on").text.c_str());
+  TEST_ASSERT_FALSE(ts(Kind::Media, "off").on);
   TEST_ASSERT_EQUAL_STRING("Docked", ts(Kind::Vacuum, "docked").text.c_str());
   TEST_ASSERT_FALSE(ts(Kind::Vacuum, "docked").on);
   TEST_ASSERT_TRUE(ts(Kind::Vacuum, "cleaning").on);
@@ -83,6 +87,7 @@ void test_tap_actions() {
 void test_sheets_exist_for_the_wired_kinds() {
   TEST_ASSERT_TRUE(kind_has_sheet(Kind::Climate));
   TEST_ASSERT_TRUE(kind_has_sheet(Kind::Light));
+  TEST_ASSERT_TRUE(kind_has_sheet(Kind::Media));
   TEST_ASSERT_FALSE(kind_has_sheet(Kind::Vacuum));
 }
 

@@ -117,6 +117,8 @@ bool fill(const char* id, const char* state, JsonObjectConst a, Capabilities& c)
       c.mute = has(f, M_VOLUME_MUTE);
       c.power = has(f, M_TURN_ON) || has(f, M_TURN_OFF);
       c.transport = has(f, M_PAUSE) || has(f, M_PLAY) || has(f, M_PREV) || has(f, M_NEXT);
+      c.playback = has(f, M_PAUSE) || has(f, M_PLAY);
+      c.track = has(f, M_PREV) || has(f, M_NEXT);
       c.shuffle = has(f, M_SHUFFLE);
       strings(a["source_list"], c.source_list);
       c.sources = has(f, M_SELECT_SOURCE) && !c.source_list.empty();

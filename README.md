@@ -90,7 +90,7 @@ lib/hacore/           pure C++ (ArduinoJson only), host-testable: capability rul
                       connection state machine
 lib/hows/             Arduino WebSocket client built on hacore's frame codec, and the core-0 task
                       that runs the Home Assistant session for the UI
-test/                 Unity suites for env:native: test_hacore, test_profile, test_ws, test_state, test_session, test_url, test_climate, test_light, test_store
+test/                 Unity suites for env:native: test_hacore, test_profile, test_ws, test_state, test_session, test_url, test_climate, test_light, test_media, test_store
 assets/               generated LVGL fonts and icons (C sources). Do not edit by hand
 tools/assets/         generators for assets/ (Node: lv_font_conv, sharp; Python: fontTools)
 docs/design/          design documents

@@ -46,8 +46,8 @@ TileState tile_state(Kind kind, const std::string& state, JsonObjectConst a) {
       t.text = t.on ? with_pct("On", whole(a["humidity"])) : "Off";
       break;
     case Kind::Media:
-      t.on = state == "playing";
-      t.text = state == "playing" ? "Playing" : state == "paused" ? "Paused" : state == "off" ? "Off" : state == "idle" || state == "standby" ? "Idle" : cap(state);
+      t.on = state == "playing" || state == "on" || state == "buffering" || state == "paused";
+      t.text = state == "playing" ? "Playing" : state == "paused" ? "Paused" : state == "off" ? "Off" : state == "idle" ? "Idle" : cap(state);   // "on" and "standby" fall to cap()
       break;
     case Kind::Vacuum:
       t.on = state == "cleaning" || state == "returning";
@@ -87,6 +87,6 @@ TileTap tile_tap(Kind kind, const std::string& id, bool on) {
   }
 }
 
-bool kind_has_sheet(Kind kind) { return kind == Kind::Climate || kind == Kind::Light; }
+bool kind_has_sheet(Kind kind) { return kind == Kind::Climate || kind == Kind::Light || kind == Kind::Media; }
 
 }  // namespace hacore

@@ -59,6 +59,8 @@ struct Capabilities {
 
   // media player
   bool seek = false, volume_set = false, volume_step = false, mute = false, power = false, transport = false;
+  bool playback = false;         // PAUSE or PLAY: a play/pause button makes sense
+  bool track = false;            // PREVIOUS_TRACK or NEXT_TRACK
   bool shuffle = false, sources = false, sound_modes = false;
   std::vector<std::string> source_list;
 
