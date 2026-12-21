@@ -1,7 +1,7 @@
 #pragma once
-// The home screen: a top bar with the connection, a row of room chips, and a scrolling grid of tiles for the selected
-// room. Tiles are built for one room at a time (a tile is about 7 objects; all 67 entities at once would take about
-// 165 KB of internal heap). Everything here runs on the LVGL thread.
+// The home screen: a top bar with the connection and one card per room. Tapping a room opens a modal sheet with that
+// room's tiles. Tiles exist only while a room is open (a tile is about 7 objects; all 67 entities at once would take
+// about 165 KB of internal heap). Everything here runs on the LVGL thread.
 #include <lvgl.h>
 
 #include "profile.h"
@@ -13,11 +13,16 @@ struct HomeHooks {
 };
 
 void home_show(lv_obj_t* root, const hacore::Profile& profile, const HomeHooks& hooks);
-// Update what an entity's tile shows. Safe for entities in rooms that are not on screen: it is kept for when they are.
+// Update what an entity's tile shows. Safe while its room is not open: it is kept for when it is, and the room card's
+// "N on" count follows.
 void home_set_tile(int entity, const hacore::TileState& state);
-// `text` nullptr means "Connected". While not online the grid is dimmed and a tap says it was not sent.
+// `text` nullptr means "Connected". While not online the tiles are dimmed and a tap says it was not sent.
 void home_status(const char* text, bool online);
-// A line in coral in the top bar for a few seconds.
+// A line in coral for a few seconds: in the open room's header, or in the top bar when none is open.
 void home_note(const char* text);
-// Show the chip's room, as a tap on the chip does. Returns the number of chips.
-int home_select(int chip);
+
+int home_rooms();                     // room cards on screen
+void home_open_room(int card);        // as a tap on the card does
+void home_close_room();               // as the close button does; a no-op when none is open
+bool home_room_open();
+int home_room_of(int entity);         // card index of an entity's room, -1 when it has none on screen

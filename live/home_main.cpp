@@ -188,15 +188,19 @@ void selftest() {
     }
     return -1;
   };
-  const int chips = home_select(-1);
-  if (step == 0) { heap("selftest start"); Serial.printf("[live] selftest: %d rooms, %u tiles known\n", chips, (unsigned)g_tiles.size()); }
-  if (step < 2 * chips) {   // 0..chips-1: select; then back to the first
-    const int c = step < chips ? step : 0;
-    home_select(c);
-    Serial.printf("[live] selftest: room chip %d, objects on screen %d\n", c, ui_count(lv_screen_active()));
-    heap("room");
+  const int chips = home_rooms();
+  if (step == 0) { heap("selftest start"); Serial.printf("[live] selftest: %d rooms, %u tiles known, %d objects\n", chips, (unsigned)g_tiles.size(), ui_count(lv_screen_active())); }
+  if (step < 2 * chips) {   // open each room, then close it
+    if (step % 2 == 0) {
+      home_open_room(step / 2);
+      Serial.printf("[live] selftest: room %d open, objects on screen %d\n", step / 2, ui_count(lv_screen_active()));
+      heap("room open");
+      t_next = millis() + 1500;
+    } else {
+      home_close_room();
+      t_next = millis() + 800;
+    }
     step++;
-    t_next = millis() + 1500;
     return;
   }
   const int s = step - 2 * chips;   // sheets: open, wait, close, wait; three rounds of lamp then thermostat
@@ -206,13 +210,13 @@ void selftest() {
     int& w = g_wifi_stage;
     static uint32_t w_at = 0;
     const int idx = first_of(Kind::Light, true);
-    if (w == 0 && idx >= 0) { open_sheet(idx); Serial.println("[live] selftest: Wi-Fi off for 10 s with a sheet open"); w_at = millis() + 4000; w = 1; t_next = w_at; return; }
+    if (w == 0 && idx >= 0) { home_open_room(home_room_of(idx)); open_sheet(idx); Serial.println("[live] selftest: Wi-Fi off for 10 s with a sheet open"); w_at = millis() + 4000; w = 1; t_next = w_at; return; }
     if (w == 1) { heap("before wifi off"); WiFi.disconnect(false); w_at = millis(); w = 2; t_next = millis() + 10000; return; }
     if (w == 2) { heap("wifi off"); WiFi.begin(WIFI_SSID_VALUE, WIFI_PASS_VALUE); w = 3; t_next = millis() + 100; return; }
     if (w == 3) {
       if (!g_client.status().live) { t_next = millis() + 200; return; }
       Serial.printf("[live] selftest: live again %u ms after Wi-Fi was restored\n", (unsigned)(millis() - w_at - 10000));
-      heap("recovered"); live_sheet_close(); w = 4; t_next = millis() + 2000; return;
+      heap("recovered"); live_sheet_close(); home_close_room(); w = 4; t_next = millis() + 2000; return;
     }
     if (w == 4) { Serial.println("[live] selftest: done"); heap("selftest done"); w = 5; }
     t_next = millis() + 60000;
@@ -221,8 +225,10 @@ void selftest() {
   const bool lamp = phase < 4;
   const int idx = first_of(lamp ? Kind::Light : Kind::Climate, lamp);
   if (idx < 0) { Serial.printf("[live] selftest: no %s to open\n", lamp ? "light" : "thermostat"); step += 4; return; }
-  if (phase % 4 == 0) open_sheet(idx);
+  const bool over_room = round == 1;   // the second round opens the sheet over its room's modal
+  if (phase % 4 == 0) { if (over_room) home_open_room(home_room_of(idx)); open_sheet(idx); }
   if (phase % 4 == 2) live_sheet_close();
+  if (phase % 4 == 3 && over_room) home_close_room();
   step++;
   t_next = millis() + (phase % 4 == 0 ? 3500 : 1500);
 }
