@@ -4,6 +4,7 @@
 #include <esp_heap_caps.h>
 #include <stdio.h>
 
+#include "capabilities.h"
 #include "lv_port.h"
 #include "scenes.h"
 #include "ui.h"
@@ -303,8 +304,9 @@ static bool t_start_auto = false;
 static int t_hand() { return t_m == 3 ? t_sel : (t_m == 2 ? 1 : 0); }
 static int t_ang(int v) { return (v - T_MIN) * 270 / (T_MAX - T_MIN); }
 static void t_set(int h, int v) {
-  if (h == 0) t_lo = LV_CLAMP(T_MIN, v, t_m == 3 ? t_hi - T_GAP : T_MAX);
-  else t_hi = LV_CLAMP(t_m == 3 ? t_lo + T_GAP : T_MIN, v, T_MAX);
+  const hacore::Setpoints s = hacore::move_handle({t_lo, t_hi}, h == 0 ? hacore::Handle::Lo : hacore::Handle::Hi, v, T_MIN, T_MAX, t_m == 3, T_GAP);
+  t_lo = s.lo;
+  t_hi = s.hi;
 }
 static void t_refresh() {
   const bool aut = t_m == 3, off = t_m == 0;
@@ -332,7 +334,7 @@ static void t_refresh() {
   lv_obj_set_y(t_now, aut ? 238 : 204);
   if (g_sh) sheet_sub(g_sh, off ? "Off" : aut ? "%s · heat %d° · cool %d°" : "%s · target %d°F", act, aut ? t_lo : v, aut ? t_hi : 0);
 }
-static int t_nearest(int v) { return (abs(v - t_lo) <= abs(v - t_hi) && !(v > t_hi)) ? 0 : 1; }
+static int t_nearest(int v) { return hacore::nearest_handle({t_lo, t_hi}, v) == hacore::Handle::Lo ? 0 : 1; }
 
 // Logic checks for the setpoint rules, without touching any widget. Returns failures.
 int sheets_selftest() {

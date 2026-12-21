@@ -12,7 +12,7 @@ what the next piece is. Update it when a milestone moves.
 | Asset pipeline (not a milestone, M0 prerequisite) | **Done** | 12 text fonts + 2 clock fonts + 111 icon images generated and checked on the device. |
 | Device control sheets (part of M4 UI) | **Prototype done** | 10 sheets in `gallery/`, audited for touch size and contrast on the device. No Home Assistant wiring. |
 | M1 · WebSocket client, auth, registry dump | Not started | |
-| M2 · Profile, registry joins, capability rules (host-testable) | **Next** (first slice: capability rules in `lib/hacore`) | Planned; §4 is the rule table it implements. |
+| M2 · Profile, registry joins, capability rules (host-testable) | **Started** (first slice done: capability rules and setpoint logic in `lib/hacore`) | §4 is the rule table it implements. Still to do: profile parsing and the registry joins. |
 | M3 · Provisioning UI | Not started | Mockup only. |
 | M4 · Dashboard on live state | Not started | Gallery toolkit is the starting point. |
 | M5, M6 | Not started | |
@@ -24,7 +24,7 @@ Nothing in `gallery/` or `lib/` is linked into it yet.
 
 ```
 docs/design/            01 research · 02 architecture · 03 UX spec · 04 fonts · 05 this file
-platformio.ini          env:tab5 (old dashboard)  env:gallery (LVGL gallery)  [env:native for host tests: planned with M2]
+platformio.ini          env:tab5 (old dashboard)  env:gallery (LVGL gallery)  env:native (host tests)
 extra_script.py         .env -> include/secrets.h at build time (gitignored; secrets never in git)
 
 src/                    LEGACY dashboard: ha.cpp (REST poll), ui.cpp (M5GFX), main.cpp. Replaced at M4.
@@ -43,8 +43,9 @@ gallery/                On-device test bench, builds as env:gallery. Not the pro
   scenes.*              Asset checks, motion variants, scene list
   main.cpp              Runner: cycles scenes, logs fps / heap over serial
 
-lib/hacore/             PLANNED (M2 first slice). Pure C++, no Arduino: capability rules (§4), profile, registry joins.
-test/                   PLANNED. Unity tests for lib/hacore, run with `pio test -e native`
+lib/hacore/             Pure C++, no Arduino. Done: capability rules (§4), sheet and tab selection, thermostat
+                        setpoint rules (the gallery calls these). To do: profile, registry joins.
+test/test_hacore/       Unity tests on synthetic entity JSON (24 cases), run with `pio test -e native`
 ```
 
 Status words: **legacy** is replaced later, **generated** is rebuilt by a tool, **gallery** is a bench
@@ -116,7 +117,7 @@ come from the entity registry joined by `device_id`. That join is M1/M2 work.
 ```
 pio run -e gallery -t upload       # flash the LVGL gallery to the Tab5
 ~/.platformio/penv/bin/python cap.py /dev/cu.usbmodem2101 100 run.log   # capture serial (kept outside the repo)
-pio test -e native                 # host tests for lib/hacore (planned with M2, no board needed)
+pio test -e native                 # host tests for lib/hacore (no board needed)
 pio run -e tab5                    # legacy dashboard
 ```
 
