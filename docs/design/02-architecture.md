@@ -31,8 +31,9 @@ with one WebSocket (`ws://<host>:8123/api/websocket`):
 5. Keepalive: `ping` every 20 s; reconnect with exponential backoff (1, 2, 4, … 30 s). Re-subscribe
    after reconnect and re-fetch states.
 
-Library: `esp_websocket_client` (an ESP-IDF component; check it is present in the pioarduino build
-before relying on it) or `links2004/WebSockets`.
+Library: neither `esp_websocket_client` (not in the pioarduino P4 build) nor `links2004/WebSockets` (closes the
+connection on any frame over 15 KB, and HA sends the 41 KB device registry as one frame). `lib/hows` is a small client
+over an Arduino `Client` with a tested frame codec in `lib/hacore/src/wsframe.*`.
 Parse with ArduinoJson 7 using filters. Registry payloads are streamed and filtered so only needed
 fields are held.
 
@@ -200,7 +201,7 @@ under the native test environment against the saved registry JSON from this rese
 ## 7. Risks
 
 1. LVGL performance at 1280×720 on the P4 is unmeasured (M0).
-2. Wi-Fi through the C6 has open SDIO issues; keep reconnect logic defensive and surface state.
+2. Wi-Fi through the C6 has open SDIO issues; keep reconnect logic defensive and surface state. (Probe: station mode joined in 4.6 to 6 s and held a 60 s session. Reconnect is untested.)
 3. Registry commands are internal; guard with version checks and a REST fallback.
 4. Refresh token at rest: decide on NVS encryption versus accepting plain NVS on a LAN device.
 5. Two Tab5 hardware revisions; test on the unit you actually have.

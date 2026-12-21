@@ -11,7 +11,7 @@ what the next piece is. Update it when a milestone moves.
 | M0 · LVGL spike, FPS, toolkit decision | **Done** | LVGL 9.6 on Arduino measured on the Tab5; numbers in §6. Decision: stay on Arduino, no PPA needed. |
 | Asset pipeline (not a milestone, M0 prerequisite) | **Done** | 12 text fonts + 2 clock fonts + 111 icon images generated and checked on the device. |
 | Device control sheets (part of M4 UI) | **Prototype done** | 10 sheets in `gallery/`, audited for touch size and contrast on the device. No Home Assistant wiring. |
-| M1 · WebSocket client, auth, registry dump | Not started | |
+| M1 · WebSocket client, auth, registry dump | **Spike done** (`env:probe`) | Wi-Fi, WebSocket, auth, the three registries, `get_states`, `subscribe_entities` all work on the device with the real instance. Still to do: reconnect and backoff, the state store that applies `subscribe_entities` diffs, token refresh. |
 | M2 · Profile, registry joins, capability rules (host-testable) | **Host-side done** (`lib/hacore`: capability rules, setpoint logic, registry parsing and joins, device suggestions, profile JSON) | §4 is the rule table. Not yet used by the firmware: `env:tab5` is still the old dashboard, and the websocket client that feeds it (M1) is not written. |
 | M3 · Provisioning UI | Not started | Mockup only. |
 | M4 · Dashboard on live state | Not started | Gallery toolkit is the starting point. |
@@ -24,7 +24,7 @@ Nothing in `gallery/` or `lib/` is linked into it yet.
 
 ```
 docs/design/            01 research · 02 architecture · 03 UX spec · 04 fonts · 05 this file
-platformio.ini          env:tab5 (old dashboard)  env:gallery (LVGL gallery)  env:native (host tests)
+platformio.ini          env:tab5 (old dashboard)  env:gallery (LVGL gallery)  env:native (host tests)  env:probe (M1 spike)
 extra_script.py         .env -> include/secrets.h at build time (gitignored; secrets never in git)
 
 src/                    LEGACY dashboard: ha.cpp (REST poll), ui.cpp (M5GFX), main.cpp. Replaced at M4.
@@ -46,8 +46,13 @@ gallery/                On-device test bench, builds as env:gallery. Not the pro
 lib/hacore/             Pure C++, no Arduino. Done: capability rules (§4), sheet and tab selection, thermostat
                         setpoint rules (the gallery calls these), registry parsing and joins (room, name, group),
                         device suggestions (hide and duplicate rules), profile JSON with repair and round-trip.
-test/test_hacore/       Unity: capability rules and setpoints (24 cases)
-test/test_profile/      Unity: registry, suggestions, profile (24 cases). `pio test -e native` runs both
+                        wsframe: WebSocket frame decoder and encoder (no socket), any split of the byte stream.
+lib/hows/               Arduino only: WebSocket client over a `Client` (handshake, accept-key check, ping reply),
+                        built on hacore's frame codec. No per-frame size limit.
+probe/                  M1 spike firmware, builds as env:probe: Wi-Fi, auth, registries, suggestions, subscribe.
+test/test_hacore/       Unity: capability rules and setpoints (26 cases)
+test/test_profile/      Unity: registry, suggestions, profile (27 cases)
+test/test_ws/           Unity: frame codec (14 cases). `pio test -e native` runs all three
 ```
 
 Status words: **legacy** is replaced later, **generated** is rebuilt by a tool, **gallery** is a bench
@@ -143,6 +148,10 @@ Serial lines the gallery prints, and what they mean:
 | Sheet drive (sliders, tabs, switches) | 78 to 100 fps; a tab switch is one frame of about 70 to 85 ms |
 | Sheet open | 8 fps with a fading scrim (repaints the screen); 30 to 50 fps with a static scrim and a 220 ms slide (default) |
 | Heaviest sheet (vacuum) | 160 objects, 66 ms to build, 56 KB internal heap |
+| Wi-Fi (probe, STA through the C6) | up in 4.6 to 6.0 s, RSSI about -50 dBm; WebSocket connect 46 ms, auth 8 ms |
+| HA data (probe, real instance) | areas 1.5 KB, devices 38 KB, entities 33 KB, `get_states` 112 KB (222 states): all four fetched and parsed in 285 ms, states parse 68 ms |
+| Probe memory | peak about 150 KB of internal heap and 220 KB of PSRAM while the registries are held; both are freed after the profile is built. Allocations over 4 KB go to PSRAM |
+| `subscribe_entities` | request for 67 ids is 2.3 KB; the first event is a 26 KB snapshot; ping round trip 5 to 20 ms |
 | Rules of thumb | Full-screen motion is capped near 9 to 10 fps; blurred shadows halve fps; software rotation is very slow; flat tint plus stripe beats glow |
 
 M0's decision: **LVGL on Arduino, no PPA.** Revisit only if a screen the design needs cannot hold
@@ -150,6 +159,9 @@ M0's decision: **LVGL on Arduino, no PPA.** Revisit only if a screen the design 
 
 ## 7. Not verified yet
 
+- **Reconnect.** The probe runs one connection for 60 s. Dropped Wi-Fi, an HA restart and a rejected token are untested.
+- **Diff events.** Observed from a Python client (`{"c":{id:{"+":{s,a,c,lc,lu}}}}`), not yet from the device, and no
+  state store applies them yet.
 - **Real touch on the thermostat dial** (`touches=0` in every capture): the angle-to-temperature
   handler has only been driven by script.
 - **How the panel looks.** Everything visual has been checked by metrics, a browser mockup and
