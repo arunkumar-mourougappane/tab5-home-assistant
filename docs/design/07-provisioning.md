@@ -5,7 +5,8 @@ The panel serves a web page; the person fills it in on a phone or computer, wher
 typed. Mockup (private artifact, the panel screens and the page, interactive):
 <https://claude.ai/artifact/TitNpYkJa8TV9btaSCom6m>
 
-Status: **design, nothing built.** Wi-Fi and the token are still compiled in from `.env` (`include/secrets.h`).
+Status: **M3a to M3c built** (configuration store, setup mode and page, device list and commit, start from the saved configuration; section 8). `.env` / `secrets.h` still
+works in the development builds (`-DDEV_SECRETS`). Not built: the LVGL panel screens, the Settings switch and PIN, the start-up screen of section 2a (M3d).
 
 ## 1. Decisions
 
@@ -53,6 +54,43 @@ private wall panel, to change before publishing or selling the firmware under it
 
 **If the home Wi-Fi is gone at boot** (new router password): the panel keeps retrying and shows "Wi-Fi not reachable" with a
 "Change Wi-Fi" button, which starts setup mode. It never opens its access point on its own.
+
+## 2a. Start-up screen
+
+Today the panel is black for 12 to 15 s on every start (Wi-Fi about 6 s, then the profile and LVGL), and a new or locked-out panel shows
+nothing useful when something fails. Mockup: the five start-up boards of the artifact (each plays on its own and has a REPLAY button).
+
+- **The same HUD as the About easter egg** (section 9a): checks on the left, G, U, N, D, A and M in the centre, bars on the right, a progress
+  bar and a status line at the bottom. Plain M5GFX drawing before LVGL starts, as the setup screens are, so it costs no LVGL memory.
+- **Every row is a real stage and ticks when that stage finishes**: display, settings (the saved configuration), radio, Wi-Fi, Home
+  Assistant, profile, devices. The stage in progress shows CONNECTING, JOINING or SIGNING IN. The letters appear in the first second and the
+  words fill in as the checks pass, so the screen is paced by the start, not by a timer. At SYSTEM READY the home screen replaces it.
+- **It waits until everything is ready, with no time limit** (decided: a start of more than 10 s is fine). The panel does not open the home
+  screen with a "Connecting" ribbon, as it does today, while Home Assistant is still unreachable: it stays on the failure card and opens the
+  home screen when the link comes up. A panel whose Home Assistant is down for a long time therefore shows the card, not a stale dashboard.
+  To check on the device: whether that is what a person wants when Home Assistant is down for hours (the clock screen does not need it).
+- **A new panel** (no saved configuration) shows SETTINGS NOT FOUND, skips the network stages and hands over to the setup screens (board B1).
+- **A failure stays on the same screen**: the failed row turns red or amber, the letters dim and a card says what is wrong, what the panel
+  is doing and what to do. Wi-Fi and Home Assistant retry every 24 s by themselves (a bar shows the next try) and **Try now** retries at once.
+  A refused token never retries and has one button, **Set up again**, which opens setup mode and is meant to keep the saved devices and
+  layout. That last part is not built: the card must not say "Your layout is kept" until it is true. Reduced motion shows the end state.
+- Failure to join the Wi-Fi or to sign in is also the way back into setup for a panel whose router password or token changed: today the only
+  way is erasing the flash (found when a token that had passed the setup test was later deleted in Home Assistant).
+
+Copy, reviewed with `design:ux-copy` (card title up to 45 characters, body up to 140, buttons up to 3 words, row statuses up to 10 in capitals;
+the network name and the address are cut at 24 characters with an ellipsis):
+
+| Element | Copy |
+|---|---|
+| Wi-Fi card | **Can't join** *name*. Check that the router is on and in range. If you changed the Wi-Fi password, choose Set up again. The panel keeps trying. Buttons: **Try now**, Set up again. Note: Trying again every 24 s |
+| Home Assistant card | **No answer from** *address*. The Wi-Fi works, but Home Assistant didn't answer. Check that it's running. The panel keeps trying and your layout is kept. Buttons: **Try now**, Set up again. Note: Address changed? Set up again. |
+| Token card | **Home Assistant refused the token**. That token was deleted or replaced. Create a new long-lived token in your profile, then choose Set up again. Your layout is kept. Button: **Set up again**. Note: Takes about two minutes |
+| Row statuses | JOINING, CONNECTING, SIGNING IN, NOT FOUND (settings), NOT JOINED, NO ANSWER, REFUSED, SKIPPED, WAITING (blocked by an earlier failure) |
+| Bottom line | STARTING; SYSTEM READY, OPENING HOME SCREEN; WI-FI NOT JOINED, TRYING AGAIN; HOME ASSISTANT: NO ANSWER, TRYING AGAIN; TOKEN REFUSED, NEEDS A NEW TOKEN; NEW PANEL, OPENING SETUP |
+
+Notes from the review: use "token" and "Home Assistant" as on the setup page; "OFFLINE" and "sign-in" were dropped because the first claims more than
+the panel knows and the second is not the page's word; hints and notes are 22 px or larger for reading from 1 to 2 m; the status words
+will not fit in 10 capitals in German or French.
 
 ## 3. The page
 
@@ -142,7 +180,7 @@ with a room open. The page is 13.5 KB, 4.9 KB gzipped, in flash.
 | M3a | Configuration store and request validation, host-tested | tests pass, power-cut matrix included |
 | M3b | Access point, captive portal, the page with steps 1 and 2 (Wi-Fi, Home Assistant, test) | a phone joins, the page opens, the token is tested. **Done on an iPhone** (join, no pop-up, page in a browser, QR from a screenshot, Test connection; the Wi-Fi join and the Home Assistant test were also checked from a computer). The panel screens B1 to B3 are built and not yet seen working end to end |
 | M3c | `/api/devices`, `/api/commit`, steps 3 and 4, boot from the saved configuration | a fresh panel reaches the home screen with no `.env`. Host tests and curl against the device (`env:setuptest`, files under `t.`) done; `env:panel` (no secrets in the binary, files under `p.`) is the phone test |
-| M3d | Panel screens, Settings switch, PIN, "Wi-Fi not reachable" | photographed on the panel; self-test covers the switch |
+| M3d | Start-up screen with its failure cards (section 2a), Set up again, panel screens, Settings switch, PIN | photographed on the panel; a panel with a deleted token and one with the router off each reach their card and a way back; self-test covers the switch |
 | M3e | QR from a photo in the page | a photo of the real dialog fills the token |
 | M3f | Manage devices on the panel (show/hide, stale save refused) | edit on both sides, the second save is refused |
 | M3g | Camera spike (`env:camtest`), then the scan screen | see section 9 |
