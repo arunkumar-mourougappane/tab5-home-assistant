@@ -225,9 +225,19 @@ M0's decision: **LVGL on Arduino, no PPA.** Revisit only if a screen the design 
   entity (the first `weather.*` found); there is no high/low forecast.
 - **Idle, dim and start screen.** The idle timeout (`dim_after_s`, 60 s) and dim level (12%) are in the profile or code; there
   is no settings screen, and `panel.start` is changed only by `-DPANEL_START` or by editing the profile. No screen-off timeout.
-- **Accessibility of the new screens.** `design:accessibility-review` has been run on the live thermostat only (below), not on
-  the home screen, room modal, media sheet, clock screen or ribbon. The ribbon's meaning is carried by symbol, colour and
-  position; the fault word appears only for a fault.
+- **Accessibility of the home screen (2026-12-21, WCAG 2.1 AA, by reading the code and computing contrast from the tokens).**
+  Fixed after the review, none of it seen on the screen yet: the offline veil is 24% (it was 55%), so dimmed state text is
+  4.7:1 and names 9:1 (were 2.4 and 3.9); the veil only dims, so rooms still open and lists still scroll offline, and a tap
+  that would send a command says "Not sent: no connection" (sheets still open and show the last known state); the room
+  modal's sub line says "last known" while offline; tile state, room summary, section headers and the fault word are 32 px
+  (were 26; tile names and the battery percent stay at 26); a page arrow in the room modal's header (and under the room
+  grid when there are more than 9 rooms) is the tap alternative to dragging; `⋯` has a 100 px hit area and tile names stop
+  before it; the empty Wi-Fi arcs are 4.0:1; the notice sits left of the fault word, so they cannot overlap; the idle floor
+  is 30 s (was 10); the connecting spinner becomes a static refresh symbol after 30 s. Not changed: the `⋯` button stays
+  72 px visible (6.2 mm), tile names still end in "…" when long, the ribbon has no "tappable" cue, and 4.1.2 cannot be
+  met (no screen reader). The 32 px layout (tile state, room summary) has not been looked at: a long state such as
+  "Heating · 72°" must fit 356 px. The page arrow's placement beside the close button, and its direction at the end, are
+  unseen. The review did not cover the clock screen, the media sheet or the status card's own layout.
 - **Profile save during a real power cut** (host tests cut every step; the board was not unplugged mid-save), and a profile
   with extra fields inside `panel`.
 
