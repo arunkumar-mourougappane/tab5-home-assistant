@@ -49,6 +49,7 @@ struct HomeSettings {
 struct SettingsHooks {
   void (*changed)(const HomeSettings& now);
   void (*closed)();
+  void (*setup_again)();   // after the person confirmed "Set up again"; the owner closes the sheet and restarts into the setup mode. May be null
 };
 void home_open_settings(const HomeSettings& now, const SettingsHooks& hooks);
 void home_close_settings();

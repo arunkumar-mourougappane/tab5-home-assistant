@@ -84,6 +84,8 @@ void update_weather();
 // The board's RTC keeps UTC. At boot it gives the clock screen the time before Wi-Fi (the system time starts at 1970 otherwise);
 // once SNTP has set the system time, the RTC is written back so the next boot starts close.
 bool g_rtc_used = false, g_rtc_stored = false;
+constexpr uint32_t kSetupRequest = 0x5E7A9A11u;
+RTC_NOINIT_ATTR uint32_t g_setup_request;   // kSetupRequest: the next start opens the setup mode (not valid after a power cut, which is the point)
 void rtc_restore() {
   if (!M5.Rtc.isEnabled()) { Serial.println("[live] rtc: not present"); return; }
   const auto dt = M5.Rtc.getDateTime();
@@ -341,12 +343,21 @@ void settings_closed() {
   StoreInfo saved;
   Serial.printf("[live] settings saved: %d (start=%s dim=%d s brightness=%d%%)\n", profile_save(g_store, g_profile, &saved), g_profile.panel.start.c_str(), g_profile.panel.dim_after_s, g_profile.panel.brightness);
 }
+// Set up again, from the Settings sheet: the setup mode draws with M5GFX and cannot run beside LVGL, so the panel restarts into it. The request
+// lives in RAM that survives a restart and not a power cut: unplugging the panel is always a way back to normal.
+void on_setup_again() {
+  settings_closed();   // what was changed in this sheet is saved first
+  Serial.println("[live] set up again requested from Settings: restarting into the setup mode");
+  g_setup_request = kSetupRequest;
+  delay(200);
+  ESP.restart();
+}
 void on_settings() {
   HomeSettings now;
   now.start_clock = g_profile.panel.start == "clock";
   now.dim_after_s = g_profile.panel.dim_after_s;
   now.brightness = g_profile.panel.brightness;
-  home_open_settings(now, SettingsHooks{settings_changed, settings_closed});
+  home_open_settings(now, SettingsHooks{settings_changed, settings_closed, on_setup_again});
 }
 const HomeHooks kHome = {on_tap, on_more, on_settings};
 
@@ -611,9 +622,6 @@ void setup() {
 #else
   boot::set(boot::Row::Settings, boot::State::Ok, "DEV");
 #endif
-  boot::set(boot::Row::Radio, boot::State::Working, "STARTING");
-  WiFi.mode(WIFI_STA);
-  boot::set(boot::Row::Radio, boot::State::Ok, "READY");
   // A failure card's "Set up again" opens the setup mode; the saved settings stay until a new commit replaces them.
   auto set_up_again = [] {
     Serial.println("[boot] set up again chosen");
@@ -623,6 +631,16 @@ void setup() {
     g_setup = live::setup_mode::begin(g_store);
     g_halted = !g_setup;
   };
+  if (const bool asked = g_setup_request == kSetupRequest; (g_setup_request = 0, asked)) {   // chosen in Settings: Set up again
+    for (auto r : {boot::Row::Radio, boot::Row::Wifi, boot::Row::HomeAssistant, boot::Row::Profile, boot::Row::Devices}) boot::set(r, boot::State::Waiting);
+    boot::status("OPENING SETUP", boot::kCyan, "AS YOU ASKED");
+    delay(1200);
+    set_up_again();
+    return;
+  }
+  boot::set(boot::Row::Radio, boot::State::Working, "STARTING");
+  WiFi.mode(WIFI_STA);
+  boot::set(boot::Row::Radio, boot::State::Ok, "READY");
   if (!boot_join_wifi()) { set_up_again(); return; }
   configTzTime(TZ_POSIX, "pool.ntp.org", "time.nist.gov");   // the clock screen; the sync arrives a second or two after Wi-Fi
   if (!boot_check_ha()) { set_up_again(); return; }

@@ -329,13 +329,14 @@ Sheet* g_set;
 HomeSettings g_sv;
 SettingsHooks g_shk;
 lv_obj_t* g_bright_slider;
+lv_obj_t *g_setup_label, *g_setup_btn, *g_setup_cancel, *g_setup_go;   // the "Set up again" row and its confirmation, in place
 constexpr int kDimChoices[5] = {30, 60, 120, 300, 600};
 
 void settings_destroy(void*) {
   if (!g_set) return;
   sheet_destroy(g_set);
   g_set = nullptr;
-  g_bright_slider = nullptr;
+  g_bright_slider = g_setup_label = g_setup_btn = g_setup_cancel = g_setup_go = nullptr;
   if (g_shk.closed) g_shk.closed();
 }
 void settings_closed(Sheet*) { lv_async_call(settings_destroy, nullptr); }
@@ -350,6 +351,17 @@ void bright_cb(lv_event_t* e) {
   lv_label_set_text(ui_slider_val(s), b);
   settings_changed();
 }
+
+// "Set up again" asks once, in the same row: the button gives way to a question with Cancel and Restart.
+void setup_ask(bool asking) {
+  if (!g_setup_label) return;
+  lv_label_set_text(g_setup_label, asking ? "Restart into setup? Your layout is kept." : "Wi-Fi or Home Assistant changed?");
+  for (lv_obj_t* o : {g_setup_btn}) { if (asking) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); }
+  for (lv_obj_t* o : {g_setup_cancel, g_setup_go}) { if (asking) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); }
+}
+void setup_btn_cb(lv_event_t*) { setup_ask(true); }
+void setup_cancel_cb(lv_event_t*) { setup_ask(false); }
+void setup_go_cb(lv_event_t*) { if (g_shk.setup_again) g_shk.setup_again(); }
 
 void ribbon_build(lv_obj_t* root) {
   lv_obj_t* hit = ui_box(root, 880, 8, 368, 72, K_BG, 20);
@@ -629,6 +641,14 @@ void home_open_settings(const HomeSettings& now, const SettingsHooks& hooks) {
   g_bright_slider = ui_lslider(p, 32, 328, 1216, "Brightness", 10, 100, std::clamp(now.brightness, 10, 100), K_SKY, nullptr, bright_cb, nullptr);
   lv_obj_send_event(g_bright_slider, LV_EVENT_VALUE_CHANGED, nullptr);
   g_sv.brightness = std::clamp(now.brightness, 10, 100);
+
+  if (g_shk.setup_again) {
+    g_setup_label = ui_label(p, "Wi-Fi or Home Assistant changed?", &tab5_inter_b_26, K_DIM, 32, 478);
+    g_setup_btn = ui_button(p, 948, 452, 300, 80, "Set up again", "wifi", false, K_SKY, setup_btn_cb, nullptr);
+    g_setup_cancel = ui_button(p, 640, 452, 280, 80, "Cancel", nullptr, false, K_SKY, setup_cancel_cb, nullptr);
+    g_setup_go = ui_button(p, 948, 452, 300, 80, "Restart", nullptr, true, K_AMBER, setup_go_cb, nullptr);
+    setup_ask(false);
+  }
   sheet_open(g_set);
 }
 void home_close_settings() { if (g_set && !g_set->closed) sheet_close(g_set); }
