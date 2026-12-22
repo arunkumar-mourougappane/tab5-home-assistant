@@ -41,6 +41,8 @@ bool HaClient::begin(const std::string& base_url, const std::string& token, cons
     version_++;
   });
   session_->on_state([this](hacore::SessionState) { version_++; });
+  session_->set_forecast(forecast_entity_);
+  session_->on_forecast([this](const hacore::Forecast& f) { forecast_ = f; version_++; });   // inside deliver(), which holds mu_
   session_->on_call_result([this](uint32_t, bool ok, const std::string&) { if (!ok) calls_failed_++; });
   ws_.on_message([this](const char* m, size_t n) { deliver(m, n); });
   if (!session_->begin(token, entity_ids)) return false;
@@ -126,6 +128,13 @@ bool HaClient::read(const std::string& id, hacore::EntityState& state, hacore::C
   state = *e;
   if (caps) hacore::capabilities_of(id, e->state, e->attrs.as<JsonObjectConst>(), *caps);
   return true;
+}
+
+bool HaClient::forecast(hacore::Forecast& out) const {
+  if (!mu_) return false;
+  Lock l(mu_);
+  out = forecast_;
+  return forecast_.valid;
 }
 
 size_t HaClient::entity_count() const {

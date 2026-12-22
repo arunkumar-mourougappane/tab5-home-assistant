@@ -410,6 +410,73 @@ void test_call_results_are_reported() {
   TEST_ASSERT_EQUAL(SessionState::Live, r.s.state());     // a failed call does not drop the connection
 }
 
+void test_forecast_is_subscribed_once_live_and_read() {
+  Rig r;
+  std::vector<std::string> sent_after_live;
+  Forecast got;
+  int calls = 0;
+  r.s.set_forecast("weather.home");
+  r.s.on_forecast([&](const Forecast& f) { got = f; calls++; });
+  go_live(r);
+  TEST_ASSERT_EQUAL_STRING(R"({"id":2,"type":"weather/subscribe_forecast","forecast_type":"daily","entity_id":"weather.home"})", r.last().c_str());
+  TEST_ASSERT_FALSE(r.s.forecast().valid);
+  r.msg(R"({"id":2,"type":"result","success":true,"result":null})");
+  r.msg(R"({"id":2,"type":"event","event":{"type":"daily","forecast":[{"datetime":"2026-12-21T00:00:00-06:00","condition":"cloudy","temperature":51.6,"templow":38.2},{"datetime":"2026-12-22T00:00:00-06:00","temperature":60,"templow":40}]}})");
+  TEST_ASSERT_EQUAL(1, calls);
+  TEST_ASSERT_TRUE(got.valid);
+  TEST_ASSERT_EQUAL(52, got.high);   // today's, rounded
+  TEST_ASSERT_TRUE(got.has_low);
+  TEST_ASSERT_EQUAL(38, got.low);
+  TEST_ASSERT_EQUAL(SessionState::Live, r.s.state());
+}
+
+void test_forecast_without_low_and_refused_subscription() {
+  Rig r;
+  Forecast got;
+  r.s.set_forecast("weather.home");
+  r.s.on_forecast([&](const Forecast& f) { got = f; });
+  go_live(r);
+  r.msg(R"({"id":2,"type":"event","event":{"type":"daily","forecast":[{"temperature":48}]}})");
+  TEST_ASSERT_TRUE(got.valid);
+  TEST_ASSERT_FALSE(got.has_low);
+  // An entity that cannot forecast: the refusal must not drop the session or reach the call-result callback.
+  Rig q;
+  int results = 0;
+  q.s.set_forecast("weather.home");
+  q.s.on_call_result([&](uint32_t, bool, const std::string&) { results++; });
+  go_live(q);
+  q.msg(R"({"id":2,"type":"result","success":false,"error":{"code":"not_supported","message":"no"}})");
+  TEST_ASSERT_EQUAL(SessionState::Live, q.s.state());
+  TEST_ASSERT_EQUAL(0, results);
+  TEST_ASSERT_FALSE(q.s.forecast().valid);
+}
+
+void test_forecast_resubscribes_after_a_reconnect_and_keeps_the_last_value() {
+  Rig r;
+  r.s.set_forecast("weather.home");
+  go_live(r);
+  r.msg(R"({"id":2,"type":"event","event":{"type":"daily","forecast":[{"temperature":50,"templow":30}]}})");
+  const uint32_t seq = r.s.forecast().seq;
+  r.s.restart();
+  r.s.tick();
+  r.msg(kAuthReq);
+  r.msg(kAuthOk);
+  r.msg(R"({"id":1,"type":"result","success":true,"result":null})");
+  r.msg(kSnap);
+  TEST_ASSERT_TRUE(r.s.forecast().valid);   // shown while reconnecting
+  TEST_ASSERT_EQUAL(seq, r.s.forecast().seq);
+  TEST_ASSERT_EQUAL_STRING(R"({"id":2,"type":"weather/subscribe_forecast","forecast_type":"daily","entity_id":"weather.home"})", r.last().c_str());
+  r.msg(R"({"id":2,"type":"event","event":{"type":"daily","forecast":[{"temperature":55,"templow":33}]}})");
+  TEST_ASSERT_EQUAL(55, r.s.forecast().high);
+  TEST_ASSERT_TRUE(r.s.forecast().seq != seq);
+}
+
+void test_no_forecast_entity_sends_nothing_extra() {
+  Rig r;
+  go_live(r);
+  TEST_ASSERT_EQUAL_STRING(R"({"id":1,"type":"subscribe_entities","entity_ids":["light.a","light.b"]})", r.last().c_str());
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_happy_path_sends_auth_then_subscribe_and_goes_live);
@@ -437,5 +504,9 @@ int main() {
   RUN_TEST(test_call_service_message_and_ids);
   RUN_TEST(test_call_service_refused_when_it_cannot_be_sent);
   RUN_TEST(test_call_results_are_reported);
+  RUN_TEST(test_forecast_is_subscribed_once_live_and_read);
+  RUN_TEST(test_forecast_without_low_and_refused_subscription);
+  RUN_TEST(test_forecast_resubscribes_after_a_reconnect_and_keeps_the_last_value);
+  RUN_TEST(test_no_forecast_entity_sends_nothing_extra);
   return UNITY_END();
 }

@@ -55,6 +55,11 @@ class HaClient {
   bool read(const std::string& entity_id, hacore::EntityState& state, hacore::Capabilities* caps = nullptr) const;
   size_t entity_count() const;
 
+  // Today's high and low for a weather entity, from its daily forecast. Set before begin(); empty for none. forecast() is false
+  // until the first one arrives; `seq` changes with each update.
+  void set_forecast_entity(const std::string& weather_id) { forecast_entity_ = weather_id; }
+  bool forecast(hacore::Forecast& out) const;
+
   // Queues a call; false when the client is not running or 16 calls are already waiting. The task sends it when the
   // session is live and drops it otherwise: a panel must not replay a tap from minutes ago after a reconnect.
   bool call_service(const std::string& domain, const std::string& service, const std::string& entity_id, const std::string& data_json = "");
@@ -75,6 +80,8 @@ class HaClient {
   std::atomic<bool> stop_{false};
   std::atomic<bool> reconnect_{false};
   std::atomic<uint32_t> version_{0};
+  std::string forecast_entity_;
+  hacore::Forecast forecast_;
 
   // Owned by the task once started. The store, changes_, calls_ and status_ are shared and guarded by mu_.
   WiFiClient tcp_;

@@ -61,6 +61,7 @@ constexpr int kMinIdleS = 30;   // a floor on panel.dim_after_s: the idle timer 
 int g_bright = 204, g_dim = 12;         // backlight 0 to 255: the panel's brightness setting, and the screensaver's
 bool g_dimmed = false;
 bool g_time_logged = false;
+uint32_t g_fseq = 0;                    // the forecast the clock screen shows
 
 void update_weather();
 
@@ -237,6 +238,10 @@ void update_weather() {
   if (!g_client.read(g_weather_id, e)) return;
   const WeatherView w = weather_view(e.state, e.attrs.as<JsonObjectConst>());
   clock_set_weather(w);
+  Forecast f;
+  if (g_client.forecast(f)) { clock_set_forecast(true, f.high, f.has_low, f.low, w.unit); g_fseq = f.seq; }
+  else clock_set_forecast(false, 0, false, 0, 0);
+  Serial.printf("[live] forecast valid=%d high=%d low=%d\n", f.valid, f.high, f.has_low ? f.low : -999);
   Serial.printf("[live] weather available=%d icon=%s temp=%d unit=%c humidity=%d\n", w.available, w.icon.c_str(), w.temp, w.unit ? w.unit : '-', w.humidity);
 }
 
@@ -502,6 +507,7 @@ void setup() {
   clock_on_touch(on_wake);
   update_weather();
   const uint32_t t0 = millis();
+  g_client.set_forecast_entity(g_weather_id);
   Serial.printf("[live] client begin: %s\n", g_client.begin(HA_URL, HA_TOKEN, ids) ? "ok" : "FAIL");
   Serial.printf("[live] home built, %u entities, %d objects, %u ms\n", (unsigned)ids.size(), ui_count(lv_screen_active()), (unsigned)(millis() - t0));
   heap("home shown");
@@ -522,6 +528,7 @@ void loop() {
       if (getLocalTime(&t, 0)) Serial.printf("[live] time set: %02d:%02d, year %d\n", t.tm_hour, t.tm_min, 1900 + t.tm_year);
     }
     apply(false);
+    { Forecast f; if (g_client.forecast(f) && f.seq != g_fseq) update_weather(); }
 #ifdef LIVE_SELFTEST
     selftest();
 #endif

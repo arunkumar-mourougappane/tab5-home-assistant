@@ -37,6 +37,14 @@ enum class SessionState { Idle, WaitWifi, Backoff, Auth, Subscribing, Live, Auth
 
 enum class SessionError { None, WifiDown, ConnectFailed, AuthTimeout, AuthInvalid, SubscribeFailed, SubscribeTimeout, ConnectionLost, PongTimeout };
 
+// Today's high and low from a weather entity's daily forecast (`weather/subscribe_forecast`), in the entity's own unit.
+struct Forecast {
+  bool valid = false;
+  bool has_low = false;
+  int high = 0, low = 0;
+  uint32_t seq = 0;   // changes with every update
+};
+
 struct SessionConfig {
   uint32_t backoff_min_ms = 1000, backoff_max_ms = 30000;
   uint32_t auth_timeout_ms = 10000;        // from open to auth_ok
@@ -52,6 +60,7 @@ class HaSession {
   using StateFn = std::function<void(SessionState)>;
   // A service call's reply: its id, whether it succeeded, and HA's error code when it did not ("" otherwise).
   using CallResultFn = std::function<void(uint32_t id, bool ok, const std::string& code)>;
+  using ForecastFn = std::function<void(const Forecast&)>;
 
   HaSession(HaLink& link, StateStore& store, SessionConfig cfg = {}) : link_(link), store_(store), cfg_(cfg) {}
 
@@ -68,6 +77,11 @@ class HaSession {
   void on_changed(ChangedFn f) { changed_ = std::move(f); }
   void on_state(StateFn f) { state_fn_ = std::move(f); }
   void on_call_result(CallResultFn f) { call_fn_ = std::move(f); }
+  // A weather entity whose daily forecast is wanted. Subscribed each time the session goes live; the last forecast is kept while
+  // reconnecting. An entity without forecast support makes the subscription fail, which is ignored.
+  void set_forecast(const std::string& weather_id) { fc_entity_ = weather_id; }
+  void on_forecast(ForecastFn f) { forecast_fn_ = std::move(f); }
+  const Forecast& forecast() const { return forecast_; }
 
   // Sends `{"type":"call_service",...,"target":{"entity_id":..}}`. Returns the message id, or 0 when nothing was sent: not
   // live, no entity, or `data_json` is not a JSON object ("" means no service data). The panel does not change its
@@ -98,6 +112,12 @@ class HaSession {
   ChangedFn changed_;
   StateFn state_fn_;
   CallResultFn call_fn_;
+  ForecastFn forecast_fn_;
+  std::string fc_entity_;
+  uint32_t fc_id_ = 0;
+  Forecast forecast_;
+  void send_forecast_subscribe();
+  void apply_forecast(const char* msg, size_t len);
 
   std::string token_;
   std::vector<std::string> ids_;

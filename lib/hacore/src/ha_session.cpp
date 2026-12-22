@@ -2,6 +2,7 @@
 
 #include <ArduinoJson.h>
 
+#include <cmath>
 #include <cstring>
 
 namespace hacore {
@@ -79,6 +80,7 @@ void HaSession::connect_now() {
   if (!link_.open()) { fail(SessionError::ConnectFailed); return; }
   id_ = 0;
   sub_id_ = 0;
+  fc_id_ = 0;
   ping_out_ = false;
   snapshot_ = false;
   err_ = SessionError::None;
@@ -96,6 +98,38 @@ void HaSession::send_subscribe() {
   std::string s;
   serializeJson(d, s);
   send_json(s);
+}
+
+void HaSession::send_forecast_subscribe() {
+  if (fc_entity_.empty()) return;
+  JsonDocument d;
+  fc_id_ = next_id();
+  d["id"] = fc_id_;
+  d["type"] = "weather/subscribe_forecast";
+  d["forecast_type"] = "daily";
+  d["entity_id"] = fc_entity_;
+  std::string s;
+  serializeJson(d, s);
+  send_json(s);
+}
+
+// {"id":N,"type":"event","event":{"type":"daily","forecast":[{"datetime":..,"temperature":52,"templow":38,..},..]}}: the first
+// entry is today's.
+void HaSession::apply_forecast(const char* msg, size_t len) {
+  JsonDocument filter, doc;
+  filter["event"]["forecast"][0]["temperature"] = true;
+  filter["event"]["forecast"][0]["templow"] = true;
+  if (deserializeJson(doc, msg, len, DeserializationOption::Filter(filter))) return;
+  JsonVariantConst first = doc["event"]["forecast"][0];
+  if (!first["temperature"].is<double>() && !first["temperature"].is<int>()) return;
+  Forecast f;
+  f.valid = true;
+  f.high = (int)std::lround(first["temperature"].as<double>());
+  f.has_low = first["templow"].is<double>() || first["templow"].is<int>();
+  if (f.has_low) f.low = (int)std::lround(first["templow"].as<double>());
+  f.seq = forecast_.seq + 1;
+  forecast_ = f;
+  if (forecast_fn_) forecast_fn_(forecast_);
 }
 
 uint32_t HaSession::call_service(const std::string& domain, const std::string& service, const std::string& entity_id, const std::string& data_json) {
@@ -152,7 +186,7 @@ void HaSession::tick() {
   }
 }
 
-void HaSession::on_message(const char* msg, size_t) {
+void HaSession::on_message(const char* msg, size_t len) {
   if (!msg || (state_ != SessionState::Auth && state_ != SessionState::Subscribing && state_ != SessionState::Live)) return;
 
   JsonDocument filter, doc;
@@ -187,10 +221,13 @@ void HaSession::on_message(const char* msg, size_t) {
     const uint32_t rid = doc["id"] | 0u;
     if (rid == sub_id_ && sub_id_ != 0) {
       if (!(doc["success"] | false)) fail(SessionError::SubscribeFailed);
+    } else if (rid == fc_id_ && fc_id_ != 0) {
+      // the forecast subscription: a refusal (an entity without forecasts) only means there is none
     } else if (rid != 0 && call_fn_) {
       call_fn_(rid, doc["success"] | false, std::string(doc["error"]["code"] | ""));
     }
   } else if (!strcmp(type, "event")) {
+    if (fc_id_ != 0 && (doc["id"] | 0u) == fc_id_) { apply_forecast(msg, len); return; }
     if ((doc["id"] | 0u) != sub_id_ || sub_id_ == 0) return;
     if (!snapshot_) {
       store_.clear();   // the first event of a connection is the whole picture: drop what the last connection left
@@ -201,6 +238,7 @@ void HaSession::on_message(const char* msg, size_t) {
     if (state_ == SessionState::Subscribing) {
       attempt_ = 0;   // a connection that got this far is healthy: the next failure starts the backoff over
       set_state(SessionState::Live);
+      send_forecast_subscribe();
     }
   }
 }
