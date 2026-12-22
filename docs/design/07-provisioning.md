@@ -80,9 +80,9 @@ https; the token printable ASCII, 20 to 2048 characters; the selection only of i
 
 ## 5. Storage
 
-- A new **configuration** file (Wi-Fi name and password, Home Assistant address and token, panel name) next to the profile,
+- A new **configuration** file (Wi-Fi name and password, Home Assistant address and token; the panel name stays in the profile) next to the profile,
   using the same two-slot, CRC and generation scheme as `profile_store` (a power cut during a save leaves the older copy). The
-  scheme is generalised once, with a different magic string per file.
+  scheme is generalised once (`slot_store.*`), with a different magic string per file.
 - It is separate from the profile on purpose: editing devices never rewrites the secrets, and the profile stays free of them.
 - It is in LittleFS, **not encrypted** (no flash encryption or NVS encryption in this build). Anyone with the panel and a USB
   cable can read it. Stated limit; the token is revocable in Home Assistant.
@@ -93,7 +93,7 @@ https; the token printable ASCII, 20 to 2048 characters; the selection only of i
 
 | Part | Where | Tests |
 |---|---|---|
-| Configuration type, JSON, two-slot store | `lib/hacore/src/config.*` (pure C++) | host: round trip, power cut at each step, too new, corrupt |
+| Configuration type, JSON, two-slot store | `lib/hacore/src/device_config.*` (pure C++; not `config.h`, which `include/` already has) | host: round trip, power cut at each step, too new, corrupt |
 | Request validation, response bodies, setup state machine, PIN and lockout | `lib/hacore/src/setup_api.*` (pure C++) | host: every rejected input, lockout, the order of the commit |
 | Access point, DNS, web server (Arduino `WebServer`, `DNSServer`, `ESPmDNS` are in the framework), the routes | `lib/hows/src/setup_server.*` | on the device, from a script against LAN mode |
 | The page | `assets/web/` (source), generated gzipped header | the QR decoder on a generated test image |
