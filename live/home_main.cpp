@@ -18,6 +18,7 @@
 #include <string>
 #include <vector>
 
+#include "boot_screen.h"
 #include "clock.h"
 #include "climate_view.h"
 #include "config.h"   // TZ_POSIX
@@ -480,6 +481,79 @@ void selftest() {
 
 }  // namespace
 
+// ---- start-up: the splash (live/boot_screen.h) and the stages that need it ----
+namespace {
+
+bool wifi_joined() { return WiFi.status() == WL_CONNECTED; }
+
+// Joins the saved network. Blocks until it is up, or returns false when the person chose "Set up again".
+bool boot_join_wifi() {
+  using namespace live::boot;
+  const std::string ssid = live::creds().ssid;
+  const uint32_t t0 = millis();
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  set(Row::Wifi, State::Working, "JOINING", "WI-FI " + cut(upper(ssid), 9));
+  status("JOINING WI-FI", kCyan, "");
+  WiFi.begin(ssid.c_str(), live::creds().pass.empty() ? nullptr : live::creds().pass.c_str());
+  for (;;) {
+    const uint32_t t = millis();
+    while (!wifi_joined() && millis() - t < 15000) { M5.update(); pump(); delay(20); }
+    if (wifi_joined()) break;
+    Serial.println("[boot] wifi: not joined");
+    set(Row::Wifi, State::Failed, "NOT JOINED");
+    status("WI-FI NOT JOINED", kBad, "TRYING AGAIN");
+    if (wait_card(Card::WifiDown, ssid, wifi_joined) == Action::SetUp) return false;
+    if (wifi_joined()) break;
+    set(Row::Wifi, State::Working, "JOINING");
+    status("JOINING WI-FI", kCyan, "");
+    WiFi.disconnect();
+    delay(100);
+    WiFi.begin(ssid.c_str(), live::creds().pass.empty() ? nullptr : live::creds().pass.c_str());
+  }
+  Serial.printf("[boot] wifi up in %u ms\n", (unsigned)(millis() - t0));
+  char rssi[16];
+  snprintf(rssi, sizeof rssi, "%d DBM", WiFi.RSSI());
+  set(Row::Wifi, State::Ok, rssi);
+  set_link(true, WiFi.RSSI());
+  return true;
+}
+
+// Signs in to Home Assistant (nothing more is read here). Blocks until it answers, or returns false when the person chose "Set up again".
+bool boot_check_ha() {
+  using namespace live::boot;
+  using hacore::HaTestError;
+  hacore::HaUrl u;
+  const bool parsed = hacore::parse_ha_url(live::creds().url, u) && !u.tls;
+  const std::string name = parsed ? u.host : live::creds().url;
+  set(Row::HomeAssistant, State::Working, "CONNECTING");
+  status("CONNECTING TO HOME ASSISTANT", kCyan, "");
+  for (;;) {
+    hacore::Registry reg;
+    hows::FetchResult r;
+    if (parsed) r = hows::fetch_registries(u, live::creds().token, reg, nullptr, false, pump);
+    else r.error = HaTestError::Unreachable;
+    Serial.printf("[boot] home assistant: error=%d step=%d %u ms\n", (int)r.error, r.failed_step, (unsigned)r.ms);
+    if (r.error == HaTestError::None) {
+      set(Row::HomeAssistant, State::Ok, r.version.empty() ? "SIGNED IN" : cut(r.version, 10));
+      return true;
+    }
+    if (r.error == HaTestError::BadToken) {
+      set(Row::HomeAssistant, State::Failed, "REFUSED");
+      status("TOKEN REFUSED", kBad, "NEEDS A NEW TOKEN");
+      wait_card(Card::TokenRefused, name);   // the only way on is the setup
+      return false;
+    }
+    set(Row::HomeAssistant, State::Failed, "NO ANSWER");
+    status("HOME ASSISTANT: NO ANSWER", kWarn, "TRYING AGAIN");
+    if (wait_card(Card::HaDown, name) == Action::SetUp) return false;
+    set(Row::HomeAssistant, State::Working, "CONNECTING");
+    status("CONNECTING TO HOME ASSISTANT", kCyan, "");
+  }
+}
+
+}  // namespace
+
 void setup() {
   Serial.begin(115200);
   Serial.setTxTimeoutMs(0);
@@ -492,7 +566,13 @@ void setup() {
   heap("boot");
   rtc_restore();
 
+  namespace boot = live::boot;
+  boot::begin();
+  boot::set(boot::Row::Display, boot::State::Ok, "OK");
+  boot::set(boot::Row::Storage, boot::State::Working, "MOUNTING");
   const bool mounted = g_fs.begin();
+  boot::set(boot::Row::Storage, mounted ? boot::State::Ok : boot::State::Failed, mounted ? "OK" : "FAILED");
+  boot::set(boot::Row::Settings, boot::State::Working, "READING");
 #ifndef DEV_SECRETS
   {   // The Wi-Fi and Home Assistant details come from the flash. A panel that has none is a new one: setup mode, until a phone has saved them.
     DeviceConfig cfg;
@@ -500,6 +580,7 @@ void setup() {
     Serial.printf("[live] device configuration: load=%d\n", (int)cs);
     if (cs == LoadStatus::TooNew) {
       Serial.println("[live] the saved configuration is from newer firmware: leaving it alone");
+      boot::end();
       M5.Display.fillScreen(0x0D1017u);
       M5.Display.setTextColor(0xEEF1F6u);
       M5.Display.setTextSize(3);
@@ -509,15 +590,43 @@ void setup() {
     }
     if (cs != LoadStatus::Ok || !config_complete(cfg)) {
       Serial.println("[live] no Wi-Fi and Home Assistant details: setup mode");
+      boot::set(boot::Row::Settings, boot::State::Failed, "NOT FOUND");
+      for (auto r : {boot::Row::Radio, boot::Row::Wifi, boot::Row::HomeAssistant, boot::Row::Profile, boot::Row::Devices}) boot::set(r, boot::State::Waiting);
+      boot::status("NEW PANEL", boot::kWarn, "OPENING SETUP");
+      delay(1500);
+      boot::end();
       g_setup = live::setup_mode::begin(g_store);
       g_halted = !g_setup;
       return;   // loop() runs the setup mode until a commit restarts the panel
     }
     live::creds() = {cfg.wifi_ssid, cfg.wifi_pass, cfg.ha_url, cfg.ha_token};
+    boot::set(boot::Row::Settings, boot::State::Ok, "OK");
   }
+#ifdef BOOT_FAKE   // debug: make one stage fail, without touching what is saved. 1 wrong network, 2 no Home Assistant at the address, 3 a token it refuses, 4 a wrong Wi-Fi password.
+  if (BOOT_FAKE == 1) live::creds().ssid = "No-Such-Network";
+  if (BOOT_FAKE == 2) live::creds().url = "192.0.2.1:8123";
+  if (BOOT_FAKE == 3) live::creds().token = "not-a-real-token";
+  if (BOOT_FAKE == 4) live::creds().pass += "x";   // the real network, a wrong password
 #endif
-  live::wifi_up();
+#else
+  boot::set(boot::Row::Settings, boot::State::Ok, "DEV");
+#endif
+  boot::set(boot::Row::Radio, boot::State::Working, "STARTING");
+  WiFi.mode(WIFI_STA);
+  boot::set(boot::Row::Radio, boot::State::Ok, "READY");
+  // A failure card's "Set up again" opens the setup mode; the saved settings stay until a new commit replaces them.
+  auto set_up_again = [] {
+    Serial.println("[boot] set up again chosen");
+    boot::end();
+    WiFi.setAutoReconnect(false);   // the setup mode brings its own radio state; the saved network is not to be rejoined behind it
+    WiFi.disconnect(false);
+    g_setup = live::setup_mode::begin(g_store);
+    g_halted = !g_setup;
+  };
+  if (!boot_join_wifi()) { set_up_again(); return; }
   configTzTime(TZ_POSIX, "pool.ntp.org", "time.nist.gov");   // the clock screen; the sync arrives a second or two after Wi-Fi
+  if (!boot_check_ha()) { set_up_again(); return; }
+  boot::set(boot::Row::Profile, boot::State::Working, "READING");
   StoreInfo info;
   LoadStatus ls = mounted ? profile_load(g_store, g_profile, &info) : LoadStatus::Missing;
   Serial.printf("[live] storage mounted=%d load=%d generation=%u\n", mounted, (int)ls, (unsigned)info.generation);
@@ -525,18 +634,22 @@ void setup() {
   if (ls == LoadStatus::Ok) { Serial.println("[live] REPROVISION: ignoring the saved profile"); ls = LoadStatus::Missing; g_profile = Profile{}; }
 #endif
   if (ls == LoadStatus::Missing || ls == LoadStatus::Corrupt) {
-    M5.Display.fillScreen(0x0D1017u);
-    M5.Display.setTextColor(0xEEF1F6u);
-    M5.Display.setTextSize(3);
-    M5.Display.drawString("Setting up from Home Assistant...", 40, 40);
+    boot::set(boot::Row::Profile, boot::State::Working, "BUILDING");
     uint32_t tries = 0;
-    while (!live::provision(g_profile) && ++tries < 5) delay(2000);
-    if (g_profile.entities.empty()) { Serial.println("[live] FAIL could not build a profile"); M5.Display.drawString("Could not reach Home Assistant", 40, 100); return; }
+    while (!live::provision(g_profile) && ++tries < 5) { boot::pump(); delay(2000); }
+    if (g_profile.entities.empty()) {
+      Serial.println("[live] FAIL could not build a profile");
+      boot::set(boot::Row::Profile, boot::State::Failed, "FAILED");
+      boot::status("COULD NOT BUILD A PROFILE", boot::kBad, "RESTART TO TRY AGAIN");
+      g_halted = true;   // LVGL is not up: the loop must not run
+      return;
+    }
     StoreInfo saved;
     Serial.printf("[live] profile save: %d (%u entities)\n", mounted && profile_save(g_store, g_profile, &saved), (unsigned)g_profile.entities.size());
   } else if (ls == LoadStatus::TooNew) {
     Serial.println("[live] profile is from newer firmware: using it, not overwriting");
   }
+  boot::set(boot::Row::Profile, boot::State::Ok, ls == LoadStatus::Ok || ls == LoadStatus::TooNew ? "GEN " + std::to_string(info.generation) : "BUILT");
   // A profile saved before the clock screen existed has no weather entity: look for one now and save it.
   if (g_profile.panel.weather.empty() && ls != LoadStatus::TooNew) {
     std::string id;
@@ -555,6 +668,13 @@ void setup() {
   g_bright = std::clamp(g_profile.panel.brightness, 1, 100) * 255 / 100;
   M5.Display.setBrightness(g_bright);
   heap("profile ready");
+  {
+    std::string rooms = std::to_string(g_profile.rooms.size()), items = std::to_string(g_profile.entities.size());
+    boot::set(boot::Row::Devices, boot::State::Ok, items + " / " + rooms, "DEVICES / ROOMS");
+  }
+  boot::status("SYSTEM READY", boot::kOk, "OPENING HOME SCREEN");
+  boot::wait_animation(500);   // the letters have a timeline of their own; the screen is not left before they are all there
+  boot::end();
 
   lv_port_init();
   lv_sysmon_hide_performance(nullptr);
