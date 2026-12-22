@@ -123,7 +123,13 @@ void style(Tile& t) {
   }
 }
 
-void tile_cb(lv_event_t* e) { if (g_hk.tap) g_hk.tap((int)(intptr_t)lv_event_get_user_data(e)); }
+// A tap that would send a command says so when offline; a tap that opens a sheet is allowed (the sheet shows the last known state).
+void tile_cb(lv_event_t* e) {
+  const int i = (int)(intptr_t)lv_event_get_user_data(e);
+  const hacore::ProfileEntity& pe = g_profile.entities[i];
+  if (!g_online && !hacore::tile_tap(pe.kind, pe.id, g_states[i].on).service.empty()) { home_note("Not sent: no connection"); return; }
+  if (g_hk.tap) g_hk.tap(i);
+}
 void more_cb(lv_event_t* e) { if (g_hk.more) g_hk.more((int)(intptr_t)lv_event_get_user_data(e)); }
 
 int section_of(const hacore::ProfileEntity& e) { return e.kind == hacore::Kind::Scene ? 2 : e.group ? 0 : 1; }
@@ -141,7 +147,7 @@ void build_tiles(lv_obj_t* parent, int card) {
     if ((int)g_tiles.size() >= kMaxTiles) { Serial.printf("[home] room has more than %d tiles; the rest are not shown\n", kMaxTiles); break; }
     if (!header) {   // a full-width label makes the flex grid start a new row
       header = true;
-      lv_obj_t* h = ui_label(parent, kSection[sec], &tab5_inter_b_26, K_DIM, 0, 0);
+      lv_obj_t* h = ui_label(parent, kSection[sec], &tab5_inter_b_32, K_DIM, 0, 0);
       lv_obj_set_width(h, 1216);
       lv_obj_set_style_pad_top(h, g_tiles.empty() ? 0 : 10, 0);
     }
@@ -157,20 +163,22 @@ void build_tiles(lv_obj_t* parent, int card) {
     lv_obj_add_flag(t.box, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(t.box, LV_OBJ_FLAG_EVENT_BUBBLE);   // so a drag on a tile scrolls the grid
     lv_obj_add_event_cb(t.box, tile_cb, LV_EVENT_CLICKED, (void*)(intptr_t)i);
-    t.icon = ui_icon(t.box, icon_of(e.kind), 40, K_TEXT, 20, 14);
-    t.name = ui_label(t.box, e.name.c_str(), &tab5_inter_b_26, K_TEXT, 20, 66);
-    lv_obj_set_size(t.name, kTileW - 40, 34);   // fixed height: a long name ends in "..." instead of wrapping over the state
+    const bool sheet = hacore::kind_has_sheet(e.kind);
+    t.icon = ui_icon(t.box, icon_of(e.kind), 40, K_TEXT, 20, 10);
+    t.name = ui_label(t.box, e.name.c_str(), &tab5_inter_b_26, K_TEXT, 20, 56);
+    lv_obj_set_size(t.name, sheet ? kTileW - 108 : kTileW - 40, 34);   // fixed height: a long name ends in "..." instead of wrapping; ends before the button
     lv_label_set_long_mode(t.name, LV_LABEL_LONG_DOT);
-    t.state = ui_label(t.box, "", &tab5_inter_m_26, K_DIM, 20, 100);
-    lv_obj_set_size(t.state, kTileW - 40, 34);
+    t.state = ui_label(t.box, "", &tab5_inter_m_32, K_DIM, 20, 92);   // 32 px: the state is what you read from across the room
+    lv_obj_set_size(t.state, kTileW - 40, 40);
     lv_label_set_long_mode(t.state, LV_LABEL_LONG_DOT);
     if (e.kind == hacore::Kind::Light) {
-      t.bar = ui_box(t.box, 20, kTileH - 14, 10, 6, K_AMBER, 3);
+      t.bar = ui_box(t.box, 20, kTileH - 10, 10, 6, K_AMBER, 3);
       lv_obj_add_flag(t.bar, LV_OBJ_FLAG_HIDDEN);
     }
-    if (hacore::kind_has_sheet(e.kind)) {
+    if (sheet) {
       t.more = ui_box(t.box, kTileW - 80, 6, 72, 72, K_RAISE, 36);
       lv_obj_add_flag(t.more, LV_OBJ_FLAG_CLICKABLE);
+      lv_obj_set_ext_click_area(t.more, 14);   // 100 px to hit, so a near miss does not toggle the device under it
       lv_obj_set_style_border_width(t.more, 2, 0);
       lv_obj_set_style_border_color(t.more, K_EDGE, 0);
       lv_obj_add_event_cb(t.more, more_cb, LV_EVENT_CLICKED, (void*)(intptr_t)i);
@@ -182,14 +190,45 @@ void build_tiles(lv_obj_t* parent, int card) {
   }
 }
 
+// ---- page arrow for a scrolling grid: a 72 px button that pages down, and back to the top at the end ------------------------
+// Dragging is the only other way to scroll, and a drag is not available to everyone, so the arrow is the tap alternative.
+void pager_sync(lv_obj_t* btn, lv_obj_t* grid) {
+  const bool more = lv_obj_get_scroll_bottom(grid) > 8, any = more || lv_obj_get_scroll_top(grid) > 8;
+  if (any) lv_obj_remove_flag(btn, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(btn, LV_OBJ_FLAG_HIDDEN);
+  lv_image_set_rotation(lv_obj_get_child(btn, 0), more ? 900 : 2700);   // down while there is more below, up at the end
+}
+void pager_scrolled(lv_event_t* e) {
+  lv_obj_t* grid = lv_event_get_target_obj(e);
+  pager_sync((lv_obj_t*)lv_event_get_user_data(e), grid);
+}
+void pager_tap(lv_event_t* e) {
+  lv_obj_t* grid = (lv_obj_t*)lv_event_get_user_data(e);
+  if (lv_obj_get_scroll_bottom(grid) > 8) lv_obj_scroll_by(grid, 0, -(lv_obj_get_height(grid) - 100), LV_ANIM_ON);
+  else lv_obj_scroll_to_y(grid, 0, LV_ANIM_ON);
+}
+lv_obj_t* pager_make(lv_obj_t* parent, int x, int y, lv_obj_t* grid) {
+  lv_obj_t* b = ui_box(parent, x, y, 72, 72, K_RAISE, LV_RADIUS_CIRCLE);
+  lv_obj_set_style_border_width(b, 2, 0);
+  lv_obj_set_style_border_color(b, K_EDGE, 0);
+  lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_t* img = ui_icon(b, "chevron", 32, K_TEXT, 18, 18);
+  lv_image_set_pivot(img, 16, 16);
+  lv_obj_add_event_cb(b, pager_tap, LV_EVENT_CLICKED, grid);
+  lv_obj_add_event_cb(grid, pager_scrolled, LV_EVENT_SCROLL, b);
+  lv_obj_update_layout(grid);
+  pager_sync(b, grid);
+  return b;
+}
+
 // ---- the room modal -----------------------------------------------------------------------------------------------------
-void veil_note(lv_event_t*) { home_note("Not sent: no connection"); }
+// 60/255 (24%) keeps the dimmed text readable: under it the dim state text is 4.7:1 and a name 9:1 (WCAG 1.4.3). At 140 (55%) they were
+// 2.4:1 and 3.9:1. The ribbon says why the screen is dimmed, so the veil does not need to hide anything.
+constexpr lv_opa_t kVeilOpa = 60;
 
 lv_obj_t* make_veil(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t c) {
   lv_obj_t* v = ui_box(parent, x, y, w, h, c, 0);
-  lv_obj_set_style_bg_opa(v, 140, 0);
-  lv_obj_add_flag(v, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_add_event_cb(v, veil_note, LV_EVENT_CLICKED, nullptr);
+  lv_obj_set_style_bg_opa(v, kVeilOpa, 0);
+  lv_obj_remove_flag(v, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));   // dims only: rooms still open and lists still scroll offline
   return v;
 }
 
@@ -203,10 +242,17 @@ void modal_destroy(void*) {
 }
 void modal_closed(Sheet*) { lv_async_call(modal_destroy, nullptr); }   // not from inside the close animation's own callback
 
+// The modal's sub line: the device count, and "last known" while the values on the tiles may be stale.
+void modal_sub() {
+  if (!g_modal || g_open_card < 0) return;
+  lv_obj_set_style_text_color(g_modal->sub, K_DIM, 0);
+  sheet_sub(g_modal, g_online ? "%d devices" : "%d devices · last known", g_cards[g_open_card].count);
+}
+
 void note_done(lv_timer_t*) {
   g_note_timer = nullptr;
   lv_obj_add_flag(g_note, LV_OBJ_FLAG_HIDDEN);
-  if (g_modal) { lv_obj_set_style_text_color(g_modal->sub, K_DIM, 0); sheet_sub(g_modal, "%d devices", g_cards[g_open_card].count); }
+  modal_sub();
 }
 
 void card_cb(lv_event_t* e) { home_open_room((int)(intptr_t)lv_event_get_user_data(e)); }
@@ -218,7 +264,7 @@ lv_obj_t *r_ha, *r_w[4], *r_cut, *r_bat, *r_fill, *r_nub, *r_pct, *r_bolt, *r_fa
 HomeLink g_link;
 Sheet* g_card;
 lv_obj_t* c_vals[4];
-const lv_color_t kArcOff = lv_color_hex(0x4A5366);
+const lv_color_t kArcOff = K_EDGE;   // 4.0:1 on the background (1.4.11); lit arcs are 14:1, so the level still reads
 
 int arcs_of(const HomeLink& l) { return !l.wifi_up ? 0 : l.rssi >= -60 ? 3 : l.rssi >= -72 ? 2 : 1; }
 bool battery_low(const HomeLink& l) { return l.battery >= 0 && l.battery <= 15 && !l.charging; }
@@ -283,9 +329,8 @@ void ribbon_build(lv_obj_t* root) {
   lv_obj_add_flag(hit, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(hit, open_card, LV_EVENT_CLICKED, nullptr);
 
-  r_fault = ui_label(root, "", &tab5_inter_m_26, K_CORAL, 480, 28);
-  lv_obj_set_size(r_fault, 380, 34);
-  lv_obj_set_style_text_align(r_fault, LV_TEXT_ALIGN_RIGHT, 0);
+  r_fault = ui_label(root, "", &tab5_inter_m_32, K_CORAL, 0, 0);   // as wide as its text, its right edge fixed at x 860
+  lv_obj_align(r_fault, LV_ALIGN_TOP_RIGHT, -(1280 - 860), 22);
   r_ha = ui_icon(root, "home_ok", 40, K_MINT, 904, 24);
   static const char* const arcs[4] = {"wifi_dot", "wifi_a1", "wifi_a2", "wifi_a3"};
   for (int i = 0; i < 4; i++) r_w[i] = ui_icon(root, arcs[i], 40, K_TEXT, 972, 24);
@@ -302,6 +347,24 @@ void ribbon_build(lv_obj_t* root) {
   r_bolt = ui_icon(root, "bolt", 32, K_AMBER, 1214, 28);
 }
 
+// An endless spinner is motion nobody can stop (2.2.2): after 30 s of connecting it becomes the static refresh symbol.
+lv_timer_t* g_spin_timer;
+void spin_stop(lv_timer_t*) {
+  g_spin_timer = nullptr;
+  ui_anim_spin(r_ha, 0);
+  lv_obj_set_style_transform_rotation(r_ha, 0, 0);
+  ui_icon_set(r_ha, "refresh", 40);
+  lv_obj_set_style_image_recolor(r_ha, K_AMBER, 0);
+}
+
+// The notice sits just left of the fault word, so the two never overlap.
+void place_note() {
+  lv_obj_update_layout(r_fault);
+  const int fw = lv_obj_get_width(r_fault);
+  const int right = fw > 0 ? 860 - fw - 28 : 860;
+  lv_obj_align(g_note, LV_ALIGN_TOP_RIGHT, -(1280 - right), 24);
+}
+
 void ribbon_update() {
   if (!r_ha) return;
   const HomeLink& l = g_link;
@@ -316,7 +379,13 @@ void ribbon_update() {
   else if (l.ha == HomeLink::Connecting) { icon = "spinner"; c = K_AMBER; }
   ui_icon_set(r_ha, icon, 40);
   lv_obj_set_style_image_recolor(r_ha, c, 0);
-  if (l.ha == HomeLink::Connecting && l.wifi_up) ui_anim_spin(r_ha, 1100);
+  if (l.ha == HomeLink::Connecting && l.wifi_up) {
+    ui_anim_spin(r_ha, 1100);
+    if (!g_spin_timer) { g_spin_timer = lv_timer_create(spin_stop, 30000, nullptr); lv_timer_set_repeat_count(g_spin_timer, 1); }
+  } else if (g_spin_timer) {
+    lv_timer_delete(g_spin_timer);
+    g_spin_timer = nullptr;
+  }
 
   // Wi-Fi fan: the dot while linked, plus up to three arcs from the inside out.
   const int n = arcs_of(l);
@@ -352,6 +421,8 @@ void ribbon_update() {
   if (g_veil) { if (g_online) lv_obj_add_flag(g_veil, LV_OBJ_FLAG_HIDDEN); else lv_obj_remove_flag(g_veil, LV_OBJ_FLAG_HIDDEN); }
   if (g_room_veil) { if (g_online) lv_obj_add_flag(g_room_veil, LV_OBJ_FLAG_HIDDEN); else lv_obj_remove_flag(g_room_veil, LV_OBJ_FLAG_HIDDEN); }
   card_values();
+  if (g_modal && !g_note_timer) modal_sub();
+  if (!lv_obj_has_flag(g_note, LV_OBJ_FLAG_HIDDEN)) place_note();
 }
 
 }  // namespace
@@ -365,6 +436,7 @@ void home_note(const char* text) {
   } else {
     lv_label_set_text(g_note, text);
     lv_obj_remove_flag(g_note, LV_OBJ_FLAG_HIDDEN);
+    place_note();
   }
   if (g_note_timer) lv_timer_delete(g_note_timer);
   g_note_timer = lv_timer_create(note_done, 5000, nullptr);
@@ -381,9 +453,8 @@ void home_show(lv_obj_t* root, const hacore::Profile& profile, const HomeHooks& 
   g_cards.clear();
 
   ui_label(root, g_profile.panel.name.c_str(), &tab5_inter_b_40, K_TEXT, 32, 18);
-  g_note = ui_label(root, "", &tab5_inter_m_26, K_CORAL, 360, 28);
-  lv_obj_set_width(g_note, 400);
-  lv_label_set_long_mode(g_note, LV_LABEL_LONG_DOT);
+  g_note = ui_label(root, "", &tab5_inter_m_26, K_CORAL, 0, 0);
+  lv_obj_set_style_max_width(g_note, 400, 0);   // as wide as its text; place_note() puts it left of the fault word
   lv_obj_add_flag(g_note, LV_OBJ_FLAG_HIDDEN);
 
   lv_obj_t* grid = lv_obj_create(root);
@@ -417,22 +488,27 @@ void home_show(lv_obj_t* root, const hacore::Profile& profile, const HomeHooks& 
     lv_obj_add_flag(box, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(box, LV_OBJ_FLAG_EVENT_BUBBLE);
     lv_obj_add_event_cb(box, card_cb, LV_EVENT_CLICKED, (void*)(intptr_t)idx);
-    c.icon = ui_icon(box, room_icon(g_profile.rooms[r]), 40, K_TEXT, 20, 14);
+    c.icon = ui_icon(box, room_icon(g_profile.rooms[r]), 40, K_TEXT, 20, 10);
     const std::string name = room_name(g_profile.rooms[r]);
-    lv_obj_t* nm = ui_label(box, name.c_str(), &tab5_inter_b_32, K_TEXT, 20, 62);
+    lv_obj_t* nm = ui_label(box, name.c_str(), &tab5_inter_b_32, K_TEXT, 20, 54);
     lv_obj_set_size(nm, kTileW - 80, 40);
     lv_label_set_long_mode(nm, LV_LABEL_LONG_DOT);
     ui_icon(box, "chevron", 32, K_DIM, kTileW - 56, 14);
-    c.summary = ui_label(box, "", &tab5_inter_m_26, K_DIM, 20, 104);
-    lv_obj_set_width(c.summary, kTileW - 40);
+    c.summary = ui_label(box, "", &tab5_inter_m_32, K_DIM, 20, 96);
+    lv_obj_set_size(c.summary, kTileW - 40, 40);
+    lv_label_set_long_mode(c.summary, LV_LABEL_LONG_DOT);
     g_cards.push_back(c);
     update_card(idx);
+  }
+  if (g_cards.size() > 9) {   // more than three rows: shrink the grid and give the arrow a strip of its own
+    lv_obj_set_height(grid, 720 - kGridY - 80);
+    pager_make(root, 1176, 720 - 76, grid);
   }
   Serial.printf("[home] %u rooms:", (unsigned)g_cards.size());
   for (const Card& c : g_cards) Serial.printf(" %d", c.count);
   Serial.println();
 
-  // Shown while not online: dims the cards and says why a tap did nothing. (The room modal carries its own.)
+  // Shown while not online: dims the cards. Navigation still works. (The room modal carries its own.)
   g_veil = make_veil(root, 0, kGridY, 1280, 720 - kGridY, K_BG);
   ribbon_build(root);
   ribbon_update();
@@ -445,7 +521,7 @@ void home_open_room(int card) {
   g_modal = sheet_new(g_root, room_icon(r), K_AMBER, room_name(r).c_str(), nullptr, 0, nullptr);
   sheet_tall(g_modal);
   g_modal->on_closed = modal_closed;
-  sheet_sub(g_modal, "%d devices", g_cards[card].count);
+  modal_sub();
   lv_obj_add_flag(g_modal->status, LV_OBJ_FLAG_HIDDEN);   // the top ribbon says it; not repeated here
   lv_obj_add_flag(g_modal->dot, LV_OBJ_FLAG_HIDDEN);
   lv_obj_t* pane = g_modal->panes[0];
@@ -462,6 +538,7 @@ void home_open_room(int card) {
   g_room_veil = make_veil(pane, 0, 0, 1280, kPaneH, K_SHEET);
   if (g_online) lv_obj_add_flag(g_room_veil, LV_OBJ_FLAG_HIDDEN);
   lv_obj_update_layout(pane);
+  pager_make(g_modal->sheet, 1096, 8, grid);   // in the header, where the status text would be: left of the close button
   if (!g_tiles.empty()) {
     lv_area_t a, g;
     lv_obj_get_coords(g_tiles[0].box, &a);

@@ -53,6 +53,7 @@ LightView g_lview;
 MediaView g_mview;
 bool g_have_view = false;
 std::string g_weather_id;               // the clock screen's weather entity, empty for none
+constexpr int kMinIdleS = 30;   // a floor on panel.dim_after_s: the idle timer closes the room and sheet, and someone slow with the screen needs time
 int g_bright = 204, g_dim = 12;         // backlight 0 to 255: the panel's brightness setting, and the screensaver's
 bool g_dimmed = false;
 bool g_time_logged = false;
@@ -178,7 +179,7 @@ HomeLink read_link() {
   const int pct = M5.Power.getBatteryLevel();   // 0 to 100; negative when the board cannot say
   l.battery = pct >= 0 && pct <= 100 ? pct : -1;
   l.charging = M5.Power.isCharging();
-  l.dim_after_s = g_profile.panel.dim_after_s;
+  l.dim_after_s = std::max(kMinIdleS, g_profile.panel.dim_after_s);
   return l;
 }
 void push_link() {
@@ -218,7 +219,7 @@ void go_idle() {
   Serial.println("[live] idle: clock screen");
 }
 void idle_check() {
-  const uint32_t limit = (uint32_t)std::max(10, g_profile.panel.dim_after_s) * 1000u;
+  const uint32_t limit = (uint32_t)std::max(kMinIdleS, g_profile.panel.dim_after_s) * 1000u;
   const uint32_t idle = lv_display_get_inactive_time(nullptr);
   if (!clock_visible() && idle >= limit) go_idle();
   else if (clock_visible() && !g_dimmed && idle >= limit) { set_backlight(true); Serial.println("[live] idle: dim"); }
