@@ -20,7 +20,7 @@ const std::vector<const char*>& stored_attributes() {
                           "humidity", "current_humidity", "mode", "action", "percentage", "preset_mode", "direction",             //
                           "battery_level", "fan_speed", "status", "volume_level", "is_volume_muted", "media_title", "media_artist",  //
                           "media_duration", "media_position", "media_position_updated_at", "media_content_type", "source", "sound_mode",
-                          "shuffle", "app_name", "unit_of_measurement"})
+                          "shuffle", "app_name", "unit_of_measurement", "temperature_unit"})
       v.push_back(a);
     return v;
   }();

@@ -55,6 +55,7 @@ ParseResult profile_parse(const char* json, Profile& out) {
   p.panel.name = str(pn["name"], p.panel.name.c_str());
   p.panel.start = str(pn["start"], p.panel.start.c_str());
   p.panel.motion = str(pn["motion"], p.panel.motion.c_str());
+  p.panel.weather = str(pn["weather"]);
   p.panel.dim_after_s = pn["dim_after_s"] | p.panel.dim_after_s;
   p.panel.brightness = std::clamp(pn["brightness"] | p.panel.brightness, 1, 100);
   p.ha_url = str(doc["ha"]["url"]);
@@ -101,6 +102,7 @@ std::string profile_serialize(const Profile& p) {
   pn["start"] = p.panel.start;
   pn["dim_after_s"] = p.panel.dim_after_s;
   pn["motion"] = p.panel.motion;
+  if (!p.panel.weather.empty()) pn["weather"] = p.panel.weather;
   pn["brightness"] = p.panel.brightness;
   JsonObject ha = doc["ha"].to<JsonObject>();
   ha["url"] = p.ha_url;

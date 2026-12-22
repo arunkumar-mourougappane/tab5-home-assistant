@@ -12,7 +12,8 @@ const char* kind_name(Kind k);          // "light", "plug", ...; "" for None
 Kind kind_from_name(const char* s);     // None when unknown
 
 struct Panel {
-  std::string name = "Tab5", start = "home", motion = "full";
+  std::string name = "Tab5", start = "home", motion = "full";   // start: "home" or "clock"
+  std::string weather;   // entity id of the weather entity the clock screen shows; empty for none
   int dim_after_s = 60, brightness = 80;
 };
 

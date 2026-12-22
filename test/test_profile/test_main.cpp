@@ -304,6 +304,8 @@ void test_round_trip() {
   Profile p = build_profile(r, suggest(r, states()), {"light.lamp", "light.den_lights", "scene.den_relax", "climate.stat"}, "http://ha.local:8123");
   p.ha_uuid = "abcd";
   p.panel.name = "Hall";
+  p.panel.weather = "weather.home";
+  p.panel.start = "clock";
   p.favourite_scenes = {"scene.den_relax"};
   const std::string a = profile_serialize(p);
   Profile q;
@@ -312,6 +314,8 @@ void test_round_trip() {
   TEST_ASSERT_EQUAL(4, (int)q.entities.size());
   TEST_ASSERT_TRUE(q.find("light.den_lights")->group);
   TEST_ASSERT_EQUAL_STRING("Hall", q.panel.name.c_str());
+  TEST_ASSERT_EQUAL_STRING("weather.home", q.panel.weather.c_str());
+  TEST_ASSERT_EQUAL_STRING("clock", q.panel.start.c_str());
   TEST_ASSERT_EQUAL(1, (int)q.favourite_scenes.size());
 }
 
