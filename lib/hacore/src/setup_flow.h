@@ -27,6 +27,8 @@ enum class Route {
   ApiWifi,         // POST /api/wifi
   ApiWifiStatus,   // GET /api/wifi/status
   ApiHaTest,       // POST /api/ha/test
+  ApiDevices,      // GET /api/devices: what the "choose devices" step lists
+  ApiCommit,       // POST /api/commit: save the choices and the tested details
   ApiPortalRelease,   // POST /api/portal/release: from now on the connectivity checks are answered "online"
   ProbeApple,      // GET /hotspot-detect.html, /library/test/success.html
   ProbeAndroid,    // GET /generate_204, /gen_204

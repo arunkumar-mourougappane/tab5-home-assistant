@@ -9,6 +9,8 @@
 
 #include <string>
 
+#include "slot_store.h"
+
 namespace hows {
 
 class SetupServer {
@@ -17,7 +19,8 @@ class SetupServer {
   // page has a list that does not cost a radio hop while someone is connected. False when the access point does not start.
   // `captive_popup` false answers the phone's connectivity checks "online" from the start, so no pop-up opens: the person joins and then
   // opens the address in a real browser (the second QR code on the panel's screen does that).
-  bool begin(const std::string& ssid, const std::string& password, bool captive_popup = true);
+  // `store` is where a commit saves the device configuration and the profile; it must outlive the server.
+  bool begin(const std::string& ssid, const std::string& password, hacore::Storage& store, bool captive_popup = true);
   void poll();
   // Stops everything and leaves Wi-Fi off.
   void end();
@@ -26,6 +29,8 @@ class SetupServer {
   const std::string& password() const { return pass_; }
   IPAddress ap_ip() const;
   int stations() const;   // phones joined to the access point
+  // True once a commit has been saved and its reply has had time to reach the phone (1.5 s): the caller restarts the panel.
+  bool committed() const;
   uint32_t page_loads() const;   // times the setup page itself has been fetched (not the connectivity checks)
 
  private:

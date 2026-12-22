@@ -87,12 +87,16 @@ void test_the_page_and_the_api_routes() {
   TEST_ASSERT_EQUAL((int)Route::ApiWifi, (int)route("POST", "/api/wifi"));
   TEST_ASSERT_EQUAL((int)Route::ApiWifiStatus, (int)route("GET", "/api/wifi/status"));
   TEST_ASSERT_EQUAL((int)Route::ApiHaTest, (int)route("POST", "/api/ha/test"));
+  TEST_ASSERT_EQUAL((int)Route::ApiDevices, (int)route("GET", "/api/devices"));
+  TEST_ASSERT_EQUAL((int)Route::ApiCommit, (int)route("POST", "/api/commit"));
 }
 
 void test_the_wrong_method_is_not_found_not_a_redirect() {
   TEST_ASSERT_EQUAL((int)Route::NotFound, (int)route("GET", "/api/wifi"));
   TEST_ASSERT_EQUAL((int)Route::NotFound, (int)route("POST", "/api/state"));
   TEST_ASSERT_EQUAL((int)Route::NotFound, (int)route("GET", "/api/ha/test"));
+  TEST_ASSERT_EQUAL((int)Route::NotFound, (int)route("POST", "/api/devices"));
+  TEST_ASSERT_EQUAL((int)Route::NotFound, (int)route("GET", "/api/commit"));   // a commit is never a link someone can open
   TEST_ASSERT_EQUAL((int)Route::NotFound, (int)route("POST", "/"));
   TEST_ASSERT_EQUAL((int)Route::NotFound, (int)route("DELETE", "/api/wifi"));
 }

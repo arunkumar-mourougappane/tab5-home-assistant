@@ -38,6 +38,15 @@ button:disabled{opacity:.5;cursor:default}
 .ok{background:#E3F4E8;color:#0F5A27}.bad{background:#FCE8E6;color:#8C1A12}.wait{background:#EEF2F6;color:#3F4C5A}
 .nav{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 #tok.hide{-webkit-text-security:disc;text-security:disc}
+h3{margin:0;font-size:18px;flex:1;min-width:0;overflow-wrap:anywhere}
+.room{border-top:1px solid #C5CED8;padding-top:12px;display:flex;flex-direction:column;gap:2px}
+.rh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rh button{min-height:44px;min-width:64px;padding:0 12px;font-weight:400}
+.it{display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 4px;font-size:16px;font-weight:400;cursor:pointer}
+.it .nm{overflow-wrap:anywhere}.it .ty{margin-left:auto;flex:none;font-size:14px;color:#3F4C5A;text-align:right}
+input[type=checkbox]{width:24px;height:24px;flex:none;padding:0;border:0;accent-color:#0B5FD1}
+select{height:48px;padding:0 12px;border:2px solid #738397;border-radius:10px;background:#fff;font:inherit;color:inherit}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 16px}dt{font-weight:600;font-size:14px}dd{margin:0;overflow-wrap:anywhere}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -77,8 +86,22 @@ button:disabled{opacity:.5;cursor:default}
 
 <section class="card" id="s3" hidden>
 <h2 tabindex="-1">Choose what the panel shows</h2>
-<div class="msg wait"><b>Not built yet</b><span>Picking devices and saving arrive in the next build. Nothing has been saved on the panel.</span></div>
-<div class="nav"><button id="b_2" type="button">Back</button><span></span></div>
+<p class="hint" style="margin:0;font-size:16px">Everything Home Assistant reports as usable is ticked. Untick what you don't want on the panel.</p>
+<div aria-live="polite" id="dmsg"></div>
+<div id="list"></div>
+<div class="hint" id="dcount" aria-live="polite"></div>
+<div class="hint" id="dleft"></div>
+<div class="nav"><button id="b_2" type="button">Back</button><button class="go" id="n3" type="button" disabled>Continue</button></div>
+</section>
+
+<section class="card" id="s4" hidden>
+<h2 tabindex="-1">Name it and finish</h2>
+<div class="f"><label for="pname">Panel name</label><input id="pname" autocomplete="off" maxlength="40" placeholder="Tab5"><div class="hint">Shown on the panel. Optional, 40 characters at most.</div></div>
+<div class="f"><label for="start">Start screen</label><select id="start"><option value="home">Home</option><option value="clock">Clock</option></select><div class="hint">What the panel shows when it starts.</div></div>
+<div class="f"><label for="dim">Dim the screen</label><select id="dim"><option value="0">Never</option><option value="60">After 1 minute</option><option value="300" selected>After 5 minutes</option><option value="900">After 15 minutes</option></select><div class="hint">When nobody touches it. A touch wakes it.</div></div>
+<dl id="sum"></dl>
+<div aria-live="polite" id="fmsg"></div>
+<div class="nav" id="s4nav"><button id="b_3" type="button">Back</button><button class="go" id="save" type="button">Save and start</button></div>
 </section>
 </main>
 <script>
@@ -111,6 +134,16 @@ var T={
  qr_notoken:["That QR code isn't a token","Scan the code shown next to the token in Home Assistant."],
  qr_image:["Couldn't open that photo","Choose a screenshot or a photo (JPEG or PNG)."],
  qr_script:["The scanner didn't load","Try again, or paste the token instead."],
+ selection_empty:["Choose at least one device","The panel needs something to show. Tick a device to continue."],
+ selection_unknown:["The device list changed","Go back, then reload this page to get the current list."],
+ name_too_long:["That name is too long","Use 40 characters or fewer."],
+ start_invalid:["That start screen isn't valid","Pick Home or Clock."],
+ dim_invalid:["That dim time isn't valid","Pick one of the times in the list."],
+ no_ha:["Test Home Assistant first","Go back to step 2 and test the connection."],
+ changed_elsewhere:["Setup changed on another phone","The panel was set up from somewhere else while you worked. Reload this page to start from what is saved."],
+ save_failed:["The panel couldn't save","Try again. If it keeps happening, restart the panel."],
+ newer_firmware:["The saved layout is from newer software","The panel leaves it alone. Update the panel's firmware, then run setup again."],
+ unsure:["Lost contact with the panel","It may have saved. If the panel's screen says it is starting, you're done. Otherwise reload this page and try again."],
  other:["Something went wrong","Reload the page and try again. If it keeps happening, restart the panel."]
 };
 var NAMES=["Wi-Fi","Home Assistant","Devices","Finish"];
@@ -125,7 +158,7 @@ function api(method,path,body){
 }
 function show(n){
  st.step=n;
- for(var i=1;i<=3;i++)$("s"+i).hidden=i!==n;
+ for(var i=1;i<=4;i++)$("s"+i).hidden=i!==n;
  for(var k=1;k<=4;k++)$("b"+k).className=k<=n?"on":"";
  $("stepname").textContent="Step "+n+" of 4 · "+NAMES[n-1];
  var h=document.querySelector("#s"+n+" h2");h.focus();
@@ -144,11 +177,12 @@ function drawNets(list){
  });
 }
 function loadNets(){api("GET","/api/networks").then(function(r){drawNets(r.json.networks||[])}).catch(function(){})}
-function wifiChanged(){st.wifi=false;$("n1").disabled=true;box($("jmsg"))}
-function haChanged(){st.ha=false;$("n2").disabled=true;box($("tmsg"))}
+function wifiChanged(){st.wifi=false;st.listed=false;$("n1").disabled=true;box($("jmsg"))}
+function haChanged(){st.ha=false;st.listed=false;$("n2").disabled=true;box($("tmsg"))}
 
 function join(){
  var ssid=$("ssid").value,pass=$("pw").value;
+ haChanged();   // the panel forgets a tested Home Assistant when the network changes
  box($("jmsg"),"wait","Joining "+nm(ssid)+"…","This takes up to 20 seconds.");
  $("join").disabled=true;
  api("POST","/api/wifi",{ssid:ssid,pass:pass}).then(function(r){
@@ -162,7 +196,7 @@ function poll(ssid){
    st.fail=0;var s=r.json.state;
    if(s==="joining"){poll(ssid);return}
    $("join").disabled=false;
-   if(s==="ok"){st.wifi=true;$("n1").disabled=false;box($("jmsg"),"ok","Joined "+nm(ssid),"Signal: "+bars(r.json.bars).toLowerCase()+".");return}
+   if(s==="ok"){st.wifi=true;st.wname=ssid;$("n1").disabled=false;box($("jmsg"),"ok","Joined "+nm(ssid),"Signal: "+bars(r.json.bars).toLowerCase()+".");return}
    err($("jmsg"),s);
   }).catch(function(){
    st.fail++;
@@ -176,7 +210,7 @@ function test(){
  box($("tmsg"),"wait","Testing…","Signing in to Home Assistant.");$("test").disabled=true;
  api("POST","/api/ha/test",{url:url,token:tok}).then(function(r){
   $("test").disabled=false;var j=r.json;
-  if(j.ok){st.ha=true;$("n2").disabled=false;
+  if(j.ok){st.ha=true;st.listed=false;st.hhost=host(url);$("n2").disabled=false;
    var c=function(n,w){return n+" "+w+(n===1?"":"s")};
    box($("tmsg"),"ok","Connected","Home Assistant "+j.version+" · "+c(j.areas,"area")+" · "+c(j.devices,"device")+" · "+c(j.entities,"entity").replace("entitys","entities"));return}
   err($("tmsg"),j.error,host(url));
@@ -206,6 +240,67 @@ function scan(file){
   $("tok").value=t;haChanged();
   box(m,"ok","Token read from the photo","Now test the connection.");
  }).catch(function(e){err(m,e==="qr_script"||e==="qr_image"?e:"qr_image")});
+}
+// Step 3: the device list from /api/devices, ticked as the panel suggests; step 4: the commit.
+var KIND={light:"Light",plug:"Plug",media:"Media player",fan:"Fan",humidifier:"Humidifier",vacuum:"Vacuum",climate:"Thermostat",door:"Door sensor",scene:"Scene"};
+var dev={items:[],rooms:[],left:0,gen:0,boxes:{},groups:[]};
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e}
+function chosen(){return dev.items.filter(function(i){return dev.boxes[i.id].checked}).map(function(i){return i.id})}
+function tally(){
+ var n=chosen().length;
+ dev.groups.forEach(function(g){var k=g.ids.filter(function(id){return dev.boxes[id].checked}).length;g.cnt.textContent=k+" of "+g.ids.length});
+ $("dcount").textContent=n+" of "+dev.items.length+" selected";
+ $("n3").disabled=n===0;
+ if(n===0)err($("dmsg"),"selection_empty");else box($("dmsg"));
+}
+function drawDevices(){
+ var out=$("list");out.textContent="";dev.boxes={};dev.groups=[];
+ dev.rooms.forEach(function(r){
+  var its=dev.items.filter(function(i){return i.room===r.id});
+  var sec=el("section","room"),head=el("div","rh"),cnt=el("span","hint"),g={ids:its.map(function(i){return i.id}),cnt:cnt};
+  head.appendChild(el("h3","",r.name));head.appendChild(cnt);
+  [["All",true],["None",false]].forEach(function(a){
+   var b=el("button","",a[0]);b.type="button";b.setAttribute("aria-label",(a[1]?"Select all in ":"Select none in ")+r.name);
+   b.onclick=function(){g.ids.forEach(function(id){dev.boxes[id].checked=a[1]});tally()};head.appendChild(b);
+  });
+  sec.appendChild(head);
+  its.forEach(function(i){
+   var lab=el("label","it"),cb=document.createElement("input");cb.type="checkbox";cb.checked=true;cb.onchange=tally;dev.boxes[i.id]=cb;
+   lab.appendChild(cb);lab.appendChild(el("span","nm",i.name));
+   lab.appendChild(el("span","ty",(KIND[i.type]||"Device")+(i.unavailable?" · Not responding":"")));
+   sec.appendChild(lab);
+  });
+  dev.groups.push(g);out.appendChild(sec);
+ });
+ var l=dev.left;
+ $("dleft").textContent=l?l+(l===1?" other item was":" other items were")+" left out: hidden in Home Assistant, diagnostic or duplicate.":"";
+ tally();
+}
+function loadDevices(){
+ $("list").textContent="";$("dcount").textContent="";$("dleft").textContent="";$("n3").disabled=true;
+ box($("dmsg"),"wait","Reading your devices…","This takes a moment.");
+ api("GET","/api/devices").then(function(r){
+  var j=r.json;
+  if(r.status!==200){err($("dmsg"),j.error);return}
+  dev.rooms=j.rooms;dev.items=j.items;dev.left=j.left_out;dev.gen=j.generation;st.listed=true;drawDevices();
+ }).catch(function(){err($("dmsg"),"other")});
+}
+function summary(){
+ var d=$("sum");d.textContent="";
+ function row(k,v){if(!v)return;d.appendChild(el("dt","",k));d.appendChild(el("dd","",v))}
+ var n=chosen().length,rooms=dev.groups.filter(function(g){return g.ids.some(function(id){return dev.boxes[id].checked})}).length;
+ row("Wi-Fi",st.wname);row("Home Assistant",st.hhost);
+ row("Devices",n+(n===1?" device":" devices")+" in "+rooms+(rooms===1?" room":" rooms"));
+}
+function save(){
+ var body={selection:chosen(),name:$("pname").value.trim(),start:$("start").value,dim_after_s:+$("dim").value,base_generation:dev.gen};
+ box($("fmsg"),"wait","Saving…","Keep this page open.");$("save").disabled=true;
+ api("POST","/api/commit",body).then(function(r){
+  if(r.json.ok){
+   $("s4nav").hidden=true;
+   box($("fmsg"),"ok","Saved","The panel is restarting and starts in about 20 seconds. You can close this page and switch your phone back to its usual Wi-Fi.");return}
+  $("save").disabled=false;err($("fmsg"),r.json.error);
+ }).catch(function(){$("save").disabled=false;err($("fmsg"),"unsure")});
 }
 function toggle(inp,btn,cls){
  var on=btn.getAttribute("aria-pressed")!=="true";btn.setAttribute("aria-pressed",String(on));btn.textContent=on?"Hide":"Show";
@@ -241,12 +336,13 @@ if(popup){$("scanhint").textContent="Camera and photos don't work in this pop-up
 $("scan").onclick=function(){if(popup){gate();window.scrollTo(0,0)}else $("photo").click()};
 $("photo").onchange=function(){var f=this.files&&this.files[0];this.value="";if(f)scan(f)};
 $("join").onclick=join;$("test").onclick=test;$("rescan").onclick=loadNets;
-$("n1").onclick=function(){show(2)};$("n2").onclick=function(){show(3)};
-$("b_1").onclick=function(){show(1)};$("b_2").onclick=function(){show(2)};
+$("n1").onclick=function(){show(2)};$("n2").onclick=function(){show(3);if(!st.listed)loadDevices()};
+$("n3").onclick=function(){summary();box($("fmsg"));$("save").disabled=false;show(4)};$("save").onclick=save;
+$("b_1").onclick=function(){show(1)};$("b_2").onclick=function(){show(2)};$("b_3").onclick=function(){show(3)};
 api("GET","/api/state").then(function(r){var j=r.json;if(j.product){$("prod").textContent=j.product+" setup";document.title=j.product+" setup"}
  $("who").textContent=j.name?"Panel "+j.name:"Panel";
  if(j.steps&&j.steps.wifi){   // opened again (another browser, a reload): the panel is already on the home network
-  st.wifi=true;$("n1").disabled=false;
+  st.wifi=true;st.wname=j.wifi_name||"";$("n1").disabled=false;
   if(j.wifi_name){$("ssid").value=j.wifi_name;box($("jmsg"),"ok","Joined "+nm(j.wifi_name),"Continue, or join a different network.")}
  }}).catch(function(){});
 loadNets();show(1);

@@ -179,9 +179,10 @@ void test_every_code_the_page_can_receive_has_wording_in_the_page() {
   size_t n;
   while ((n = fread(buf, 1, sizeof buf, f)) > 0) page.append(buf, n);
   fclose(f);
-  // The ones a wifi or ha/test body can be refused with (the commit codes get wording with the page's steps 3 and 4).
+  // Every code a body can be refused with.
   for (Reject r : {Reject::SsidEmpty, Reject::SsidTooLong, Reject::SsidBadChars, Reject::PassTooShort, Reject::PassTooLong, Reject::PassBadChars,
-                   Reject::UrlInvalid, Reject::UrlHttps, Reject::TokenEmpty, Reject::TokenTooShort, Reject::TokenTooLong, Reject::TokenBadChars}) {
+                   Reject::UrlInvalid, Reject::UrlHttps, Reject::TokenEmpty, Reject::TokenTooShort, Reject::TokenTooLong, Reject::TokenBadChars,
+                   Reject::SelectionEmpty, Reject::SelectionUnknown, Reject::NameTooLong, Reject::StartInvalid, Reject::DimInvalid}) {
     const std::string key = std::string("\n ") + reject_code(r) + ":[";
     TEST_ASSERT_TRUE_MESSAGE(page.find(key) != std::string::npos, reject_code(r));
   }

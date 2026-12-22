@@ -7,7 +7,10 @@
 
 #include <atomic>
 
+#include "commit.h"
+#include "device_list.h"
 #include "ha_fetch.h"
+#include "profile_store.h"
 #include "setup_api.h"
 #include "setup_flow.h"
 #include "qr_decoder.h"
@@ -23,11 +26,21 @@ struct SetupServer::Impl {
   WebServer web{80};
   WifiJoin join;
   std::vector<ScanEntry> scan;
+  Storage* store = nullptr;
   bool ha_ok = false;
   uint32_t pages = 0;
   bool released = false;             // the page asked to let the phone go: connectivity checks now answer "online"
   bool start_join = false;           // set by the POST, acted on in poll() once the reply has gone out
-  std::string join_ssid, join_pass;
+  std::string join_ssid, join_pass;   // the test being run, until the radio has been told
+  std::string pending_ssid, pending_pass;   // the same, until the test ends
+  // What the person has tried and seen work. The commit saves these and nothing the page sends, so a commit cannot store a network or
+  // a token that was never tested. They are wiped once saved.
+  DeviceConfig verified;
+  bool wifi_verified = false;
+  Registry reg;                       // of the tested Home Assistant, for the device list
+  std::vector<Candidate> cands;
+  std::string weather;
+  uint32_t committed_at = 0;          // millis() of the reply that confirmed the save; 0 before
   std::atomic<int> reason{-1};      // the radio's disconnect reason, handed from the event task to poll()
   std::atomic<bool> got_ip{false};
   WiFiEventId_t ev = 0;
@@ -64,11 +77,27 @@ struct SetupServer::Impl {
     if (r != Reject::None) return reject(r);
     // Reply first: joining can move the radio to the home network's channel, and the phone's link to the panel goes with it.
     join.begin(millis());
-    join_ssid = ssid;
-    join_pass = pass;
+    join_ssid = pending_ssid = ssid;
+    join_pass = pending_pass = pass;
     start_join = true;
-    ha_ok = false;
+    forget_verified();
     json(200, join.status_body());
+  }
+
+  void forget_verified() {
+    ha_ok = false;
+    wifi_verified = false;
+    verified = DeviceConfig();
+    reg = Registry();
+    cands.clear();
+    cands.shrink_to_fit();
+    weather.clear();
+  }
+
+  uint32_t saved_generation() {
+    Profile p;
+    StoreInfo info;
+    return store && profile_load(*store, p, &info) == LoadStatus::Ok ? info.generation : 0;
   }
 
   void run_join() {
@@ -91,11 +120,48 @@ struct SetupServer::Impl {
     if (WiFi.status() != WL_CONNECTED) return json(409, "{\"ok\":false,\"error\":\"no_wifi\"}");
     HaUrl u;
     if (!parse_ha_url(url, u) || u.tls) return reject(Reject::UrlInvalid);
-    Registry reg;
-    const FetchResult f = fetch_registries(u, token, reg, nullptr, true, [this] { dns.processNextRequest(); });
-    ha_ok = f.error == HaTestError::None;
-    if (!ha_ok) return json(200, ha_test_error_body(f.error));
+    if (!wifi_verified) return json(409, "{\"ok\":false,\"error\":\"no_wifi\"}");
+    ha_ok = false;
+    reg = Registry();
+    std::vector<Capabilities> states;
+    const FetchResult f = fetch_registries(u, token, reg, &states, true, [this] { dns.processNextRequest(); });
+    if (f.error != HaTestError::None) {
+      reg = Registry();
+      return json(200, ha_test_error_body(f.error));
+    }
+    cands = suggest(reg, states);
+    weather.clear();
+    for (const Capabilities& c : states)   // the clock screen's weather: the first weather entity that is reporting
+      if (c.entity_id.rfind("weather.", 0) == 0 && c.state != "unavailable") { weather = c.entity_id; break; }
+    verified.ha_url = url;
+    verified.ha_token = token;
+    ha_ok = true;
     json(200, ha_test_ok_body(f.version, (int)reg.areas.size(), (int)reg.devices.size(), (int)reg.entities.size()));
+  }
+
+  void on_devices() {
+    if (!ha_ok) return json(409, "{\"error\":\"no_ha\"}");
+    const DeviceList l = device_list(reg, cands, saved_generation());
+    json(200, l.json);
+  }
+
+  void on_commit() {
+    if (committed_at) return json(200, "{\"ok\":true}");   // a second tap: already saved
+    if (!wifi_verified) return json(409, "{\"ok\":false,\"error\":\"no_wifi\"}");
+    if (!ha_ok || !config_complete(verified)) return json(409, "{\"ok\":false,\"error\":\"no_ha\"}");
+    std::string b;
+    if (!body(b)) return reject(Reject::BadJson);
+    const DeviceList l = device_list(reg, cands, 0);
+    CommitRequest q;
+    const Reject r = parse_commit(b.c_str(), l.offered, q);
+    if (r != Reject::None) return reject(r);
+    const Profile p = make_profile(reg, cands, q, "", weather);
+    const CommitResult c = store ? apply_commit(*store, verified, p, q.base_generation) : CommitResult::ConfigFailed;
+    Serial.printf("[setup] %8u ms  commit: %s, %u devices\n", (unsigned)millis(), c == CommitResult::Ok ? "saved" : commit_code(c), (unsigned)p.entities.size());
+    if (c != CommitResult::Ok) return json(c == CommitResult::Stale || c == CommitResult::ProfileTooNew ? 409 : 500, std::string("{\"ok\":false,\"error\":\"") + commit_code(c) + "\"}");
+    forget_verified();
+    committed_at = millis() | 1;
+    json(200, "{\"ok\":true}");
   }
 
   void dispatch() {
@@ -119,9 +185,10 @@ struct SetupServer::Impl {
         StateInfo s;
         s.mode = "setup";
         s.product = "Gundam Tab";
-        s.wifi_ok = join.state() == JoinState::Ok && WiFi.status() == WL_CONNECTED;
+        s.wifi_ok = wifi_verified && WiFi.status() == WL_CONNECTED;
         if (s.wifi_ok) s.wifi_name = WiFi.SSID().c_str();
         s.ha_ok = ha_ok;
+        s.generation = saved_generation();
         json(200, state_body(s));
         break;
       }
@@ -135,6 +202,8 @@ struct SetupServer::Impl {
         json(200, join.status_body());
         break;
       case Route::ApiHaTest: on_ha_post(); break;
+      case Route::ApiDevices: on_devices(); break;
+      case Route::ApiCommit: on_commit(); break;
       case Route::ApiPortalRelease:
         released = true;
         Serial.printf("[setup] %8u ms  portal released: connectivity checks now answer online\n", (unsigned)millis());
@@ -165,9 +234,10 @@ struct SetupServer::Impl {
   }
 };
 
-bool SetupServer::begin(const std::string& ssid, const std::string& password, bool captive_popup) {
+bool SetupServer::begin(const std::string& ssid, const std::string& password, hacore::Storage& store, bool captive_popup) {
   if (p_) end();
   p_ = new Impl;
+  p_->store = &store;
   p_->released = !captive_popup;
   ssid_ = ssid;
   pass_ = password;
@@ -196,6 +266,8 @@ bool SetupServer::begin(const std::string& ssid, const std::string& password, bo
   p->web.on("/api/wifi", HTTP_ANY, [p] { p->dispatch(); });
   p->web.on("/api/wifi/status", [p] { p->dispatch(); });
   p->web.on("/api/ha/test", HTTP_ANY, [p] { p->dispatch(); });
+  p->web.on("/api/devices", [p] { p->dispatch(); });
+  p->web.on("/api/commit", HTTP_ANY, [p] { p->dispatch(); });
   static const char* kHeaders[] = {"User-Agent"};
   p->web.collectHeaders(kHeaders, 1);
   p->web.begin();
@@ -215,7 +287,13 @@ void SetupServer::poll() {
     Serial.printf("[setup] wifi: disconnect reason %d -> %s\n", r, join_state_code(p_->join.state()));
   }
   if (p_->got_ip.exchange(false)) {
+    const bool ours = p_->join.state() == JoinState::Joining && !p_->pending_ssid.empty();   // not a join made outside the page
     p_->join.on_connected(WiFi.RSSI(), (uint32_t)WiFi.localIP());
+    if (ours) {
+      p_->verified.wifi_ssid = p_->pending_ssid;
+      p_->verified.wifi_pass = p_->pending_pass;
+      p_->wifi_verified = true;
+    }
     Serial.printf("[setup] %8u ms  wifi: joined, signal %d dBm, channel %d\n", (unsigned)millis(), (int)WiFi.RSSI(), (int)WiFi.channel());
   }
   const JoinState before = p_->join.state();
@@ -238,5 +316,6 @@ void SetupServer::end() {
 IPAddress SetupServer::ap_ip() const { return WiFi.softAPIP(); }
 int SetupServer::stations() const { return WiFi.softAPgetStationNum(); }
 uint32_t SetupServer::page_loads() const { return p_ ? p_->pages : 0; }
+bool SetupServer::committed() const { return p_ && p_->committed_at && millis() - p_->committed_at > 1500; }
 
 }  // namespace hows

@@ -54,6 +54,8 @@ Route route(const std::string& method, const std::string& path) {
   if (path == "/api/wifi") return post ? Route::ApiWifi : Route::NotFound;
   if (path == "/api/wifi/status") return get ? Route::ApiWifiStatus : Route::NotFound;
   if (path == "/api/ha/test") return post ? Route::ApiHaTest : Route::NotFound;
+  if (path == "/api/devices") return get ? Route::ApiDevices : Route::NotFound;
+  if (path == "/api/commit") return post ? Route::ApiCommit : Route::NotFound;
   if (path == "/api/portal/release") return post ? Route::ApiPortalRelease : Route::NotFound;
   if (get && (path == "/hotspot-detect.html" || path == "/library/test/success.html")) return Route::ProbeApple;
   if (get && (path == "/generate_204" || path == "/gen_204")) return Route::ProbeAndroid;

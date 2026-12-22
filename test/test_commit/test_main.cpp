@@ -278,6 +278,21 @@ void test_commit_codes() {
   TEST_ASSERT_EQUAL_STRING("newer_firmware", commit_code(CommitResult::ProfileTooNew));
 }
 
+void test_every_commit_code_has_wording_in_the_page() {
+  FILE* f = fopen("assets/web/setup.html", "rb");
+  TEST_ASSERT_NOT_NULL_MESSAGE(f, "run the tests from the project root");
+  std::string page;
+  char buf[4096];
+  size_t n;
+  while ((n = fread(buf, 1, sizeof buf, f)) > 0) page.append(buf, n);
+  fclose(f);
+  for (CommitResult r : {CommitResult::Stale, CommitResult::ConfigFailed, CommitResult::ProfileFailed, CommitResult::ProfileTooNew}) {
+    const std::string key = std::string("\n ") + commit_code(r) + ":[";
+    TEST_ASSERT_TRUE_MESSAGE(page.find(key) != std::string::npos, commit_code(r));
+  }
+  for (const char* code : {"no_wifi", "no_ha"}) TEST_ASSERT_TRUE_MESSAGE(page.find(std::string("\n ") + code + ":[") != std::string::npos, code);   // the server's 409 answers
+}
+
 // ---- the prefix ---------------------------------------------------------------------------------------------
 void test_prefixed_storage_never_touches_the_real_files() {
   Mem m;
@@ -310,6 +325,7 @@ int main() {
   RUN_TEST(test_a_failed_profile_write_keeps_the_details);
   RUN_TEST(test_a_power_cut_between_the_two_writes_still_starts_the_panel);
   RUN_TEST(test_commit_codes);
+  RUN_TEST(test_every_commit_code_has_wording_in_the_page);
   RUN_TEST(test_prefixed_storage_never_touches_the_real_files);
   return UNITY_END();
 }
