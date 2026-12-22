@@ -26,6 +26,9 @@
 #define LV_PROFILER_DECODER 1
 #endif
 
+/* The clock caches its time label as an image (CLOCK_CACHE, gallery/clock.cpp). */
+#define LV_USE_SNAPSHOT 1
+
 #define LV_DEF_REFR_PERIOD 10   /* ms between refresh attempts; frame rate is limited by render time */
 #define LV_DEF_INDEV_READ_PERIOD 10
 #define LV_DRAW_BUF_ALIGN 64

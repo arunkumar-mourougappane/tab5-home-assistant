@@ -7,6 +7,12 @@
 
 #include "ui.h"
 
+// -DCLOCK_CACHE=1 or 2: the big time label is drawn once per minute into an image (1: opaque RGB565 on the clock's black, 2: an
+// A8 alpha mask in the text colour) and the image is what the screen draws afterwards. 0 draws the label every time.
+#ifndef CLOCK_CACHE
+#define CLOCK_CACHE 0
+#endif
+
 namespace {
 
 lv_obj_t *g_layer, *g_group, *g_time, *g_ampm, *g_date, *g_wicon, *g_wtemp, *g_wcond, *g_wrange;
@@ -18,6 +24,25 @@ hacore::WeatherView g_w;
 bool g_have_weather = false, g_weather_missing = false;
 int g_last_min = -1;
 std::string g_icon = "";
+
+#if CLOCK_CACHE
+lv_obj_t* g_timg = nullptr;
+lv_draw_buf_t* g_tsnap = nullptr;
+// Called after the time text and its position are final.
+void cache_time(bool has_text) {
+  if (g_tsnap) { lv_image_set_src(g_timg, nullptr); lv_draw_buf_destroy(g_tsnap); g_tsnap = nullptr; }
+  if (!has_text) { lv_obj_add_flag(g_timg, LV_OBJ_FLAG_HIDDEN); lv_obj_set_style_text_opa(g_time, LV_OPA_COVER, 0); return; }
+  lv_obj_update_layout(g_time);
+  lv_obj_set_style_text_opa(g_time, LV_OPA_COVER, 0);
+  g_tsnap = lv_snapshot_take(g_time, CLOCK_CACHE == 1 ? LV_COLOR_FORMAT_RGB565 : LV_COLOR_FORMAT_A8);
+  if (!g_tsnap) { lv_obj_add_flag(g_timg, LV_OBJ_FLAG_HIDDEN); return; }
+  lv_image_set_src(g_timg, g_tsnap);
+  lv_obj_set_pos(g_timg, lv_obj_get_x(g_time), lv_obj_get_y(g_time));
+  lv_obj_remove_flag(g_timg, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_set_style_text_opa(g_time, LV_OPA_TRANSP, 0);   // the label keeps its size and place, and draws nothing
+  Serial.printf("[clock] time cached as %s: %d x %d, %u KB\n", CLOCK_CACHE == 1 ? "RGB565" : "A8", (int)g_tsnap->header.w, (int)g_tsnap->header.h, (unsigned)(g_tsnap->data_size / 1024));
+}
+#endif
 
 const lv_color_t kBlack = lv_color_hex(0x05070B);
 const char* const kDays[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
@@ -97,6 +122,9 @@ void draw_time(const tm* t) {
   lv_obj_set_y(g_ampm, 50 + lv_obj_get_height(g_time) - lv_obj_get_height(g_ampm) - 52);
   lv_obj_t* d[] = {g_date};
   centre_row(d, nullptr, 1, 372);
+#if CLOCK_CACHE
+  cache_time(t != nullptr);
+#endif
 }
 
 }  // namespace
@@ -116,6 +144,18 @@ void clock_init() {
   lv_obj_set_size(g_group, 1280, 720);
   lv_obj_remove_flag(g_group, LV_OBJ_FLAG_CLICKABLE);
   g_time = ui_label(g_group, "0:00", &tab5_clock_m_210, K_TEXT, 0, 50);
+#if CLOCK_CACHE
+  g_timg = lv_image_create(g_group);
+  lv_obj_remove_flag(g_timg, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_flag(g_timg, LV_OBJ_FLAG_HIDDEN);
+#if CLOCK_CACHE == 1
+  lv_obj_set_style_bg_color(g_time, kBlack, 0);   // the snapshot is opaque, so the label has the clock's background
+  lv_obj_set_style_bg_opa(g_time, LV_OPA_COVER, 0);
+#else
+  lv_obj_set_style_image_recolor(g_timg, K_TEXT, 0);
+  lv_obj_set_style_image_recolor_opa(g_timg, LV_OPA_COVER, 0);
+#endif
+#endif
   g_ampm = ui_label(g_group, "", &tab5_inter_b_56, K_DIM, 0, 0);
   g_date = ui_label(g_group, "", &tab5_inter_m_40, K_DIM, 0, 372);
   g_wicon = ui_icon(g_group, "cloud", 72, K_SKY, 0, 478);
