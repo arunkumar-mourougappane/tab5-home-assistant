@@ -57,6 +57,8 @@ inline bool provision(hacore::Profile& out) {
   std::vector<std::string> chosen;
   for (const Candidate& c : cands) if (c.hide == Hide::None) chosen.push_back(c.id);
   out = build_profile(reg, cands, chosen, "");
+  for (const Capabilities& c : states)   // the clock screen's weather: the first weather entity that is reporting
+    if (c.entity_id.rfind("weather.", 0) == 0 && c.state != "unavailable") { out.panel.weather = c.entity_id; break; }
   Serial.printf("[live] provision: %u candidates, %u offered, %u rooms, %u ms\n", (unsigned)cands.size(), (unsigned)chosen.size(), (unsigned)out.rooms.size(), (unsigned)(millis() - t0));
   return true;
 }

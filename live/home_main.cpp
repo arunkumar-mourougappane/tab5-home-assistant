@@ -12,11 +12,14 @@
 #include <WiFi.h>
 #include <esp_heap_caps.h>
 
+#include <algorithm>
 #include <map>
 #include <string>
 #include <vector>
 
+#include "clock.h"
 #include "climate_view.h"
+#include "config.h"   // TZ_POSIX
 #include "common.h"
 #include "fs_storage.h"
 #include "ha_client.h"
@@ -29,6 +32,7 @@
 #include "secrets.h"
 #include "sheets.h"
 #include "tile_view.h"
+#include "weather_view.h"
 #include "../gallery/ui.h"   // not "ui.h": -Iinclude holds the old dashboard's ui.h
 
 using namespace hacore;
@@ -48,6 +52,12 @@ ClimateView g_cview;
 LightView g_lview;
 MediaView g_mview;
 bool g_have_view = false;
+std::string g_weather_id;               // the clock screen's weather entity, empty for none
+int g_bright = 204, g_dim = 12;         // backlight 0 to 255: the panel's brightness setting, and the screensaver's
+bool g_dimmed = false;
+bool g_time_logged = false;
+
+void update_weather();
 
 void heap(const char* tag) {
   Serial.printf("[live] heap %-16s internal %6u KB (min %u, largest block %u)\n", tag, (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
@@ -143,9 +153,11 @@ void apply(bool force) {
     ids.clear();
     for (const ProfileEntity& pe : g_profile.entities) ids.push_back(pe.id);
     first = false;
+    update_weather();
   }
   bool sheet_hit = false;
   for (const std::string& id : ids) {
+    if (id == g_weather_id) update_weather();
     auto it = g_index.find(id);
     if (it == g_index.end()) continue;
     EntityState e;
@@ -155,6 +167,39 @@ void apply(bool force) {
   }
   if (sheet_hit || status_changed) apply_sheet(st);
   if (!ids.empty()) Serial.printf("[live] applied %u changes, live=%d\n", (unsigned)ids.size(), st.live);
+}
+
+// ---- clock screen: weather, idle and wake ------------------------------------------------------------------------------------
+void update_weather() {
+  if (g_weather_id.empty()) { clock_set_weather_missing(); return; }
+  EntityState e;
+  if (!g_client.read(g_weather_id, e)) return;
+  const WeatherView w = weather_view(e.state, e.attrs.as<JsonObjectConst>());
+  clock_set_weather(w);
+  Serial.printf("[live] weather available=%d icon=%s temp=%d unit=%c humidity=%d\n", w.available, w.icon.c_str(), w.temp, w.unit ? w.unit : '-', w.humidity);
+}
+
+void set_backlight(bool dim) {
+  g_dimmed = dim;
+  M5.Display.setBrightness(dim ? g_dim : g_bright);
+}
+void on_wake() {   // a touch hid the clock screen
+  set_backlight(false);
+  Serial.println("[live] wake");
+}
+// Idle: put the home screen back to its top (a room modal or a sheet left open is closed), show the clock and dim.
+void go_idle() {
+  home_close_room();
+  live_sheet_close();
+  clock_show();
+  set_backlight(true);
+  Serial.println("[live] idle: clock screen");
+}
+void idle_check() {
+  const uint32_t limit = (uint32_t)std::max(10, g_profile.panel.dim_after_s) * 1000u;
+  const uint32_t idle = lv_display_get_inactive_time(nullptr);
+  if (!clock_visible() && idle >= limit) go_idle();
+  else if (clock_visible() && !g_dimmed && idle >= limit) { set_backlight(true); Serial.println("[live] idle: dim"); }
 }
 
 // ---- tiles -> actions ---------------------------------------------------------------------------------------------
@@ -253,7 +298,26 @@ void selftest() {
       Serial.printf("[live] selftest: live again %u ms after Wi-Fi was restored\n", (unsigned)(millis() - w_at - 10000));
       heap("recovered"); live_sheet_close(); home_close_room(); w = 4; t_next = millis() + 2000; return;
     }
-    if (w == 4) { Serial.println("[live] selftest: done"); heap("selftest done"); w = 5; }
+    if (w == 4) {   // the clock screen: up and down three times, as idle and a touch would do it
+      static int c = 0;
+      if (c < 6) {
+        if (c % 2 == 0) {
+          go_idle();
+          Serial.printf("[live] selftest: clock up, time valid %d, objects on top layer %d\n", clock_time_valid(), ui_count(lv_layer_top()));
+          heap("clock up");
+        } else {
+          clock_hide();
+          on_wake();
+          heap("clock hidden");
+        }
+        c++;
+        t_next = millis() + 3000;
+        return;
+      }
+      Serial.println("[live] selftest: done");
+      heap("selftest done");
+      w = 5;
+    }
     t_next = millis() + 60000;
     return;
   }
@@ -283,6 +347,7 @@ void setup() {
   heap("boot");
 
   live::wifi_up();
+  configTzTime(TZ_POSIX, "pool.ntp.org", "time.nist.gov");   // the clock screen; the sync arrives a second or two after Wi-Fi
   const bool mounted = g_fs.begin();
   StoreInfo info;
   LoadStatus ls = mounted ? profile_load(g_fs, g_profile, &info) : LoadStatus::Missing;
@@ -303,6 +368,23 @@ void setup() {
   } else if (ls == LoadStatus::TooNew) {
     Serial.println("[live] profile is from newer firmware: using it, not overwriting");
   }
+  // A profile saved before the clock screen existed has no weather entity: look for one now and save it.
+  if (g_profile.panel.weather.empty() && ls != LoadStatus::TooNew) {
+    std::string id;
+    if (live::find_entity(id, [](const Capabilities& c) { return c.entity_id.rfind("weather.", 0) == 0 && c.state != "unavailable"; })) {
+      g_profile.panel.weather = id;
+      StoreInfo saved;
+      Serial.printf("[live] weather entity found; profile save: %d\n", mounted && profile_save(g_fs, g_profile, &saved));
+    } else {
+      Serial.println("[live] no weather entity");
+    }
+  }
+#ifdef PANEL_START
+  g_profile.panel.start = PANEL_START;   // testing: start on this screen whatever the profile says
+#endif
+  g_weather_id = g_profile.panel.weather;
+  g_bright = std::clamp(g_profile.panel.brightness, 1, 100) * 255 / 100;
+  M5.Display.setBrightness(g_bright);
   heap("profile ready");
 
   lv_port_init();
@@ -318,17 +400,29 @@ void setup() {
   g_tiles.assign(g_profile.entities.size(), TileState{});
   std::vector<std::string> ids;
   for (size_t i = 0; i < g_profile.entities.size(); i++) { g_index[g_profile.entities[i].id] = (int)i; ids.push_back(g_profile.entities[i].id); }
+  if (!g_weather_id.empty()) ids.push_back(g_weather_id);   // subscribed like the tiles' entities, but not one of them
   home_show(g_root, g_profile, kHome);
+  clock_init();
+  clock_on_touch(on_wake);
+  update_weather();
   const uint32_t t0 = millis();
   Serial.printf("[live] client begin: %s\n", g_client.begin(HA_URL, HA_TOKEN, ids) ? "ok" : "FAIL");
   Serial.printf("[live] home built, %u entities, %d objects, %u ms\n", (unsigned)ids.size(), ui_count(lv_screen_active()), (unsigned)(millis() - t0));
   heap("home shown");
+  if (g_profile.panel.start == "clock") { clock_show(); Serial.println("[live] start screen: clock"); }
 }
 
 void loop() {
   M5.update();
   lv_timer_handler();
   if (!g_profile.entities.empty() && g_root) {
+    clock_tick();
+    idle_check();
+    if (!g_time_logged && clock_time_valid()) {
+      g_time_logged = true;
+      tm t;
+      if (getLocalTime(&t, 0)) Serial.printf("[live] time set: %02d:%02d, year %d\n", t.tm_hour, t.tm_min, 1900 + t.tm_year);
+    }
     apply(false);
 #ifdef LIVE_SELFTEST
     selftest();
