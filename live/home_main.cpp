@@ -28,6 +28,7 @@
 #include "home.h"
 #include "light_view.h"
 #include "media_view.h"
+#include "fast_flush.h"
 #include "lv_port.h"
 #include "profile_store.h"
 #include "provision.h"
@@ -560,6 +561,9 @@ void perf() {
     Serial.printf("[perf] %-26s frames %3u  refresh avg %6.1f max %6.1f ms  flush avg %6.1f ms  render avg %6.1f ms  px/frame %7u\n", what,
                   (unsigned)f.frames, f.refresh_us / n / 1000.0, f.max_refresh_us / 1000.0, f.flush_us / n / 1000.0, (f.refresh_us - f.flush_us) / n / 1000.0,
                   (unsigned)(f.pixels / (f.frames ? f.frames : 1)));
+#ifdef FAST_FLUSH
+    Serial.printf("[perf]   of the flush: copy %6.1f ms, cache write-back %6.1f ms per frame\n", g_ff_copy_us / n / 1000.0, g_ff_sync_us / n / 1000.0);
+#endif
   };
   auto full = [&](const char* what) {
     lv_port_stats_reset();
