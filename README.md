@@ -139,6 +139,7 @@ Design documents are in [docs/design/](docs/design/README.md):
 | [03-ux-spec.md](docs/design/03-ux-spec.md) | Provisioning flow, dashboard layout, components, motion, accessibility |
 | [04-fonts.md](docs/design/04-fonts.md) | Fonts, type scale and the font pipeline |
 | [05-implementation-map.md](docs/design/05-implementation-map.md) | What exists today, layers, measured baselines, what is not verified |
+| [06-performance.md](docs/design/06-performance.md) | Every memory and speed optimization, the reason for each, measurements, rejected experiments |
 
 The roadmap (milestones M0 to M6) is in section 6 of
 [02-architecture.md](docs/design/02-architecture.md#6-milestones); current status per milestone is in

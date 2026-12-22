@@ -11,6 +11,7 @@ selection.
 | [03-ux-spec.md](03-ux-spec.md) | Provisioning flow, dashboard IA, components, states, motion, accessibility |
 | [04-fonts.md](04-fonts.md) | Which fonts the Tab5 toolchain has, what is missing, recommended type scale and font pipeline |
 | [05-implementation-map.md](05-implementation-map.md) | What exists in the repo, layer and component map, entity-to-UI-to-call table, measured baselines, milestone status |
+| [06-performance.md](06-performance.md) | Every memory and speed optimization, why it was done, what it measured, what was tried and dropped, how to reproduce |
 
 ## Interactive mockups
 
