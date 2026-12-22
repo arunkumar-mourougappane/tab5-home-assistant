@@ -4,6 +4,6 @@
   "description": "Build-time tools that turn fonts and SVG icon paths into LVGL C sources",
   "dependencies": {
     "lv_font_conv": "^1.5.3",
-    "sharp": "^0.34.0"
+    "sharp": "^0.35.5"
   }
 }
