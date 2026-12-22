@@ -49,6 +49,7 @@ gallery/                On-device test bench, builds as env:gallery. Not the pro
                         live drivers for the thermostat, lamp and media sheets (ThermoHooks, LampHooks, MediaHooks)
   home.*                Home screen: room cards, the room modal (Room / Devices / Scenes), the status ribbon and its details card, offline veil
   clock.*               Clock screen on lv_layer_top(): time, date, weather row; drifts to avoid burn-in; a touch wakes it and is swallowed
+                        (-DCLOCK_CACHE=1|2, off: the time label cached as an image, measured, not worth it: 06-performance §6.1)
   scenes.*              Asset checks, motion variants, scene list
   main.cpp              Runner: cycles scenes, logs fps / heap over serial
 

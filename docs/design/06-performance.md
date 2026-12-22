@@ -121,6 +121,7 @@ Rejected, speed:
 | `-O2`, `-O3` for LVGL (it is built with `-Os`) | home 145.6 against 145.2 ms, clock 171 against 174 ms | No effect on render time; not worth the code size |
 | LVGL's two software draw units across both cores (`LV_USE_OS` FreeRTOS, `LV_DRAW_SW_DRAW_UNIT_CNT 2`) | 55 / 80 / 74 / 55 / 89 ms against 34 / 49 / 52 / 34 / 54, and 14 KB less internal RAM | Slower; the cause was not looked into (shared PSRAM and task hand-off are candidates) |
 | Strips in PSRAM | see section 3 | Slower |
+| Cache the clock's time label as an image (`-DCLOCK_CACHE`) | clock 57.4 to 52.7 (RGB565) or 49.7 ms (A8) | Gain too small to matter; see section 6.1 |
 
 ## 5. Memory layouts compared (before the flush work)
 
@@ -162,9 +163,30 @@ Reading it:
 - **Not a bottleneck:** the flush (19 ms, in the other task), waiting for it (`wait_for_flushing`, 1.4 ms) and style/layout work.
 
 What that suggests, not done: the clock only changes once a minute, so its real cost is the redraw of the digits that changed,
-not the full redraw measured here; which lamp-sheet widgets cause its 1730 blend calls was not traced. Caching the clock's
-digits is the obvious change if it is ever needed. Neither would be seen on the panel today (a full redraw is 34 to 55 ms, about three frames at 60 Hz), so they are listed here,
-not scheduled.
+not the full redraw measured here; which lamp-sheet widgets cause its 1730 blend calls was not traced. Neither would be seen
+on the panel today (a full redraw is 34 to 55 ms, about three frames at 60 Hz), so they are listed here, not scheduled.
+Caching the clock's digits was tried (section 6.1).
+
+### 6.1 Clock digit cache, tried
+
+`-DCLOCK_CACHE=1|2` (`gallery/clock.cpp`, off by default) draws the big time label once per minute into an image with
+`lv_snapshot_take` (variant 1: opaque RGB565 on the clock's black; variant 2: an A8 mask recoloured to the text colour) and
+makes the label draw nothing. Full-screen clock redraws, ms, same build as the default plus the flag:
+
+| Variant | Clock refresh | Render | Cache size (PSRAM) | Against no cache |
+|---|---|---|---|---|
+| none (default) | 57.4 | 37.6 | 0 | |
+| RGB565 | 52.7 | 32.5 | 314 KB | 4.7 ms, 8 % |
+| A8 | 49.7 | 30.0 | 157 KB | 7.7 ms, 13 % |
+
+Home (34.1 / 34.3 / 34.3) was untouched, and the internal heap was unchanged (low 116 KB against 110 KB, within run noise).
+It helps less than the 18.5 ms glyph figure suggests: the cached image is still a 686 x 235 blend every frame, and the profiled
+glyph time includes the profiler's own overhead (home goes from 34 to 59 ms with the hooks). Not profiled with the cache on,
+so how much of the remaining 30 ms is the image blit is not known. Not checked on the panel: the drift that moves the clock
+against burn-in (the image is a child of the same group as the label, so it should move with it), and the invalid-time case.
+
+Verdict: not enabled. 8 ms off a frame nobody sees, once a minute, for 157 KB of PSRAM and a second code path. It stays in the
+tree behind the flag so the numbers can be reproduced.
 
 ## 7. Not measured
 
