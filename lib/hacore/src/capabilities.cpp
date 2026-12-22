@@ -2,6 +2,8 @@
 
 #include <ArduinoJson.h>
 
+#include "json_alloc.h"
+
 #include <algorithm>
 
 namespace hacore {
@@ -159,7 +161,7 @@ bool capabilities_of(const std::string& id, const std::string& state, JsonObject
 
 bool parse_states_message(const char* json, std::vector<Capabilities>& out) {
   if (!json) return false;
-  JsonDocument filter, outer, doc;
+  PsDoc filter, outer, doc;
   // Only the attributes fill() reads; everything else in a 200 KB reply is skipped as it is read.
   JsonObject e = filter[0].to<JsonObject>();
   e["entity_id"] = true;

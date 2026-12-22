@@ -32,7 +32,7 @@ bool StateStore::apply_event(const char* msg, std::vector<std::string>* changed)
   while (*msg == ' ' || *msg == '\n' || *msg == '\r' || *msg == '\t') msg++;
   if (*msg != '{') return false;
 
-  JsonDocument filter, doc;
+  PsDoc filter, doc;
   filter["type"] = true;
   JsonObject ev = filter["event"].to<JsonObject>();
   ev["a"]["*"]["s"] = true;

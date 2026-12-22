@@ -2,6 +2,8 @@
 
 #include <ArduinoJson.h>
 
+#include "json_alloc.h"
+
 namespace hacore {
 namespace {
 
@@ -25,7 +27,7 @@ bool load(const char* json, char want, JsonDocument& doc, JsonDocument& filter) 
 // the filtered list or object; false when the text is not a successful reply.
 bool load_message(const char* json, JsonDocument& filter, JsonDocument& doc, JsonVariantConst& payload) {
   if (!json || first(json) != '{') return false;
-  JsonDocument outer;
+  PsDoc outer;
   outer["success"] = true;
   outer["result"].set(filter);
   if (deserializeJson(doc, json, DeserializationOption::Filter(outer))) return false;
@@ -115,21 +117,21 @@ void take_entities(JsonVariantConst v, Registry& r) {
 }  // namespace
 
 bool parse_areas(const char* json, Registry& r) {
-  JsonDocument filter, doc;
+  PsDoc filter, doc;
   fill_filter_areas(filter);
   if (!load(json, '[', doc, filter)) return false;
   take_areas(doc, r);
   return true;
 }
 bool parse_devices(const char* json, Registry& r) {
-  JsonDocument filter, doc;
+  PsDoc filter, doc;
   fill_filter_devices(filter);
   if (!load(json, '[', doc, filter)) return false;
   take_devices(doc, r);
   return true;
 }
 bool parse_entities_for_display(const char* json, Registry& r) {
-  JsonDocument filter, doc;
+  PsDoc filter, doc;
   fill_filter_entities(filter);
   if (!load(json, '{', doc, filter)) return false;
   take_entities(doc, r);
@@ -138,7 +140,7 @@ bool parse_entities_for_display(const char* json, Registry& r) {
 
 // A filter keeps an empty list as `[]` and turns a wrong-shaped `result` into null, so a missing array is a failure.
 bool parse_areas_message(const char* json, Registry& r) {
-  JsonDocument filter, doc;
+  PsDoc filter, doc;
   JsonVariantConst p;
   fill_filter_areas(filter);
   if (!load_message(json, filter, doc, p) || !p.is<JsonArrayConst>()) return false;
@@ -146,7 +148,7 @@ bool parse_areas_message(const char* json, Registry& r) {
   return true;
 }
 bool parse_devices_message(const char* json, Registry& r) {
-  JsonDocument filter, doc;
+  PsDoc filter, doc;
   JsonVariantConst p;
   fill_filter_devices(filter);
   if (!load_message(json, filter, doc, p) || !p.is<JsonArrayConst>()) return false;
@@ -154,7 +156,7 @@ bool parse_devices_message(const char* json, Registry& r) {
   return true;
 }
 bool parse_entities_message(const char* json, Registry& r) {
-  JsonDocument filter, doc;
+  PsDoc filter, doc;
   JsonVariantConst p;
   fill_filter_entities(filter);
   if (!load_message(json, filter, doc, p) || !p.is<JsonObjectConst>()) return false;

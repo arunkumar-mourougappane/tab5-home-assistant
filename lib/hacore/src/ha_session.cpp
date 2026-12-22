@@ -2,6 +2,8 @@
 
 #include <ArduinoJson.h>
 
+#include "json_alloc.h"
+
 #include <cmath>
 #include <cstring>
 
@@ -116,7 +118,7 @@ void HaSession::send_forecast_subscribe() {
 // {"id":N,"type":"event","event":{"type":"daily","forecast":[{"datetime":..,"temperature":52,"templow":38,..},..]}}: the first
 // entry is today's.
 void HaSession::apply_forecast(const char* msg, size_t len) {
-  JsonDocument filter, doc;
+  PsDoc filter, doc;
   filter["event"]["forecast"][0]["temperature"] = true;
   filter["event"]["forecast"][0]["templow"] = true;
   if (deserializeJson(doc, msg, len, DeserializationOption::Filter(filter))) return;
@@ -189,7 +191,7 @@ void HaSession::tick() {
 void HaSession::on_message(const char* msg, size_t len) {
   if (!msg || (state_ != SessionState::Auth && state_ != SessionState::Subscribing && state_ != SessionState::Live)) return;
 
-  JsonDocument filter, doc;
+  PsDoc filter, doc;
   filter["type"] = true;
   filter["id"] = true;
   filter["success"] = true;

@@ -10,6 +10,8 @@
 // HA 2026.6.3 from both a Python client and the Tab5.
 #include <ArduinoJson.h>
 
+#include "json_alloc.h"
+
 #include <map>
 #include <string>
 #include <vector>
@@ -23,7 +25,7 @@ const std::vector<const char*>& stored_attributes();
 
 struct EntityState {
   std::string state;
-  JsonDocument attrs;
+  PsDoc attrs;
 };
 
 class StateStore {
