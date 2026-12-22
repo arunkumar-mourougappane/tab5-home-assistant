@@ -29,6 +29,9 @@
 #include "light_view.h"
 #include "media_view.h"
 #include "fast_flush.h"
+#ifdef LVGL_PROFILE
+#include "lv_prof.h"
+#endif
 #include "lv_port.h"
 #include "profile_store.h"
 #include "provision.h"
@@ -567,8 +570,14 @@ void perf() {
   };
   auto full = [&](const char* what) {
     lv_port_stats_reset();
+#ifdef LVGL_PROFILE
+    prof_reset();
+#endif
     for (int i = 0; i < 10; i++) { lv_obj_invalidate(lv_screen_active()); lv_refr_now(nullptr); }
     report(what);
+#ifdef LVGL_PROFILE
+    prof_dump(what, 10);
+#endif
   };
   auto step = [&](uint32_t ms) { stage++; t_next = millis() + ms; };
   switch (stage) {

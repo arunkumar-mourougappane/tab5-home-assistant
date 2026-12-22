@@ -14,6 +14,18 @@
 #define LV_USE_STDLIB_STRING  LV_STDLIB_CLIB
 #define LV_USE_STDLIB_SPRINTF LV_STDLIB_CLIB
 
+/* -DLVGL_PROFILE: time every LVGL function that has profiler macros (gallery/prof.cpp, prof_dump in the perf run). */
+#ifdef LVGL_PROFILE
+#define LV_USE_PROFILER 1
+#define LV_PROFILER_INCLUDE "lv_prof.h"
+#define LV_PROFILER_DRAW 1
+#define LV_PROFILER_REFR 1
+#define LV_PROFILER_STYLE 1
+#define LV_PROFILER_LAYOUT 1
+#define LV_PROFILER_FONT 1
+#define LV_PROFILER_DECODER 1
+#endif
+
 #define LV_DEF_REFR_PERIOD 10   /* ms between refresh attempts; frame rate is limited by render time */
 #define LV_DEF_INDEV_READ_PERIOD 10
 #define LV_DRAW_BUF_ALIGN 64
