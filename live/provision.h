@@ -13,7 +13,7 @@
 #include "capabilities.h"
 #include "profile.h"
 #include "registry.h"
-#include "secrets.h"
+#include "common.h"
 #include "selection.h"
 #include "url.h"
 #include "ha_fetch.h"
@@ -25,11 +25,11 @@ namespace live {
 inline bool provision(hacore::Profile& out) {
   using namespace hacore;
   HaUrl u;
-  if (!parse_ha_url(HA_URL, u) || u.tls) return false;
+  if (!parse_ha_url(creds().url, u) || u.tls) return false;
   Registry reg;
   std::vector<Capabilities> states;
   const uint32_t t0 = millis();
-  if (hows::fetch_registries(u, HA_TOKEN, reg, &states).error != HaTestError::None) return false;
+  if (hows::fetch_registries(u, creds().token, reg, &states).error != HaTestError::None) return false;
   const std::vector<Candidate> cands = suggest(reg, states);
   std::vector<std::string> chosen;
   for (const Candidate& c : cands) if (c.hide == Hide::None) chosen.push_back(c.id);

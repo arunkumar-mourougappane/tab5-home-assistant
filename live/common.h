@@ -10,25 +10,43 @@
 
 #include "capabilities.h"
 #include "ha_client.h"
+#ifdef DEV_SECRETS
 #include "secrets.h"
+#endif
 #include "url.h"
 #include "ws_client.h"
 
 namespace live {
+
+// The Wi-Fi and Home Assistant details this run uses. A panel build (no DEV_SECRETS) fills it from the saved device configuration at
+// start-up (home_main.cpp); the development builds start with the ones in .env, through include/secrets.h, and have no use for the saved ones.
+struct Creds {
+  std::string ssid, pass, url, token;
+};
+inline Creds& creds() {
+  static Creds c = [] {
+    Creds d;
+#ifdef DEV_SECRETS
+    d = {WIFI_SSID_VALUE, WIFI_PASS_VALUE, HA_URL, HA_TOKEN};
+#endif
+    return d;
+  }();
+  return c;
+}
 
 // One get_states over a bare WsClient; `pick` chooses among the parsed entities. (Provisioning will store the id instead.)
 // The id is not logged.
 inline bool find_entity(std::string& id, bool (*pick)(const hacore::Capabilities&), hacore::Capabilities* caps = nullptr) {
   using namespace hacore;
   HaUrl u;
-  if (!parse_ha_url(HA_URL, u) || u.tls) return false;
+  if (!parse_ha_url(creds().url, u) || u.tls) return false;
   WiFiClient tcp;
   hows::WsClient ws;
   enum { AUTH, STATES, DONE } step = AUTH;
   bool found = false;
   ws.on_message([&](const char* m, size_t) {
     if (step == AUTH) {
-      if (strstr(m, "auth_required")) ws.send_text(String("{\"type\":\"auth\",\"access_token\":\"") + HA_TOKEN + "\"}");
+      if (strstr(m, "auth_required")) ws.send_text(String("{\"type\":\"auth\",\"access_token\":\"") + creds().token.c_str() + "\"}");
       else if (strstr(m, "\"auth_ok\"")) { ws.send_text("{\"id\":1,\"type\":\"get_states\"}"); step = STATES; }
       else if (strstr(m, "auth_invalid")) step = DONE;
     } else if (step == STATES) {
@@ -54,7 +72,7 @@ inline bool wifi_up(uint32_t timeout_ms = 30000) {
   const uint32_t t0 = millis();
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
-  WiFi.begin(WIFI_SSID_VALUE, WIFI_PASS_VALUE);
+  WiFi.begin(creds().ssid.c_str(), creds().pass.empty() ? nullptr : creds().pass.c_str());
   while (WiFi.status() != WL_CONNECTED && millis() - t0 < timeout_ms) delay(100);
   if (WiFi.status() != WL_CONNECTED) { Serial.println("[live] wifi did not connect in 30 s; the client will keep trying"); return false; }
   Serial.printf("[live] wifi up in %u ms\n", (unsigned)(millis() - t0));

@@ -35,7 +35,9 @@
 #include "lv_port.h"
 #include "profile_store.h"
 #include "provision.h"
-#include "secrets.h"
+#include "setup_mode.h"
+#include "commit.h"
+#include "device_config.h"
 #include "sheets.h"
 #include "tile_view.h"
 #include "weather_view.h"
@@ -46,7 +48,16 @@ using namespace hacore;
 namespace {
 
 hows::HaClient g_client;
+bool g_setup = false;                  // running setup mode instead of the dashboard
+bool g_halted = false;                 // stopped at start-up with a message on the screen: LVGL was never started
 hows::FsStorage g_fs;
+// STORE_PREFIX keeps a test build's files ("p.profile.a", ...) apart from the ones the panel's real build uses.
+#ifdef STORE_PREFIX
+hacore::PrefixStorage g_prefixed(g_fs, STORE_PREFIX);
+hacore::Storage& g_store = g_prefixed;
+#else
+hacore::Storage& g_store = g_fs;
+#endif
 Profile g_profile;
 lv_obj_t* g_root = nullptr;
 std::map<std::string, int> g_index;     // entity id -> index in the profile
@@ -327,7 +338,7 @@ void settings_changed(const HomeSettings& s) {
 }
 void settings_closed() {
   StoreInfo saved;
-  Serial.printf("[live] settings saved: %d (start=%s dim=%d s brightness=%d%%)\n", profile_save(g_fs, g_profile, &saved), g_profile.panel.start.c_str(), g_profile.panel.dim_after_s, g_profile.panel.brightness);
+  Serial.printf("[live] settings saved: %d (start=%s dim=%d s brightness=%d%%)\n", profile_save(g_store, g_profile, &saved), g_profile.panel.start.c_str(), g_profile.panel.dim_after_s, g_profile.panel.brightness);
 }
 void on_settings() {
   HomeSettings now;
@@ -418,7 +429,7 @@ void selftest() {
     const int idx = first_of(Kind::Light, true);
     if (w == 0 && idx >= 0) { home_open_room(home_room_of(idx)); open_sheet(idx); Serial.println("[live] selftest: Wi-Fi off for 10 s with a sheet open"); w_at = millis() + 4000; w = 1; t_next = w_at; return; }
     if (w == 1) { heap("before wifi off"); WiFi.disconnect(false); w_at = millis(); w = 2; t_next = millis() + 10000; return; }
-    if (w == 2) { heap("wifi off"); WiFi.begin(WIFI_SSID_VALUE, WIFI_PASS_VALUE); w = 3; t_next = millis() + 100; return; }
+    if (w == 2) { heap("wifi off"); WiFi.begin(live::creds().ssid.c_str(), live::creds().pass.c_str()); w = 3; t_next = millis() + 100; return; }
     if (w == 3) {
       if (!g_client.status().live) { t_next = millis() + 200; return; }
       Serial.printf("[live] selftest: live again %u ms after Wi-Fi was restored\n", (unsigned)(millis() - w_at - 10000));
@@ -481,11 +492,34 @@ void setup() {
   heap("boot");
   rtc_restore();
 
+  const bool mounted = g_fs.begin();
+#ifndef DEV_SECRETS
+  {   // The Wi-Fi and Home Assistant details come from the flash. A panel that has none is a new one: setup mode, until a phone has saved them.
+    DeviceConfig cfg;
+    const LoadStatus cs = mounted ? config_load(g_store, cfg) : LoadStatus::Missing;
+    Serial.printf("[live] device configuration: load=%d\n", (int)cs);
+    if (cs == LoadStatus::TooNew) {
+      Serial.println("[live] the saved configuration is from newer firmware: leaving it alone");
+      M5.Display.fillScreen(0x0D1017u);
+      M5.Display.setTextColor(0xEEF1F6u);
+      M5.Display.setTextSize(3);
+      M5.Display.drawString("The saved settings are from newer firmware", 40, 40);
+      g_halted = true;
+      return;
+    }
+    if (cs != LoadStatus::Ok || !config_complete(cfg)) {
+      Serial.println("[live] no Wi-Fi and Home Assistant details: setup mode");
+      g_setup = live::setup_mode::begin(g_store);
+      g_halted = !g_setup;
+      return;   // loop() runs the setup mode until a commit restarts the panel
+    }
+    live::creds() = {cfg.wifi_ssid, cfg.wifi_pass, cfg.ha_url, cfg.ha_token};
+  }
+#endif
   live::wifi_up();
   configTzTime(TZ_POSIX, "pool.ntp.org", "time.nist.gov");   // the clock screen; the sync arrives a second or two after Wi-Fi
-  const bool mounted = g_fs.begin();
   StoreInfo info;
-  LoadStatus ls = mounted ? profile_load(g_fs, g_profile, &info) : LoadStatus::Missing;
+  LoadStatus ls = mounted ? profile_load(g_store, g_profile, &info) : LoadStatus::Missing;
   Serial.printf("[live] storage mounted=%d load=%d generation=%u\n", mounted, (int)ls, (unsigned)info.generation);
 #ifdef REPROVISION   // one-off: build from Home Assistant even when a profile is saved (for example a leftover from env:storetest)
   if (ls == LoadStatus::Ok) { Serial.println("[live] REPROVISION: ignoring the saved profile"); ls = LoadStatus::Missing; g_profile = Profile{}; }
@@ -499,7 +533,7 @@ void setup() {
     while (!live::provision(g_profile) && ++tries < 5) delay(2000);
     if (g_profile.entities.empty()) { Serial.println("[live] FAIL could not build a profile"); M5.Display.drawString("Could not reach Home Assistant", 40, 100); return; }
     StoreInfo saved;
-    Serial.printf("[live] profile save: %d (%u entities)\n", mounted && profile_save(g_fs, g_profile, &saved), (unsigned)g_profile.entities.size());
+    Serial.printf("[live] profile save: %d (%u entities)\n", mounted && profile_save(g_store, g_profile, &saved), (unsigned)g_profile.entities.size());
   } else if (ls == LoadStatus::TooNew) {
     Serial.println("[live] profile is from newer firmware: using it, not overwriting");
   }
@@ -509,7 +543,7 @@ void setup() {
     if (live::find_entity(id, [](const Capabilities& c) { return c.entity_id.rfind("weather.", 0) == 0 && c.state != "unavailable"; })) {
       g_profile.panel.weather = id;
       StoreInfo saved;
-      Serial.printf("[live] weather entity found; profile save: %d\n", mounted && profile_save(g_fs, g_profile, &saved));
+      Serial.printf("[live] weather entity found; profile save: %d\n", mounted && profile_save(g_store, g_profile, &saved));
     } else {
       Serial.println("[live] no weather entity");
     }
@@ -542,7 +576,7 @@ void setup() {
   update_weather();
   const uint32_t t0 = millis();
   g_client.set_forecast_entity(g_weather_id);
-  Serial.printf("[live] client begin: %s\n", g_client.begin(HA_URL, HA_TOKEN, ids) ? "ok" : "FAIL");
+  Serial.printf("[live] client begin: %s\n", g_client.begin(live::creds().url, live::creds().token, ids) ? "ok" : "FAIL");
   Serial.printf("[live] home built, %u entities, %d objects, %u ms\n", (unsigned)ids.size(), ui_count(lv_screen_active()), (unsigned)(millis() - t0));
   heap("home shown");
   if (g_profile.panel.start == "clock") { clock_show(); Serial.println("[live] start screen: clock"); }
@@ -623,6 +657,8 @@ void perf() {
 #endif
 
 void loop() {
+  if (g_setup) { live::setup_mode::poll(); delay(1); return; }
+  if (g_halted) { delay(100); return; }
   M5.update();
   lv_timer_handler();
   if (!g_profile.entities.empty() && g_root) {
