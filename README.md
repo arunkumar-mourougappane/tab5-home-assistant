@@ -62,7 +62,7 @@ pio run -e live_home             # build the new home screen app
 pio run -e live_home -t upload   # flash it
 pio run -e live_home_selftest -t upload   # scripted walk-through, sends nothing to Home Assistant
 pio run -e live_home_clock -t upload      # starts on the clock screen
-PERF_FLAGS="-DSTRIP_ROWS=36 -DLVGL_PSRAM -DFAST_FLUSH -DFLUSH_TASK -DFAST_PPA" pio run -e live_perf -t upload   # frame-time benchmark, see docs/design/06-performance.md
+PERF_FLAGS="-DSTRIP_ROWS=36 -DLVGL_PSRAM -DJSON_PSRAM -DNEW_PSRAM -DTASK_PSRAM -DFAST_FLUSH -DFLUSH_TASK -DFAST_PPA" pio run -e live_perf -t upload   # frame-time benchmark, see docs/design/06-performance.md
 
 pio run -e probe                 # build the M1 spike
 pio run -e probe -t upload       # flash it

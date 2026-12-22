@@ -23,7 +23,7 @@ things out of internal RAM, and most of the speed work is about the flush path.
 live and sends nothing. The layout is chosen with `PERF_FLAGS`:
 
 ```
-PERF_FLAGS="-DSTRIP_ROWS=36 -DLVGL_PSRAM -DFAST_FLUSH -DFLUSH_TASK -DFAST_PPA" pio run -e live_perf -t upload
+PERF_FLAGS="-DSTRIP_ROWS=36 -DLVGL_PSRAM -DJSON_PSRAM -DNEW_PSRAM -DTASK_PSRAM -DFAST_FLUSH -DFLUSH_TASK -DFAST_PPA" pio run -e live_perf -t upload
 ```
 
 It forces ten full-screen redraws (`lv_obj_invalidate` plus `lv_refr_now`) of five screens (home, the biggest room with 16 tiles,
@@ -46,12 +46,16 @@ every measurement).
 | 4 | Pre-rendered gradient strips for the sliders (`ui_strip`, `ui_strip_fill`) | A hue, saturation or colour-temperature track is a gradient that is the same until the hue changes. It is drawn once into a buffer and shown as an image, and only refilled when the hue moves, instead of being computed with every redraw | Earlier work; not re-measured here |
 | 5 | Icons as 111 A8 (alpha only) images, one colour chosen at draw time; fonts as 4 bpp bitmaps with a limited glyph set, uncompressed | One bitmap per icon serves every colour and state; the glyph subset keeps the fonts small (see `04-fonts.md`) | Earlier work; sizes in `04-fonts.md` |
 | 6 | The offline veil is a childless box at opacity 60 (24 %) | LVGL allocates an offscreen layer for a container with children at opacity under 255. A box with no children does not | No layer; the text under the veil stays readable (4.7:1 for dim text) |
+| 7 | `-DJSON_PSRAM`: the state store's documents and the documents the message parser reads into are in PSRAM (`lib/hacore/src/json_alloc.h`, `PsDoc`) | Each entity keeps its attributes in a small JSON document (about 0.4 KB, 67 of them) and every message from Home Assistant is parsed into a filter and a document; each piece is below the 4 KB limit, so all of it was in internal RAM. Nothing reads them in a render loop | Internal RAM free 151 to 187 KB, low point 117 to 166 KB; frame time unchanged (section 5.1) |
+| 8 | `-DNEW_PSRAM`: C++ `new` and `delete` in PSRAM (`gallery/new_alloc.cpp`) | The app's `std::string`, `std::vector`, `std::map` and `std::function` objects (entity ids, the state map, the tile lists, the callbacks) allocate through `operator new`, in pieces far below 4 KB. C code (Wi-Fi, lwIP, FreeRTOS) uses `malloc` and is not touched | 187 to 235 KB free, low point 166 to 215 KB; about 0.3 ms (1 %) of frame time |
+| 9 | `-DTASK_PSRAM`: the Home Assistant task's 16 KB stack in PSRAM (`lib/hows/src/ha_client.cpp`, `xTaskCreatePinnedToCoreWithCaps`) | The task only polls a socket and parses JSON, and a stack is an internal-RAM block that nothing else can use | 16 KB; at most 0.2 to 0.8 ms (0.5 to 1.5 %) of frame time, close to the run-to-run noise (about 0.3 ms) |
 
 Rejected, memory:
 
 | Change | What happened | Why not |
 |---|---|---|
 | 24-row strips as the default (tried, then reverted) | Internal RAM low during a Wi-Fi drop went from 30-32 KB to 84 KB | Full redraws are about 13 % slower (144 to 163 ms home, 166 to 187 ms room): a 1280 x 24 strip needs 30 flush calls instead of 20. Once item 3 freed memory the larger strip was affordable again |
+| The flush task's 4 KB stack in PSRAM | Frame time up 0.5 to 1.8 ms (2 to 3 %: home 34.4 to 34.9, clock 56.9 to 58.0) | The flush task runs for every strip, so its stack is hot, and 4 KB is not worth 2 to 3 % |
 | Draw strips in PSRAM (`-DDRAW_BUF_PSRAM`, 24, 36 or 72 rows) | Internal RAM 331 KB free with a room open, low 293 KB | 2 to 21 % slower than internal 24-row strips depending on size (section 5): the renderer writes into PSRAM. Not needed once item 3 gave 118 KB or more at the low point |
 
 ## 4. Speed: what was done, in the order it was done
@@ -138,7 +142,33 @@ Strip rows 36 unless stated; biggest room (16 entities) open.
 | strips in PSRAM 72, LVGL in PSRAM | 331 KB | 293 KB | 170 / 195 / 193 / 217 / 224 |
 
 The default's full self-test (six sheet kinds, the clock, settings, a lamp edit and a media edit that HA does and does not show,
-a 10 s Wi-Fi drop) had a heap low of 110 KB and was live again 1.8 s after Wi-Fi returned.
+a 10 s Wi-Fi drop) had a heap low of 110 KB and was live again 1.8 s after Wi-Fi returned. That was before items 7 to 9 of section 3;
+the same self-test with them has a heap low of 225 KB and is live again 1.8 s after Wi-Fi returns.
+
+### 5.1 Moving small allocations out of internal RAM
+
+Where the internal RAM went, before items 7 to 9 (the `[live] heap` lines of the self-test build, KB free):
+
+| Point | Free | What happened |
+|---|---|---|
+| boot | 505 | |
+| profile ready | 441 | Wi-Fi (ESP-Hosted) and the profile store: 64 KB |
+| home shown | 206 | LVGL, the two 90 KB strips, the flush and Home Assistant tasks, the tile lists: 235 KB |
+| self-test start | 151, low 117 | the Home Assistant client and the state store: 55 KB, and a 34 KB dip while it connects |
+
+Each step added, same strips and flags, self-test build (KB free / low point), and the benchmark (ms, full redraw: home / room / lamp / thermostat / clock):
+
+| Build | Self-test start | Low | home / room / lamp / thermostat / clock |
+|---|---|---|---|
+| default before | 151 | 117 | 34.2 / 50.8 / 52.2 / 34.1 / 56.2 |
+| + `JSON_PSRAM` | 187 | 166 | 34.1 / 50.6 / 51.9 / 34.0 / 56.8 |
+| + `NEW_PSRAM` | 235 | 215 | 34.4 / 51.0 / 52.6 / 34.4 / 56.9 |
+| + both task stacks in PSRAM (rejected) | 254 | 233 | 34.9 / 52.0 / 53.3 / 34.6 / 58.0 |
+| **+ `TASK_PSRAM`, Home Assistant task only (default)** | **250** | **225** | **34.6 / 51.3 / 53.4 / 34.4 / 56.6** |
+
+The benchmark's heap line at the end: 149 KB free (low 115) before, 250 KB (low 221) after. PSRAM free goes from 30698 to 30596 KB
+(about 100 KB). The self-test passes with all three (rooms, six sheet kinds, a lamp and a media edit with and without HA echoing it,
+the clock, settings, a 10 s Wi-Fi drop that recovers in 1.8 s).
 
 ## 6. Where the render time goes now
 
@@ -192,6 +222,8 @@ tree behind the flag so the numbers can be reproduced.
 
 - The frame rate in use (a finger on a slider, a scrolling list) as opposed to forced full redraws.
 - Whether the LVGL data being behind PSRAM costs more under longer sessions than in these runs of about 100 s.
+- `HaClient::stop()` with the PSRAM stack (it parks the task, then `vTaskDeleteWithCaps`): the app never stops the client, so that path has not run on the device.
+- A profile save (a flash write, with the cache off) while the Home Assistant task and the state store sit in PSRAM: the self-test and the settings sheet ran, but the write was not isolated.
 - The cause of the two-draw-unit slowdown, and whether the rendering slowdown from CPU traffic is the L1 or the L2 cache (section 4.3 shows it is cache loss, not write-back).
 
 ## 8. Reproduce
@@ -200,9 +232,9 @@ tree behind the flag so the numbers can be reproduced.
 # the layout in use
 pio run -e live_home -t upload
 # one layout of the benchmark
-PERF_FLAGS="-DSTRIP_ROWS=36 -DLVGL_PSRAM -DFAST_FLUSH -DFLUSH_TASK -DFAST_PPA" pio run -e live_perf -t upload
+PERF_FLAGS="-DSTRIP_ROWS=36 -DLVGL_PSRAM -DJSON_PSRAM -DNEW_PSRAM -DTASK_PSRAM -DFAST_FLUSH -DFLUSH_TASK -DFAST_PPA" pio run -e live_perf -t upload
 # the same with the per-function profile
-PERF_FLAGS="-DSTRIP_ROWS=36 -DLVGL_PSRAM -DFAST_FLUSH -DFLUSH_TASK -DFAST_PPA -DLVGL_PROFILE" pio run -e live_perf -t upload
+PERF_FLAGS="-DSTRIP_ROWS=36 -DLVGL_PSRAM -DJSON_PSRAM -DNEW_PSRAM -DTASK_PSRAM -DFAST_FLUSH -DFLUSH_TASK -DFAST_PPA -DLVGL_PROFILE" pio run -e live_perf -t upload
 ```
 
 Read the `[perf]` and `[prof]` lines on the serial port (115200). `PERF_FLAGS` must be set (it may be empty); the flags that are

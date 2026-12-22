@@ -42,6 +42,7 @@ tools/assets/           bake_fonts.py (tabular digits) · build_fonts.py · buil
 gallery/                On-device test bench, builds as env:gallery. Not the product.
   lv_port.*             LVGL <-> M5GFX display and touch glue, frame counters; the flush task (FLUSH_TASK)
   lv_alloc.cpp          LVGL's allocator on PSRAM (LVGL_PSRAM)
+  new_alloc.cpp         C++ new/delete on PSRAM (NEW_PSRAM); lib/hacore/src/json_alloc.h does the same for the JSON documents (JSON_PSRAM)
   fast_flush.*          Strip into the panel's frame buffer: CPU copy or PPA rotation (FAST_FLUSH, FAST_PPA), checked against M5GFX
   prof.cpp              Per-function render time behind LVGL's profiler macros (LVGL_PROFILE; hooks in include/lv_prof.h)
   ui.*                  Widget toolkit the real UI reuses (see §3), including sheet_tall, sheet_destroy and pinned sheets
@@ -244,6 +245,7 @@ that change and the software-rotation figure no longer applies to the app.
   | strips in PSRAM 36, LVGL in PSRAM | 331 KB | 293 KB | 183 / 206 / 206 / 227 / 225 |
   | strips in PSRAM 72, LVGL in PSRAM | 331 KB | 293 KB | 170 / 195 / 193 / 217 / 224 |
 
+  Later, `-DJSON_PSRAM -DNEW_PSRAM -DTASK_PSRAM` moved the state store's JSON, the app's C++ allocations and the Home Assistant task's stack to PSRAM too: at self-test start 250 KB free with a low of 225 KB (it was 151 and 117), frame time within about 1 %; the flush task's stack stays internal because in PSRAM it cost 2 to 3 % (06-performance.md section 5.1).
   All of the optimizations, with the reason for each and what was dropped, are in [06-performance.md](06-performance.md). The LVGL allocator costs 1 to 3 % in frame time and frees about 60 KB; strips in PSRAM cost 2 to 21 % depending on their size and free another 120 KB we do not need. A full redraw is flush-bound (about 90 to 97 ms, the CPU push through M5GFX at about 28 MB/s) plus 55 to 130 ms of rendering, and 36-row strips flush about 8 ms faster than 24-row ones (fewer calls). Animations (a room or sheet opening) redraw only what changes: 1 to 5 ms per frame, 110 to 215 frames over the transition, with one full-screen frame (the max, 160 to 250 ms) at the start. The default's full self-test (six sheet kinds, the clock, settings, a lamp edit that HA does not show and one it does, a 10 s Wi-Fi drop) had a heap low of 113 KB and was live again 1.9 s after Wi-Fi returned. Not looked at: whether the screen draws correctly with the strips in PSRAM (nothing was compared on the panel), which is one reason not to use them. Frame rate in use (as opposed to forced full redraws) was not measured, and the media edit was skipped in the last run because every player was off.
 - **Draw speed.** The flush was the larger half of a full redraw: M5GFX's `pushImage` writes the landscape strip into the portrait frame buffer one pixel at a time (about 90 ms per frame), and it ran on the same core and in the same call as the rendering, so the two added up. Three changes, measured with `env:live_perf` (forced full redraws, ms, home / room / lamp sheet / thermostat sheet / clock):
 
