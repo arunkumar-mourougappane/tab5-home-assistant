@@ -88,7 +88,10 @@ void test_sheets_exist_for_the_wired_kinds() {
   TEST_ASSERT_TRUE(kind_has_sheet(Kind::Climate));
   TEST_ASSERT_TRUE(kind_has_sheet(Kind::Light));
   TEST_ASSERT_TRUE(kind_has_sheet(Kind::Media));
-  TEST_ASSERT_FALSE(kind_has_sheet(Kind::Vacuum));
+  TEST_ASSERT_TRUE(kind_has_sheet(Kind::Vacuum));
+  TEST_ASSERT_TRUE(kind_has_sheet(Kind::Humidifier));
+  TEST_ASSERT_TRUE(kind_has_sheet(Kind::Fan));
+  TEST_ASSERT_FALSE(kind_has_sheet(Kind::Plug));
 }
 
 int main() {

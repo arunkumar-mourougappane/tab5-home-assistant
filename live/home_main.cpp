@@ -21,6 +21,7 @@
 #include "climate_view.h"
 #include "config.h"   // TZ_POSIX
 #include "common.h"
+#include "ctl_view.h"
 #include "fs_storage.h"
 #include "ha_client.h"
 #include "home.h"
@@ -51,6 +52,8 @@ bool g_have_caps = false;
 ClimateView g_cview;
 LightView g_lview;
 MediaView g_mview;
+CtlSheet g_csheet;
+CtlView g_ctlview;
 bool g_have_view = false;
 std::string g_weather_id;               // the clock screen's weather entity, empty for none
 constexpr int kMinIdleS = 30;   // a floor on panel.dim_after_s: the idle timer closes the room and sheet, and someone slow with the screen needs time
@@ -99,6 +102,15 @@ void m_mute(bool mute) { send_media(media_cmd_mute(mute), "mute"); }
 void m_source(int i) { send_media(media_cmd_source(g_active_caps, i), "source"); }
 const MediaHooks kMedia = {m_power, m_play_pause, m_previous, m_next, m_volume, m_volume_step, m_mute, m_source};
 
+void c_cmd(int control, int value) {
+  if (g_active < 0) return;
+  const CtlCall c = ctl_cmd(g_active_caps, g_csheet, control, value);
+  if (c.service.empty()) return;
+  Serial.printf("[live] cmd %s %s %s queued=%d\n", c.domain.c_str(), c.service.c_str(), c.data.c_str(), g_client.call_service(c.domain, c.service, active_id(), c.data));
+}
+const CtlHooks kCtl = {c_cmd};
+bool is_ctl(Kind k) { return k == Kind::Humidifier || k == Kind::Fan || k == Kind::Vacuum; }
+
 // ---- state -> screen --------------------------------------------------------------------------------------------
 // Feed the open sheet from the store. `status` is the connection as the header shows it.
 void apply_sheet(const hows::HaClient::Status& st) {
@@ -109,6 +121,7 @@ void apply_sheet(const hows::HaClient::Status& st) {
   if (g_client.read(pe.id, e, &c)) {
     if (pe.kind == Kind::Climate && climate_view(c, e.attrs.as<JsonObjectConst>(), g_cview)) { g_active_caps = c; g_have_view = true; }
     if (pe.kind == Kind::Light && light_view(c, e.attrs.as<JsonObjectConst>(), g_lview)) { g_active_caps = c; g_have_view = true; }
+    if (is_ctl(pe.kind) && ctl_sheet(c, g_csheet) && ctl_view(c, g_csheet, e.attrs.as<JsonObjectConst>(), g_ctlview)) { g_active_caps = c; g_have_view = true; }
     if (pe.kind == Kind::Media && media_view(c, e.attrs.as<JsonObjectConst>(), g_mview)) {
       g_active_caps = c;
       g_have_view = true;
@@ -119,6 +132,10 @@ void apply_sheet(const hows::HaClient::Status& st) {
   if (pe.kind == Kind::Climate) {
     thermo_live_status(live::status_text(st), st.live);
     if (g_have_view) thermo_live_apply(g_cview);
+  } else if (is_ctl(pe.kind)) {
+    const bool gone = st.live && g_have_view && !g_ctlview.available;
+    ctl_live_status(gone ? "Device unavailable" : live::status_text(st), st.live && !gone);
+    if (g_have_view) ctl_live_apply(g_ctlview);
   } else if (pe.kind == Kind::Media) {
     const bool gone = st.live && g_have_view && !g_mview.available;
     media_live_status(gone ? "Player unavailable" : live::status_text(st), st.live && !gone);
@@ -247,6 +264,7 @@ void open_sheet(int i) {
   Serial.printf("[live] open sheet kind=%s\n", kind_name(pe.kind));
   if (pe.kind == Kind::Climate) thermo_live_show(g_root, pe.name.c_str(), kThermo, false);
   else if (pe.kind == Kind::Media) media_live_show(g_root, pe.name.c_str(), c, kMedia, false);
+  else if (is_ctl(pe.kind)) { ctl_sheet(c, g_csheet); ctl_live_show(g_root, pe.name.c_str(), c, kCtl, false); }
   else lamp_live_show(g_root, pe.name.c_str(), c, kLamp, false);
   apply_sheet(g_client.status());
   heap("sheet open");
@@ -307,7 +325,7 @@ void selftest() {
     return;
   }
   const int s = step - 2 * chips;   // sheets: open, wait, close, wait; three rounds of lamp then thermostat
-  const int round = s / 12, phase = s % 12;   // per round: a lamp, a thermostat, a media player, each opened and closed
+  const int round = s / 24, phase = s % 24;   // per round: a lamp, thermostat, media player, humidifier, purifier and vacuum, each opened and closed
   if (round >= 3) {
     // The worst case for memory: a sheet is open (about 28 KB) when the connection drops and has to be rebuilt.
     int& w = g_wifi_stage;
@@ -351,7 +369,8 @@ void selftest() {
     t_next = millis() + 60000;
     return;
   }
-  const Kind want = phase < 4 ? Kind::Light : phase < 8 ? Kind::Climate : Kind::Media;
+  static const Kind kOrder[6] = {Kind::Light, Kind::Climate, Kind::Media, Kind::Humidifier, Kind::Fan, Kind::Vacuum};
+  const Kind want = kOrder[phase / 4];
   const int idx = first_of(want, want == Kind::Light);
   if (idx < 0) { Serial.printf("[live] selftest: no %s to open\n", kind_name(want)); step += 4; return; }
   const bool over_room = round == 1;   // the second round opens the sheet over its room's modal

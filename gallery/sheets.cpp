@@ -673,8 +673,9 @@ void scene_sh_thermo_auto(lv_obj_t* root) { t_start_auto = true; run_sheet(root,
 
 // ---- thermostat, live ---------------------------------------------------------------------------------------
 // ---- opening and closing a live sheet over another screen ---------------------------------------------------------
-static int g_live_kind = 0;                  // 0 none, 1 thermostat, 2 lamp, 3 media player
+static int g_live_kind = 0;                  // 0 none, 1 thermostat, 2 lamp, 3 media player, 4 control sheet (humidifier, purifier, vacuum)
 static void media_cleanup();
+static void ctl_cleanup();
 static void (*g_closed_cb)() = nullptr;
 void live_sheet_on_closed(void (*cb)()) { g_closed_cb = cb; }
 bool live_sheet_open() { return g_live_kind != 0; }
@@ -903,6 +904,8 @@ static void live_destroy(void*) {
     l_pending = false;
   } else if (g_live_kind == 3) {
     media_cleanup();
+  } else if (g_live_kind == 4) {
+    ctl_cleanup();
   }
   ui_on_blocked = nullptr;
   if (g_sh) sheet_destroy(g_sh);
@@ -1236,6 +1239,240 @@ void media_live_apply(const hacore::MediaView& v) {
   }
   if (!holding || echo) mp_adopt(v);
   mp_refresh();
+}
+
+
+// ---- humidifier, purifier and vacuum, live: one layout over hacore's CtlSheet ---------------------------------------------------
+// The bookkeeping every live sheet needs, in one place: a veil while offline, a hold after an edit so Home Assistant's old
+// value does not overwrite it, a verdict when it still has not shown the edit, and a note line. The owner supplies what
+// differs: whether the last view matches the edit, how to paint the last view, and how to write the sub line. (The lamp and
+// media sheets above keep their own copies of this.)
+struct LiveCore {
+  bool online = false, pending = false, have_last = false;
+  int kind = 0;                                   // what the pending edit changed (the owner's number)
+  uint32_t hold_until = 0, edit_at = 0, note_until = 0;
+  char note[48] = {};
+  lv_obj_t* veil = nullptr;
+  lv_timer_t* timer = nullptr;
+  const char* verdict = "";
+  bool (*matches)(int kind) = nullptr;
+  void (*adopt)() = nullptr;
+  void (*refresh)() = nullptr;
+  bool (*last_ok)() = nullptr;                    // the last view says the device is there
+};
+static bool lc_note_on(const LiveCore& c) { return c.note_until && (int32_t)(c.note_until - millis()) > 0; }
+static void lc_note(LiveCore& c, const char* text) {
+  snprintf(c.note, sizeof c.note, "%s", text);
+  c.note_until = millis() + T_NOTE_MS;
+  Serial.printf("[sheet] note: %s\n", c.note);
+  if (c.refresh) c.refresh();
+}
+static void lc_edit(LiveCore& c, int kind, uint32_t hold_ms) {
+  if (!c.pending) c.edit_at = millis();
+  c.pending = true;
+  c.kind = kind;
+  c.hold_until = millis() + hold_ms;
+}
+static void lc_tick(lv_timer_t* t) {
+  LiveCore& c = *(LiveCore*)lv_timer_get_user_data(t);
+  if (c.note_until && !lc_note_on(c)) { c.note_until = 0; if (c.refresh) c.refresh(); }
+  if (c.pending && c.online && (int32_t)(c.hold_until - millis()) <= 0) {
+    c.pending = false;
+    if (c.have_last && c.last_ok() && !c.matches(c.kind)) {
+      Serial.printf("[sheet] edit not applied after %u ms: showing what the device reports\n", (unsigned)(millis() - c.edit_at));
+      c.adopt();
+      lc_note(c, c.verdict);
+    }
+  }
+}
+// Call once the sheet is built: adds the veil over its body and starts the timer.
+static void lc_start(LiveCore& c) {
+  c.veil = ui_box(g_sh->sheet, 0, 88, 1280, 392, K_SHEET, 0);
+  lv_obj_set_style_bg_opa(c.veil, 60, 0);   // dims, and the text under it stays readable (4.7:1 for dim text)
+  lv_obj_add_flag(c.veil, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(c.veil, [](lv_event_t* e) { lc_note(*(LiveCore*)lv_event_get_user_data(e), "Not sent: no connection"); }, LV_EVENT_CLICKED, &c);
+  c.timer = lv_timer_create(lc_tick, 250, &c);
+}
+static void lc_stop(LiveCore& c) {
+  if (c.timer) lv_timer_delete(c.timer);
+  c.timer = nullptr;
+  c.veil = nullptr;
+  c.pending = false;
+}
+static void lc_status(LiveCore& c, const char* text, bool online) {
+  if (!g_sh || !c.veil) return;
+  if (online != c.online) {
+    c.online = online;
+    if (online) lv_obj_add_flag(c.veil, LV_OBJ_FLAG_HIDDEN);
+    else {
+      lv_obj_remove_flag(c.veil, LV_OBJ_FLAG_HIDDEN);
+      c.pending = false;   // an edit that was not sent is gone
+      c.hold_until = 0;
+      if (c.have_last) c.adopt();
+    }
+  }
+  live_status(g_sh, text ? text : "Connected", online);
+  if (c.refresh) c.refresh();
+}
+// After the owner has stored the new view: end the hold when it shows the edit, and paint unless a hold is still waiting for it.
+static void lc_applied(LiveCore& c, bool available) {
+  c.have_last = true;
+  const bool holding = (int32_t)(c.hold_until - millis()) > 0;
+  const bool echo = available && c.matches(c.kind);
+  if (holding && c.pending && echo) {
+    Serial.printf("[sheet] echo after %u ms\n", (unsigned)(millis() - c.edit_at));
+    c.hold_until = 0;
+    c.pending = false;
+  }
+  if (!holding || echo) c.adopt();
+  if (c.refresh) c.refresh();
+}
+
+static LiveCore cc;
+static CtlHooks cc_hk;
+static hacore::Capabilities cc_caps;
+static hacore::CtlSheet cc_sheet;
+static hacore::CtlView cc_last;
+static lv_obj_t* cc_w[8];                          // the widget of each control
+static int cc_on = 0;                              // the power button's state as shown
+static std::vector<std::string> cc_labels[2];      // choice texts, kept alive for the group
+static Item cc_items[2][16];
+
+static bool cc_ok() { return cc.have_last && cc_last.available; }
+static void cc_refresh() {
+  if (!g_sh) return;
+  if (lc_note_on(cc)) { lv_label_set_text(g_sh->sub, cc.note); lv_obj_set_style_text_color(g_sh->sub, K_CORAL, 0); return; }
+  lv_obj_set_style_text_color(g_sh->sub, K_DIM, 0);
+  lv_label_set_text(g_sh->sub, !cc.have_last ? "Waiting for data" : cc_last.sub.c_str());
+}
+static int cc_index(const char* key) {
+  for (size_t i = 0; i < cc_sheet.controls.size(); i++) if (cc_sheet.controls[i].key == key) return (int)i;
+  return -1;
+}
+static void cc_paint_power(bool on, lv_color_t accent) {
+  const int i = cc_index("power");
+  if (i < 0 || !cc_w[i]) return;
+  cc_on = on;
+  if (on) lv_obj_add_state(cc_w[i], LV_STATE_CHECKED); else lv_obj_remove_state(cc_w[i], LV_STATE_CHECKED);
+  ui_button_set(cc_w[i], on ? "Turn off" : "Turn on", nullptr, on, accent);
+}
+static lv_color_t cc_accent() { return cc_caps.domain == hacore::Domain::Humidifier ? K_SKY : cc_caps.domain == hacore::Domain::Fan ? K_MINT : K_VIOLET; }
+static bool cc_matches(int kind) {
+  if (kind < 0 || (size_t)kind >= cc_last.values.size()) return true;
+  const int v = cc_last.values[kind];
+  if (v == hacore::CtlView::kUnknown) return true;   // not reported: nothing to compare
+  const hacore::CtlSpec& c = cc_sheet.controls[kind];
+  if (c.type == hacore::CtlType::Power) return v == cc_on;
+  if (c.type == hacore::CtlType::Slider) return abs(v - (int)lv_slider_get_value(cc_w[kind])) <= 1;
+  if (c.type == hacore::CtlType::Choice) return v == ui_group_sel(cc_w[kind]);
+  return true;
+}
+static void cc_adopt() {
+  if (!cc_last.available) return;
+  cc_paint_power(cc_last.on, cc_accent());
+  for (size_t i = 0; i < cc_sheet.controls.size() && i < cc_last.values.size(); i++) {
+    const int v = cc_last.values[i];
+    if (v == hacore::CtlView::kUnknown || !cc_w[i]) continue;
+    if (cc_sheet.controls[i].type == hacore::CtlType::Slider) ui_slider_set(cc_w[i], v);
+    else if (cc_sheet.controls[i].type == hacore::CtlType::Choice) ui_group_set(cc_w[i], v, true);
+  }
+}
+static void cc_send(int i, int v) { if (cc_hk.cmd) cc_hk.cmd(i, v); }
+static void cc_power_cb(bool on) {
+  cc_on = on;
+  lc_edit(cc, cc_index("power"), 6000);
+  cc_send(cc_index("power"), on ? 1 : 0);
+  cc_refresh();
+}
+static void cc_slider_press(lv_event_t* e) { lc_edit(cc, (int)(intptr_t)lv_event_get_user_data(e), 6000); }
+static void cc_slider_release(lv_event_t* e) {
+  const int i = (int)(intptr_t)lv_event_get_user_data(e);
+  lc_edit(cc, i, 6000);
+  cc_send(i, (int)lv_slider_get_value(cc_w[i]));
+}
+static void cc_choice_cb(int idx, bool, void* ud) {
+  const int i = (int)(intptr_t)ud;
+  lc_edit(cc, i, 6000);
+  cc_send(i, idx);
+}
+static void cc_action_cb(lv_event_t* e) { cc_send((int)(intptr_t)lv_event_get_user_data(e), 0); }
+
+void ctl_live_show(lv_obj_t* root, const char* name, const hacore::Capabilities& caps, const CtlHooks& hooks, bool pinned) {
+  live_pinned = pinned;
+  cc_hk = hooks;
+  cc_caps = caps;
+  cc = LiveCore{};
+  cc.verdict = "Device did not apply that change";
+  cc.matches = cc_matches;
+  cc.adopt = cc_adopt;
+  cc.refresh = cc_refresh;
+  cc.last_ok = cc_ok;
+  cc_last = hacore::CtlView{};
+  for (lv_obj_t*& w : cc_w) w = nullptr;
+  cc_on = 0;
+  g_npwr = 0;
+  hacore::ctl_sheet(caps, cc_sheet);
+  const lv_color_t acc = cc_accent();
+  g_sh = sheet_new(root, cc_sheet.icon.c_str(), acc, name, nullptr, 0, nullptr);
+  live_header(g_sh);
+  lv_obj_t* p = g_sh->panes[0];
+
+  bool right = false;
+  for (const hacore::CtlSpec& c : cc_sheet.controls) if (c.type == hacore::CtlType::Power || c.type == hacore::CtlType::Action) right = true;
+  const int lw = right ? 840 : 1216;
+  int ry = 16, ly = 16, nchoice = 0;
+  for (size_t i = 0; i < cc_sheet.controls.size() && i < 8; i++) {
+    const hacore::CtlSpec& c = cc_sheet.controls[i];
+    switch (c.type) {
+      case hacore::CtlType::Power:
+        cc_w[i] = power_btn(p, 912, ry, 336, 98, false, acc, cc_power_cb);
+        ry += 112;
+        break;
+      case hacore::CtlType::Action:
+        cc_w[i] = ui_button(p, 912, ry, 336, 72, c.label.c_str(), c.icon.c_str(), false, acc, cc_action_cb, (void*)(intptr_t)i);
+        ry += 84;
+        break;
+      case hacore::CtlType::Slider: {
+        cc_w[i] = lslider(p, 32, ly, lw, c.label.c_str(), c.lo, c.hi, (c.lo + c.hi) / 2, acc, nullptr, "%d%%");
+        lv_obj_add_event_cb(cc_w[i], cc_slider_press, LV_EVENT_PRESSED, (void*)(intptr_t)i);
+        lv_obj_add_event_cb(cc_w[i], cc_slider_release, LV_EVENT_RELEASED, (void*)(intptr_t)i);
+        lv_obj_add_event_cb(cc_w[i], cc_slider_release, LV_EVENT_PRESS_LOST, (void*)(intptr_t)i);
+        ly += 112;
+        break;
+      }
+      case hacore::CtlType::Choice: {
+        if (nchoice >= 2) break;
+        ui_label(p, c.label.c_str(), &tab5_inter_b_26, K_DIM, 32, ly);
+        const int n = (int)std::min<size_t>(c.options.size(), 16);
+        cc_labels[nchoice].clear();
+        for (int k = 0; k < n; k++) cc_labels[nchoice].push_back(hacore::ctl_option_label(c.options[k]));
+        for (int k = 0; k < n; k++) cc_items[nchoice][k] = Item{cc_labels[nchoice][k].c_str(), nullptr, nullptr};
+        GroupSpec gs;
+        gs.x = 32; gs.y = ly + 40; gs.w = lw; gs.cols = std::min(n, 4); gs.bh = 76; gs.gx = 12; gs.gy = 12; gs.accent = acc; gs.radius = 16;
+        gs.font = &tab5_inter_b_26;
+        cc_w[i] = ui_group(p, cc_items[nchoice], n, -1, gs, cc_choice_cb, (void*)(intptr_t)i);
+        ly += 40 + ((n + 3) / 4) * 88 + 12;
+        nchoice++;
+        break;
+      }
+    }
+  }
+  lc_start(cc);
+  cc_refresh();
+  g_live_kind = 4;
+  if (!pinned) g_sh->on_closed = live_closed;
+  ctl_live_status("Connecting…", false);
+  sheet_open(g_sh);
+}
+
+static void ctl_cleanup() { lc_stop(cc); }
+
+void ctl_live_status(const char* text, bool online) { lc_status(cc, text, online); }
+
+void ctl_live_apply(const hacore::CtlView& v) {
+  if (!g_sh || !cc.veil) return;
+  cc_last = v;
+  lc_applied(cc, v.available);
 }
 
 // ---- humidifier -----------------------------------------------------------------------------------------------

@@ -2,6 +2,7 @@
 #include <lvgl.h>
 
 #include "climate_view.h"
+#include "ctl_view.h"
 #include "light_view.h"
 #include "media_view.h"
 
@@ -81,3 +82,14 @@ struct MediaHooks {
 void media_live_show(lv_obj_t* root, const char* name, const hacore::Capabilities& caps, const MediaHooks& hooks, bool pinned = true);
 void media_live_apply(const hacore::MediaView& view);
 void media_live_status(const char* text, bool online);
+
+// ---- humidifier, purifier and vacuum sheets on live data ---------------------------------------------------------
+// One layout over hacore's CtlSheet: power, sliders, choices and action buttons as the entity reports them. `control` is an
+// index into the CtlSheet the sheet was built from (hacore::ctl_sheet(caps)); `value` is as in ctl_view.h. Same rules as the
+// lamp: a veil while the session is not live, values held for 6 s after an edit, a verdict when Home Assistant does not show it.
+struct CtlHooks {
+  void (*cmd)(int control, int value);
+};
+void ctl_live_show(lv_obj_t* root, const char* name, const hacore::Capabilities& caps, const CtlHooks& hooks, bool pinned = true);
+void ctl_live_apply(const hacore::CtlView& view);
+void ctl_live_status(const char* text, bool online);

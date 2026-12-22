@@ -87,6 +87,8 @@ TileTap tile_tap(Kind kind, const std::string& id, bool on) {
   }
 }
 
-bool kind_has_sheet(Kind kind) { return kind == Kind::Climate || kind == Kind::Light || kind == Kind::Media; }
+bool kind_has_sheet(Kind kind) {
+  return kind == Kind::Climate || kind == Kind::Light || kind == Kind::Media || kind == Kind::Humidifier || kind == Kind::Fan || kind == Kind::Vacuum;
+}
 
 }  // namespace hacore
