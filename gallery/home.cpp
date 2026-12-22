@@ -305,10 +305,13 @@ void card_destroy(void*) {
 }
 void card_closed(Sheet*) { lv_async_call(card_destroy, nullptr); }
 
+void settings_btn(lv_event_t*) { if (g_hk.settings) g_hk.settings(); }
+
 void open_card(lv_event_t*) {
   if (g_card) return;
   g_card = sheet_new(g_root, "home", K_SKY, "Status", nullptr, 0, nullptr);
   g_card->on_closed = card_closed;
+  ui_button(g_card->sheet, 920, 8, 240, 72, "Settings", "sliders", false, K_SKY, settings_btn, nullptr);   // left of the close button
   lv_obj_add_flag(g_card->status, LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_flag(g_card->dot, LV_OBJ_FLAG_HIDDEN);
   static const char* const names[4] = {"Home Assistant", "Wi-Fi", "Battery", "Screen"};
@@ -319,6 +322,33 @@ void open_card(lv_event_t*) {
   }
   card_values();
   sheet_open(g_card);
+}
+
+// ---- settings ---------------------------------------------------------------------------------------------------------------
+Sheet* g_set;
+HomeSettings g_sv;
+SettingsHooks g_shk;
+lv_obj_t* g_bright_slider;
+constexpr int kDimChoices[5] = {30, 60, 120, 300, 600};
+
+void settings_destroy(void*) {
+  if (!g_set) return;
+  sheet_destroy(g_set);
+  g_set = nullptr;
+  g_bright_slider = nullptr;
+  if (g_shk.closed) g_shk.closed();
+}
+void settings_closed(Sheet*) { lv_async_call(settings_destroy, nullptr); }
+void settings_changed() { if (g_shk.changed) g_shk.changed(g_sv); }
+void start_cb(int idx, bool, void*) { g_sv.start_clock = idx == 1; settings_changed(); }
+void dim_cb(int idx, bool, void*) { if (idx >= 0 && idx < 5) { g_sv.dim_after_s = kDimChoices[idx]; settings_changed(); } }
+void bright_cb(lv_event_t* e) {
+  lv_obj_t* s = lv_event_get_target_obj(e);
+  g_sv.brightness = (int)lv_slider_get_value(s);
+  char b[12];
+  snprintf(b, sizeof b, "%d%%", g_sv.brightness);
+  lv_label_set_text(ui_slider_val(s), b);
+  settings_changed();
 }
 
 void ribbon_build(lv_obj_t* root) {
@@ -569,6 +599,40 @@ void home_link(const HomeLink& link) {
   g_link = link;
   ribbon_update();
 }
+
+void home_open_settings(const HomeSettings& now, const SettingsHooks& hooks) {
+  if (g_set) return;
+  g_sv = now;
+  g_shk = hooks;
+  g_set = sheet_new(g_root, "sliders", K_SKY, "Settings", nullptr, 0, nullptr);
+  sheet_tall(g_set);
+  g_set->on_closed = settings_closed;
+  lv_obj_add_flag(g_set->status, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_add_flag(g_set->dot, LV_OBJ_FLAG_HIDDEN);
+  sheet_sub(g_set, "Changes apply at once and are kept");
+  lv_obj_t* p = g_set->panes[0];
+
+  ui_label(p, "Show at start", &tab5_inter_b_32, K_DIM, 32, 12);
+  static const Item start[2] = {{"Home", nullptr, "home"}, {"Clock", nullptr, nullptr}};
+  GroupSpec a;
+  a.x = 32; a.y = 60; a.w = 600; a.cols = 2; a.bh = 80; a.gx = 12; a.accent = K_SKY; a.radius = 16; a.font = &tab5_inter_b_26;
+  ui_group(p, start, 2, now.start_clock ? 1 : 0, a, start_cb, nullptr);
+
+  ui_label(p, "Dim the screen after", &tab5_inter_b_32, K_DIM, 32, 164);
+  static const Item dim[5] = {{"30 s", nullptr, nullptr}, {"1 min", nullptr, nullptr}, {"2 min", nullptr, nullptr}, {"5 min", nullptr, nullptr}, {"10 min", nullptr, nullptr}};
+  int sel = -1;
+  for (int i = 0; i < 5; i++) if (kDimChoices[i] == now.dim_after_s) sel = i;
+  GroupSpec b;
+  b.x = 32; b.y = 212; b.w = 1216; b.cols = 5; b.bh = 80; b.gx = 12; b.accent = K_SKY; b.radius = 16; b.font = &tab5_inter_b_26;
+  ui_group(p, dim, 5, sel, b, dim_cb, nullptr);
+
+  g_bright_slider = ui_lslider(p, 32, 328, 1216, "Brightness", 10, 100, std::clamp(now.brightness, 10, 100), K_SKY, nullptr, bright_cb, nullptr);
+  lv_obj_send_event(g_bright_slider, LV_EVENT_VALUE_CHANGED, nullptr);
+  g_sv.brightness = std::clamp(now.brightness, 10, 100);
+  sheet_open(g_set);
+}
+void home_close_settings() { if (g_set && !g_set->closed) sheet_close(g_set); }
+bool home_settings_open() { return g_set != nullptr; }
 
 void home_open_status() { open_card(nullptr); }
 void home_close_status() { if (g_card && !g_card->closed) sheet_close(g_card); }

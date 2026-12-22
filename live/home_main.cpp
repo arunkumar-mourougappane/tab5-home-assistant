@@ -11,6 +11,7 @@
 #include <M5Unified.h>
 #include <WiFi.h>
 #include <esp_heap_caps.h>
+#include <esp_sntp.h>
 
 #include <algorithm>
 #include <map>
@@ -62,6 +63,26 @@ bool g_dimmed = false;
 bool g_time_logged = false;
 
 void update_weather();
+
+// The board's RTC keeps UTC. At boot it gives the clock screen the time before Wi-Fi (the system time starts at 1970 otherwise);
+// once SNTP has set the system time, the RTC is written back so the next boot starts close.
+bool g_rtc_used = false, g_rtc_stored = false;
+void rtc_restore() {
+  if (!M5.Rtc.isEnabled()) { Serial.println("[live] rtc: not present"); return; }
+  const auto dt = M5.Rtc.getDateTime();
+  if (dt.date.year < 2024) { Serial.println("[live] rtc: not set yet"); return; }
+  M5.Rtc.setSystemTimeFromRtc();
+  g_rtc_used = true;
+  Serial.printf("[live] rtc: system time from the RTC, year %d\n", (int)dt.date.year);
+}
+void rtc_store() {
+  if (g_rtc_stored || sntp_get_sync_status() != SNTP_SYNC_STATUS_COMPLETED || !M5.Rtc.isEnabled()) return;
+  g_rtc_stored = true;
+  const time_t now = time(nullptr);
+  tm u;
+  gmtime_r(&now, &u);
+  Serial.printf("[live] rtc: written after the sync (it was %s): %d\n", g_rtc_used ? "used at boot" : "not used", M5.Rtc.setDateTime(&u));
+}
 
 void heap(const char* tag) {
   Serial.printf("[live] heap %-16s internal %6u KB (min %u, largest block %u)\n", tag, (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
@@ -231,6 +252,8 @@ void on_wake() {   // a touch hid the clock screen
 void go_idle() {
   home_close_room();
   live_sheet_close();
+  home_close_settings();   // saves the settings
+  home_close_status();
   clock_show();
   set_backlight(true);
   Serial.println("[live] idle: clock screen");
@@ -280,7 +303,30 @@ void on_tap(int i) {
   Serial.printf("[live] tap kind=%s -> %s.%s queued=%d\n", kind_name(pe.kind), t.domain.c_str(), t.service.c_str(), g_client.call_service(t.domain, t.service, pe.id));
 }
 void on_more(int i) { open_sheet(i); }
-const HomeHooks kHome = {on_tap, on_more};
+
+// ---- settings ---------------------------------------------------------------------------------------------------
+void set_backlight(bool dim);
+void settings_changed(const HomeSettings& s) {
+#ifndef PANEL_START   // a build that forces the start screen must not save the forced value
+  g_profile.panel.start = s.start_clock ? "clock" : "home";
+#endif
+  g_profile.panel.dim_after_s = s.dim_after_s;
+  g_profile.panel.brightness = s.brightness;
+  g_bright = s.brightness * 255 / 100;
+  if (!g_dimmed) M5.Display.setBrightness(g_bright);   // the slider shows the change as it moves
+}
+void settings_closed() {
+  StoreInfo saved;
+  Serial.printf("[live] settings saved: %d (start=%s dim=%d s brightness=%d%%)\n", profile_save(g_fs, g_profile, &saved), g_profile.panel.start.c_str(), g_profile.panel.dim_after_s, g_profile.panel.brightness);
+}
+void on_settings() {
+  HomeSettings now;
+  now.start_clock = g_profile.panel.start == "clock";
+  now.dim_after_s = g_profile.panel.dim_after_s;
+  now.brightness = g_profile.panel.brightness;
+  home_open_settings(now, SettingsHooks{settings_changed, settings_closed});
+}
+const HomeHooks kHome = {on_tap, on_more, on_settings};
 
 #ifdef LIVE_SELFTEST
 // Opens each kind of sheet three times and walks every room, logging heap, to catch a leak in the teardown. Sends nothing.
@@ -357,7 +403,7 @@ void selftest() {
       }
       static int d = 0;   // then the status card, three times
       if (d < 6) {
-        if (d % 2 == 0) { home_open_status(); heap("status card open"); } else { home_close_status(); heap("status card closed"); }
+        if (d % 2 == 0) { home_open_status(); on_settings(); heap("settings open"); } else { home_close_settings(); home_close_status(); heap("settings closed"); }
         d++;
         t_next = millis() + 2500;
         return;
@@ -394,6 +440,7 @@ void setup() {
   M5.Display.setRotation(1);
   M5.Display.setBrightness(180);
   heap("boot");
+  rtc_restore();
 
   live::wifi_up();
   configTzTime(TZ_POSIX, "pool.ntp.org", "time.nist.gov");   // the clock screen; the sync arrives a second or two after Wi-Fi
@@ -466,6 +513,7 @@ void loop() {
   lv_timer_handler();
   if (!g_profile.entities.empty() && g_root) {
     clock_tick();
+    rtc_store();
     idle_check();
     push_link();
     if (!g_time_logged && clock_time_valid()) {
