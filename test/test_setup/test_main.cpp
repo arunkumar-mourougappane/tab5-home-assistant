@@ -103,8 +103,7 @@ void test_wifi_and_ha_request_bodies() {
 static const std::vector<std::string> kOffered = {"light.a", "light.b", "scene.c"};
 
 static std::string commit_body(const char* extra = "", const char* selection = "[\"light.a\",\"scene.c\"]") {
-  return std::string("{\"wifi\":{\"ssid\":\"Home\",\"pass\":\"12345678\"},\"ha\":{\"url\":\"http://ha.local:8123\",\"token\":\"") + kToken +
-         "\"},\"selection\":" + selection + extra + "}";
+  return std::string("{\"selection\":") + selection + extra + "}";
 }
 
 void test_a_good_commit_and_its_defaults() {
@@ -133,26 +132,16 @@ void test_commit_refusals() {
   TEST_ASSERT_EQUAL(R(None), (int)parse_commit(commit_body(",\"dim_after_s\":3600").c_str(), kOffered, c));
   TEST_ASSERT_EQUAL(R(DimInvalid), (int)parse_commit(commit_body(",\"dim_after_s\":3601").c_str(), kOffered, c));
   TEST_ASSERT_EQUAL(R(NameTooLong), (int)parse_commit(commit_body((",\"name\":\"" + std::string(41, 'n') + "\"").c_str()).c_str(), kOffered, c));
-  const std::string no_wifi = "{\"ha\":{\"url\":\"http://ha.local\",\"token\":\"" + kToken + "\"},\"selection\":[\"light.a\"]}";
-  TEST_ASSERT_EQUAL(R(BadJson), (int)parse_commit(no_wifi.c_str(), kOffered, c));
-  const std::string https = "{\"wifi\":{\"ssid\":\"Home\"},\"ha\":{\"url\":\"https://ha.example.org\",\"token\":\"" + kToken + "\"},\"selection\":[\"light.a\"]}";
-  TEST_ASSERT_EQUAL(R(UrlHttps), (int)parse_commit(https.c_str(), kOffered, c));
+  TEST_ASSERT_EQUAL(R(BadJson), (int)parse_commit("{}", kOffered, c));   // no selection
+  TEST_ASSERT_EQUAL(R(BadJson), (int)parse_commit(commit_body(",\"name\":5").c_str(), kOffered, c));
+  TEST_ASSERT_EQUAL(R(BadJson), (int)parse_commit(commit_body(",\"start\":true").c_str(), kOffered, c));
 }
 
 void test_a_refused_commit_leaves_the_output_untouched() {
   CommitRequest c;
-  c.ssid = "keep me";
+  c.name = "keep me";
   TEST_ASSERT_EQUAL(R(SelectionUnknown), (int)parse_commit(commit_body("", "[\"nope\"]").c_str(), kOffered, c));
-  TEST_ASSERT_EQUAL_STRING("keep me", c.ssid.c_str());
-}
-
-void test_the_commit_token_comes_back_trimmed() {
-  const std::string body = "{\"wifi\":{\"ssid\":\"Home\"},\"ha\":{\"url\":\"http://ha.local\",\"token\":\"  " + kToken +
-                           "\\r\\n\"},\"selection\":[\"light.a\"]}";
-  CommitRequest c;
-  TEST_ASSERT_EQUAL(R(None), (int)parse_commit(body.c_str(), kOffered, c));
-  TEST_ASSERT_EQUAL_STRING(kToken.c_str(), c.token.c_str());
-  TEST_ASSERT_EQUAL_STRING("", c.pass.c_str());
+  TEST_ASSERT_EQUAL_STRING("keep me", c.name.c_str());
 }
 
 void test_garbage_bodies_are_refused_not_crashed_on() {
@@ -190,7 +179,7 @@ void test_every_code_the_page_can_receive_has_wording_in_the_page() {
   size_t n;
   while ((n = fread(buf, 1, sizeof buf, f)) > 0) page.append(buf, n);
   fclose(f);
-  // The ones a wifi, ha/test or commit body can be refused with (not the selection, name, start and dim codes: the page sends those only in M3c).
+  // The ones a wifi or ha/test body can be refused with (the commit codes get wording with the page's steps 3 and 4).
   for (Reject r : {Reject::SsidEmpty, Reject::SsidTooLong, Reject::SsidBadChars, Reject::PassTooShort, Reject::PassTooLong, Reject::PassBadChars,
                    Reject::UrlInvalid, Reject::UrlHttps, Reject::TokenEmpty, Reject::TokenTooShort, Reject::TokenTooLong, Reject::TokenBadChars}) {
     const std::string key = std::string("\n ") + reject_code(r) + ":[";
@@ -209,7 +198,6 @@ int main() {
   RUN_TEST(test_a_good_commit_and_its_defaults);
   RUN_TEST(test_commit_refusals);
   RUN_TEST(test_a_refused_commit_leaves_the_output_untouched);
-  RUN_TEST(test_the_commit_token_comes_back_trimmed);
   RUN_TEST(test_garbage_bodies_are_refused_not_crashed_on);
   RUN_TEST(test_every_refusal_has_its_own_code_and_a_json_body);
   RUN_TEST(test_every_code_the_page_can_receive_has_wording_in_the_page);

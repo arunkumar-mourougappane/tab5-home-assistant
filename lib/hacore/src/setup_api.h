@@ -43,9 +43,9 @@ Reject validate_ha(const std::string& url, std::string& token, HaUrl* parsed = n
 // Every chosen id must be one the device list offered (`offered`), and at least one must be chosen.
 Reject validate_selection(const std::vector<std::string>& chosen, const std::vector<std::string>& offered);
 
-// POST /api/commit, after the three checks above.
+// POST /api/commit. The Wi-Fi and Home Assistant details are not in it: the panel keeps the ones it has already tested
+// (section 4), so a commit cannot save something that was never tried.
 struct CommitRequest {
-  std::string ssid, pass, url, token;
   std::vector<std::string> selection;
   std::string name;        // panel name, up to 40 bytes
   std::string start;       // "home" or "clock"

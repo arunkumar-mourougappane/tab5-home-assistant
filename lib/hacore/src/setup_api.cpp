@@ -104,24 +104,19 @@ Reject parse_ha_request(const char* body, std::string& url, std::string& token) 
 Reject parse_commit(const char* body, const std::vector<std::string>& offered, CommitRequest& out) {
   PsDoc d;
   if (!body || deserializeJson(d, body)) return Reject::BadJson;
-  if (!d["wifi"]["ssid"].is<const char*>() || !d["ha"]["url"].is<const char*>() || !d["ha"]["token"].is<const char*>()) return Reject::BadJson;
   if (!d["selection"].is<JsonArrayConst>()) return Reject::BadJson;
   CommitRequest r;
-  r.ssid = d["wifi"]["ssid"].as<const char*>();
-  r.pass = d["wifi"]["pass"] | "";
-  r.url = d["ha"]["url"].as<const char*>();
-  r.token = d["ha"]["token"].as<const char*>();
   for (JsonVariantConst v : d["selection"].as<JsonArrayConst>()) {
     if (!v.is<const char*>()) return Reject::BadJson;
     r.selection.push_back(v.as<const char*>());
   }
+  if (!d["name"].isNull() && !d["name"].is<const char*>()) return Reject::BadJson;
+  if (!d["start"].isNull() && !d["start"].is<const char*>()) return Reject::BadJson;
   r.name = d["name"] | "";
   r.start = d["start"] | "home";
   r.dim_after_s = d["dim_after_s"] | 300;
   r.base_generation = d["base_generation"] | 0u;
 
-  if (Reject x = validate_wifi(r.ssid, r.pass); x != Reject::None) return x;
-  if (Reject x = validate_ha(r.url, r.token); x != Reject::None) return x;
   if (Reject x = validate_selection(r.selection, offered); x != Reject::None) return x;
   if (r.name.size() > 40) return Reject::NameTooLong;
   if (r.start != "home" && r.start != "clock") return Reject::StartInvalid;
