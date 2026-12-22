@@ -63,8 +63,10 @@ nothing useful when something fails. Mockup: the five start-up boards of the art
 - **The same HUD as the About easter egg** (section 9a): checks on the left, G, U, N, D, A and M in the centre, bars on the right, a progress
   bar and a status line at the bottom. Plain M5GFX drawing before LVGL starts, as the setup screens are, so it costs no LVGL memory.
 - **Every row is a real stage and ticks when that stage finishes**: display, settings (the saved configuration), radio, Wi-Fi, Home
-  Assistant, profile, devices. The stage in progress shows CONNECTING, JOINING or SIGNING IN. The letters appear in the first second and the
-  words fill in as the checks pass, so the screen is paced by the start, not by a timer. At SYSTEM READY the home screen replaces it.
+  Assistant, profile, devices. The stage in progress shows JOINING or CONNECTING (pulsing, not blinking). The animation does not depend on
+  the stages: G, U, N, D, A and M (large, bold, saturated cyan) appear in the first second and the rest of each word types in on a fixed
+  timeline (about 3 s in all), on a task of its own, so a slow Wi-Fi join never freezes it. The screen is not left before the animation has
+  finished. At SYSTEM READY the home screen replaces it.
 - **It waits until everything is ready, with no time limit** (decided: a start of more than 10 s is fine). The panel does not open the home
   screen with a "Connecting" ribbon, as it does today, while Home Assistant is still unreachable: it stays on the failure card and opens the
   home screen when the link comes up. A panel whose Home Assistant is down for a long time therefore shows the card, not a stale dashboard.
