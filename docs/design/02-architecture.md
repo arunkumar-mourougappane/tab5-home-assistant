@@ -177,7 +177,8 @@ Keep stacks for the network task at 16 KB or more (TLS and JSON), as in the curr
 | LVGL 9 on ESP-IDF with esp_lvgl_port | Best P4 support (PPA, DMA2D, double-buffered DSI) | Leaves Arduino; bigger migration |
 | Stay on M5GFX | No new dependency | You rebuild layout, animation, keyboard, scrolling by hand |
 
-**Resolved (M0, measured on the Tab5):** LVGL 9.6 on Arduino, partial render mode, no PPA. Idle about 97 fps;
+**Resolved (M0, measured on the Tab5):** LVGL 9.6 on Arduino, partial render mode, no PPA (the flush later moved to the PPA, see
+[06-performance.md](06-performance.md)). Idle about 97 fps;
 sheet controls 78 to 100 fps; the flush (28 MB/s, about 66 ms per full frame) is the limit, so full-screen
 motion and blurred shadows are out. The full numbers and the rules that follow from them are in
 [05-implementation-map.md §6](05-implementation-map.md). The motion budget of 30 fps holds for everything the

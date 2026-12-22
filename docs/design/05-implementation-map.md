@@ -8,7 +8,7 @@ what the next piece is. Update it when a milestone moves.
 
 | Milestone ([02 §6](02-architecture.md)) | State | Evidence |
 |---|---|---|
-| M0 · LVGL spike, FPS, toolkit decision | **Done** | LVGL 9.6 on Arduino measured on the Tab5; numbers in §6. Decision: stay on Arduino, no PPA needed. |
+| M0 · LVGL spike, FPS, toolkit decision | **Done** | LVGL 9.6 on Arduino measured on the Tab5; numbers in §6. Decision: stay on Arduino, no PPA needed. (Later the flush was moved to the PPA after all, because the flush was the limit: [06-performance.md](06-performance.md).) |
 | Asset pipeline (not a milestone, M0 prerequisite) | **Done** | 12 text fonts + 2 clock fonts + 111 icon images generated and checked on the device. |
 | Device control sheets (part of M4 UI) | **Prototype done** | 10 sheets in `gallery/`, audited for touch size and contrast on the device. No Home Assistant wiring. |
 | M1 · WebSocket client, auth, registry dump | **Spike done** (`env:probe`) | Wi-Fi, WebSocket, auth, the three registries, `get_states`, `subscribe_entities` all work on the device with the real instance. The state store and the reconnecting session (`HaSession`: backoff, keepalive, re-auth, resubscribe) are done and ran on the device, including a cut socket and 8 s without Wi-Fi. The core-0 task (`HaClient`) that runs it with a thread-safe read API is done and ran on the device. Still to do: token refresh (OAuth), wss, and wiring it into the real UI. |
@@ -40,7 +40,10 @@ assets/                 GENERATED, do not edit. Rebuild with tools/assets.
 tools/assets/           bake_fonts.py (tabular digits) · build_fonts.py · build_icons.js · icons.json
 
 gallery/                On-device test bench, builds as env:gallery. Not the product.
-  lv_port.*             LVGL <-> M5GFX display and touch glue, frame counters
+  lv_port.*             LVGL <-> M5GFX display and touch glue, frame counters; the flush task (FLUSH_TASK)
+  lv_alloc.cpp          LVGL's allocator on PSRAM (LVGL_PSRAM)
+  fast_flush.*          Strip into the panel's frame buffer: CPU copy or PPA rotation (FAST_FLUSH, FAST_PPA), checked against M5GFX
+  prof.cpp              Per-function render time behind LVGL's profiler macros (LVGL_PROFILE; hooks in include/lv_prof.h)
   ui.*                  Widget toolkit the real UI reuses (see §3), including sheet_tall, sheet_destroy and pinned sheets
   sheets.*              10 device control sheets built from ui.*, scripted drivers, [sheet]/[a11y] logs;
                         live drivers for the thermostat, lamp and media sheets (ThermoHooks, LampHooks, MediaHooks)
@@ -197,10 +200,18 @@ Serial lines the gallery prints, and what they mean:
 | Rules of thumb | Full-screen motion is capped near 9 to 10 fps; blurred shadows halve fps; software rotation is very slow; flat tint plus stripe beats glow |
 
 M0's decision: **LVGL on Arduino, no PPA.** Revisit only if a screen the design needs cannot hold
-30 fps with the rules above.
+30 fps with the rules above. Revisited, because the flush (28 MB/s through M5GFX) was the limit: the strip is now rotated
+and copied into the frame buffer by the PPA, which brought a full redraw from 145 to 183 ms down to 34 to 55 ms (see
+[06-performance.md](06-performance.md)); LVGL's own PPA draw unit is still not used. The rules of thumb above are from before
+that change and the software-rotation figure no longer applies to the app.
 
 ## 7. Not verified yet
 
+- **Draw path (flush task, direct copy, PPA).** Checked: the PPA output equals M5GFX's for three random strips at every start
+  (all 3 x 1280 frame buffer rows, read back from memory), the self-test over all sheets and a Wi-Fi drop passes on it, and the
+  speed and the picture were confirmed on the panel by eye. Not checked: the frame rate under a finger (only forced full
+  redraws are timed), runs longer than about 10 minutes, why two LVGL draw units were slower, and why rendering got faster
+  once the CPU copy was gone (a cache effect is my guess). Details in [06-performance.md](06-performance.md) section 7.
 - **Profile storage.** The profile is two files on the LittleFS partition (`profile.a`, `profile.b`, each with a generation
   counter and a CRC), not NVS: NVS in `default_16MB.csv` is 20 KB and a profile of 70 entities is 5.3 KB. Host tests cut a
   save at five points, flip bits, truncate, and wrap the counter; on the device a save takes 33 to 58 ms, a load 27 to 37 ms,
