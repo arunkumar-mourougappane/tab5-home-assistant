@@ -4,8 +4,13 @@
 
 #define LV_COLOR_DEPTH 16
 
-/* Memory: LVGL allocations go through malloc(), which uses PSRAM for large blocks on the Tab5. */
+/* Memory: LVGL allocations go through malloc(), which uses PSRAM only for blocks over 4 KB on the Tab5. With -DLVGL_PSRAM
+ * gallery/lv_alloc.cpp puts all of them in PSRAM. */
+#ifdef LVGL_PSRAM
+#define LV_USE_STDLIB_MALLOC  LV_STDLIB_CUSTOM
+#else
 #define LV_USE_STDLIB_MALLOC  LV_STDLIB_CLIB
+#endif
 #define LV_USE_STDLIB_STRING  LV_STDLIB_CLIB
 #define LV_USE_STDLIB_SPRINTF LV_STDLIB_CLIB
 

@@ -544,6 +544,71 @@ void setup() {
   if (g_profile.panel.start == "clock") { clock_show(); Serial.println("[live] start screen: clock"); }
 }
 
+#ifdef LIVE_PERF
+// Frame times for the same screens in every memory layout (env:live_perf). Each "full" line is ten forced full-screen redraws;
+// each "animation" line is what LVGL drew while a screen opened or closed. Sends nothing; opens sheets only to draw them.
+void perf() {
+  static int stage = 0;
+  static uint32_t t_next = 0;
+  static int room = -1, lamp = -1, climate = -1;
+  if (stage == 0 && !g_client.status().live) return;
+  if (!t_next) t_next = millis() + 10000;
+  if (millis() < t_next) return;
+  auto report = [](const char* what) {
+    const FrameStats& f = lv_port_stats();
+    const double n = f.frames ? (double)f.frames : 1.0;
+    Serial.printf("[perf] %-26s frames %3u  refresh avg %6.1f max %6.1f ms  flush avg %6.1f ms  render avg %6.1f ms  px/frame %7u\n", what,
+                  (unsigned)f.frames, f.refresh_us / n / 1000.0, f.max_refresh_us / 1000.0, f.flush_us / n / 1000.0, (f.refresh_us - f.flush_us) / n / 1000.0,
+                  (unsigned)(f.pixels / (f.frames ? f.frames : 1)));
+  };
+  auto full = [&](const char* what) {
+    lv_port_stats_reset();
+    for (int i = 0; i < 10; i++) { lv_obj_invalidate(lv_screen_active()); lv_refr_now(nullptr); }
+    report(what);
+  };
+  auto step = [&](uint32_t ms) { stage++; t_next = millis() + ms; };
+  switch (stage) {
+    case 0: {
+      int best = -1, count = 0;
+      for (int c = 0; c < home_rooms(); c++) {
+        int n = 0;
+        for (size_t i = 0; i < g_profile.entities.size(); i++) if (home_room_of((int)i) == c) n++;
+        if (n > count) { count = n; best = c; }
+      }
+      room = best;
+      for (size_t i = 0; i < g_profile.entities.size(); i++) {
+        const Kind k = g_profile.entities[i].kind;
+        if (k == Kind::Light && lamp < 0 && home_room_of((int)i) == room) lamp = (int)i;
+        if (k == Kind::Climate && climate < 0) climate = (int)i;
+      }
+      Serial.printf("[perf] room %d has %d entities; lamp in it %d, climate %d\n", room, count, lamp >= 0, climate >= 0);
+      heap("perf start");
+      full("home: full");
+      step(500);
+      break;
+    }
+    case 1: lv_port_stats_reset(); home_open_room(room); step(2000); break;
+    case 2: report("room: open animation"); heap("perf room open"); full("room: full"); if (lamp >= 0) { lv_port_stats_reset(); open_sheet(lamp); } step(2500); break;
+    case 3:
+      if (lamp >= 0) { report("lamp sheet: open animation"); heap("perf lamp open"); full("lamp sheet: full"); live_sheet_close(); }
+      step(2000);
+      break;
+    case 4: if (climate >= 0) { home_close_room(); open_sheet(climate); } step(2500); break;
+    case 5:
+      if (climate >= 0) { heap("perf thermostat"); full("thermostat sheet: full"); live_sheet_close(); }
+      step(2000);
+      break;
+    case 6: home_close_room(); step(1500); break;
+    case 7: lv_port_stats_reset(); go_idle(); step(1500); break;
+    case 8: report("clock: open"); full("clock: full"); clock_hide(); on_wake(); step(1500); break;
+    default:
+      heap("perf done");
+      Serial.println("[perf] done");
+      t_next = millis() + 3600000;
+  }
+}
+#endif
+
 void loop() {
   M5.update();
   lv_timer_handler();
@@ -561,6 +626,9 @@ void loop() {
     { Forecast f; if (g_client.forecast(f) && f.seq != g_fseq) update_weather(); }
 #ifdef LIVE_SELFTEST
     selftest();
+#endif
+#ifdef LIVE_PERF
+    perf();
 #endif
   }
   delay(2);

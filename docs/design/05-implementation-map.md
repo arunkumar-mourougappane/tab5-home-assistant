@@ -220,7 +220,19 @@ M0's decision: **LVGL on Arduino, no PPA.** Revisit only if a screen the design 
 - **Taps.** Finger taps on room cards, tiles and the `⋯` button on tiles that have a sheet were not logged; the self-test calls the
   handlers. Scenes and toggles (lights, plugs, fans, humidifiers) run `scene.turn_on` and the toggle services from a tap
   handler that is host-tested for mapping (`test_tile`) but was not run against HA by a finger.
-- **Heap margin.** The reconnect low had fallen to 30 to 32 KB with 36-row draw strips. `-DSTRIP_ROWS=24` gives back 61 KB: the low over a full self-test run, Wi-Fi drop included, is now 84 KB (one run). The cost is 30 flush passes per full-screen redraw instead of 20; the frame rate was not measured and a full-screen change (opening a sheet, the clock) is the case to watch. The largest free block is 45 KB, so a single allocation above that would fail even with the total free. Paging a room's tiles is still not done: a room of more than 24 tiles shows the first 24 and logs it.
+- **Heap margin and memory layout.** `env:live` and its descendants now use `-DSTRIP_ROWS=36 -DLVGL_PSRAM`: two 90 KB draw strips in internal RAM and all of LVGL's allocations in PSRAM (`gallery/lv_alloc.cpp`; ESP-IDF's own malloc only uses PSRAM above 4 KB). Measured with `env:live_perf` (`PERF_FLAGS="..." pio run -e live_perf -t upload`, each `[perf]` line is ten forced full-screen redraws), same board and profile, biggest room (16 entities) open:
+
+  | Layout | Internal free at room open | Lowest | Full redraw: home / room / lamp sheet / thermostat sheet / clock (ms) |
+  |---|---|---|---|
+  | strips internal 36, LVGL in internal (the old default) | 96 KB | 64 KB, largest block 30 KB | 144 / 166 / 164 / 181 / 173 |
+  | internal 24, LVGL internal | 156 KB | 122 KB | 163 / 187 / 183 / 209 / 201 |
+  | internal 24, LVGL in PSRAM | 214 KB | 176 KB | 166 / 191 / 185 / 213 / 209 |
+  | **internal 36, LVGL in PSRAM (now the default)** | **151 KB** | **118 KB, largest block 75 KB** | **145 / 166 / 164 / 183 / 174** |
+  | strips in PSRAM 24, LVGL in PSRAM | 332 KB | 295 KB | 202 / 227 / 221 / 250 / 245 |
+  | strips in PSRAM 36, LVGL in PSRAM | 331 KB | 293 KB | 183 / 206 / 206 / 227 / 225 |
+  | strips in PSRAM 72, LVGL in PSRAM | 331 KB | 293 KB | 170 / 195 / 193 / 217 / 224 |
+
+  The LVGL allocator costs 1 to 3 % in frame time and frees about 60 KB; strips in PSRAM cost 4 to 20 % depending on their size and free another 120 KB we do not need. A full redraw is flush-bound (about 90 to 97 ms, the CPU push through M5GFX at about 28 MB/s) plus 55 to 130 ms of rendering, and 36-row strips flush about 8 ms faster than 24-row ones (fewer calls). Animations (a room or sheet opening) redraw only what changes: 1 to 5 ms per frame, 110 to 215 frames over the transition, with one full-screen frame (the max, 160 to 250 ms) at the start. The default's full self-test (six sheet kinds, the clock, settings, a lamp edit that HA does not show and one it does, a 10 s Wi-Fi drop) had a heap low of 113 KB and was live again 1.9 s after Wi-Fi returned. Not looked at: whether the screen draws correctly with the strips in PSRAM (nothing was compared on the panel), which is one reason not to use them. Frame rate in use (as opposed to forced full redraws) was not measured, and the media edit was skipped in the last run because every player was off.
 - **New sheets: humidifier, purifier, vacuum.** On the device only the self-test has run them: they build and free cleanly
   (heap returns to the same value, three rounds, 106 to 114 KB with one open). They have not been tapped: the layout, the
   commands (`set_humidity`, `set_percentage`, `set_mode`, `set_preset_mode`, `start`, `pause`, `return_to_base`, `locate`,
@@ -285,10 +297,10 @@ on the panel, and none of the above has been looked at by me: the veil's 55% dim
   confirmed the AC responded); the dial and +/- paths and the hold were run by simulated taps with nothing sent. How long
   a real thermostat takes to show a change is not measured: the sheet logs `[sheet] echo after N ms` to tune the 6 s.
 - **Internal heap with the UI up.** With 2 x 180 KB draw strips the live app had 82 KB of internal heap free at boot and
-  the Home Assistant TCP connects timed out (3 s, repeatedly), in two runs of three; with `-DSTRIP_ROWS=36` it had 193 KB (now `-DSTRIP_ROWS=24`: 245 KB)
+  the Home Assistant TCP connects timed out (3 s, repeatedly), in two runs of three; with `-DSTRIP_ROWS=36` it had 193 KB (now `-DSTRIP_ROWS=36 -DLVGL_PSRAM`: 211 KB)
   with the client running and connected every time. The cause was inferred from that change, not traced. The frame rate at
   36 or 24 rows is not measured.
-- **PSRAM.** The Tab5 has 32 MB (the heap line reports 32768 KB). At boot 30963 KB are free, with the home screen up 30947 KB, with a sheet open about 30500 KB, and the lowest over a full self-test run was 30059 KB: the app uses about 2.2 MB of it, of which about 1.8 MB is there before the UI starts (the size of one 1280 x 720 RGB565 frame, which I take to be the display's frame buffer; not traced). ESP-IDF here sends allocations of 4 KB or less to internal RAM first (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096`), so every LVGL object and style lands in internal RAM, and so do the two 60 KB draw strips (`DRAW_BUF_PSRAM` is not set). That is why internal RAM, not PSRAM, is the constraint.
+- **PSRAM.** The Tab5 has 32 MB (the heap line reports 32768 KB). At boot 30963 KB are free, with the home screen up 30947 KB, with a sheet open about 30500 KB, and the lowest over a full self-test run was 30059 KB: the app uses about 2.2 MB of it, of which about 1.8 MB is there before the UI starts (the size of one 1280 x 720 RGB565 frame, which I take to be the display's frame buffer; not traced). ESP-IDF here sends allocations of 4 KB or less to internal RAM first (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096`), so every LVGL object and style used to land in internal RAM (now `-DLVGL_PSRAM` puts them in PSRAM, about 0.3 MB), and the two draw strips are in internal RAM on purpose (`DRAW_BUF_PSRAM` is not set; see the layout table under Heap margin).
 - **How the panel looks.** Everything visual has been checked by metrics, a browser mockup and
   your reports, not by me. 22 px text legibility at the real viewing distance is open.
 - **Service names and the Sensi minimum gap** (the thermostat runs 72/74, so 2 °F is accepted; the
