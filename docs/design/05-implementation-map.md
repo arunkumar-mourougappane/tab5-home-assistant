@@ -14,7 +14,7 @@ what the next piece is. Update it when a milestone moves.
 | M1 · WebSocket client, auth, registry dump | **Spike done** (`env:probe`) | Wi-Fi, WebSocket, auth, the three registries, `get_states`, `subscribe_entities` all work on the device with the real instance. The state store and the reconnecting session (`HaSession`: backoff, keepalive, re-auth, resubscribe) are done and ran on the device, including a cut socket and 8 s without Wi-Fi. The core-0 task (`HaClient`) that runs it with a thread-safe read API is done and ran on the device. Still to do: token refresh (OAuth), wss, and wiring it into the real UI. |
 | M2 · Profile, registry joins, capability rules (host-testable) | **Done** (`lib/hacore`: capability rules, setpoint logic, registry parsing and joins, device suggestions, profile JSON, two-slot profile store, tile, climate, light, media and weather views) | §4 is the rule table. Used by `env:live_home`. `env:tab5` does not use it. |
 | M3 · Provisioning UI | Not started | Mockup only. `live/provision.h` builds a first profile from the registries with no UI: every suggested entity, rooms from the registry, the first `weather.*` entity for the clock screen. |
-| M4 · Dashboard on live state | **Started** (`env:live_home`; single sheets in `env:live`, `env:live_lamp`) | Home screen on the saved profile: a card per room, a modal per room with its tiles in Room, Devices and Scenes groups, and three live sheets (thermostat, lamp, media) that open over it. A clock screen (time, date, weather) is the screensaver and an optional start screen. A top ribbon of symbols shows Home Assistant, Wi-Fi strength and battery, with a details card. Self-test on the device: rooms and sheets open and close without a leak, a 10 s Wi-Fi drop recovers (§6). Fingers have touched the thermostat mode chips, every lamp control (17 commands, none rejected) and the room cards and modals you photographed; the rest is in §7. Sheets for humidifier, purifier, vacuum, door and plug are still mocks, and there is no provisioning UI. |
+| M4 · Dashboard on live state | **Started** (`env:live_home`; single sheets in `env:live`, `env:live_lamp`) | Home screen on the saved profile: a card per room, a modal per room with its tiles in Room, Devices and Scenes groups, and six live sheets (thermostat, lamp, media, humidifier, purifier, vacuum) that open over it. A clock screen (time, date, weather, today's high and low; the time from the board's RTC at boot) is the screensaver and an optional start screen. A Settings sheet sets the start screen, the dim timeout and the brightness. A top ribbon of symbols shows Home Assistant, Wi-Fi strength and battery, with a details card. Self-test on the device: rooms and sheets open and close without a leak, a 10 s Wi-Fi drop recovers (§6). Fingers have touched the thermostat mode chips, every lamp control (17 commands, none rejected) and the room cards and modals you photographed; the rest is in §7. Plug and door have no live sheet on purpose (a tap toggles a plug; a door sensor is read-only, so a sheet would repeat the tile); their mocks stay in the gallery. There is no provisioning UI. |
 | M5, M6 | Not started | |
 
 The shipping firmware (`env:tab5`, `src/`) is still the old hard-coded REST-polling dashboard.
@@ -81,6 +81,7 @@ test/test_state/        Unity: state store, diff apply, attribute filter (16 cas
 test/test_session/      Unity: connection state machine on a scripted link and virtual clock (25 cases)
 test/test_media/        Unity: media player entity to sheet values, and sheet controls to service calls (6 cases)
 test/test_weather/      Unity: weather entity to the clock screen's values, unit handling (5 cases)
+test/test_ctl/          Unity: humidifier, purifier and vacuum controls, values and service calls (7 cases)
 test/test_tile/         Unity: entity to tile (kind, on, text, sheet or toggle) (7 cases)
 test/test_url/          Unity: base-URL parser (8 cases). `pio test -e native` runs all twelve suites
 ```
@@ -139,9 +140,10 @@ survey, 2026.6.3); service names are from the mockup mapping and must be confirm
 | climate | `supported_features` has `TARGET_TEMPERATURE` | One handle | `climate.set_temperature` `temperature` |
 | climate | `supported_features` has `TARGET_TEMPERATURE_RANGE` (Sensi reports it **only in Auto**) | Two handles, ≥ 2 °F apart | `climate.set_temperature` `target_temp_low` + `target_temp_high`, one call after release |
 | climate | `hvac_modes`, `fan_modes`, `min_temp`/`max_temp` | Mode cards, fan segment, dial scale (read per mode: Sensi gives 45 to 80 in Heat/Cool and 45 to 99 in Auto) | `set_hvac_mode`, `set_fan_mode` |
-| humidifier | `min/max_humidity`, `available_modes` | Target slider, mode cards | `humidifier.set_humidity`, `set_mode` |
-| fan | `percentage_step`, `preset_modes` | Speed buttons, mode segment | `fan.set_percentage`, `set_preset_mode` |
-| vacuum | `supported_features`, `fan_speed_list` | Controls, suction chips | `vacuum.start/pause/return_to_base/locate/set_fan_speed` |
+| humidifier | `min/max_humidity`, `available_modes` | Live sheet (`ctl_view`): power, target slider within the entity's range, mode chips; the sub line adds the current humidity | `humidifier.turn_on/off`, `set_humidity`, `set_mode` |
+| fan | `percentage_step`, `preset_modes` | Live sheet: power, speed slider (lowest value = one step), preset chips | `fan.turn_on/off`, `set_percentage`, `set_preset_mode` |
+| vacuum | `supported_features`, `fan_speed_list` | Live sheet: Start, Pause, Dock and Locate buttons for the features it reports, suction chips; the sub line has state and battery. Button presses are not verified against the state | `vacuum.start/pause/return_to_base/locate/set_fan_speed` |
+| weather (forecast) | `weather/subscribe_forecast`, `forecast_type` daily; first entry's `temperature` and `templow` | Clock screen: "Today High · Low". Subscribed after each connect; a refusal is ignored | none (a second WebSocket subscription) |
 | vacuum | area mapping (only 3 of 6 rooms linked) | Rooms tab: unlinked rooms disabled | `vacuum.clean_area` `cleaning_area_id` |
 | media_player | feature bits: turn on/off, play/pause, previous/next, volume set or step, mute, select_source (`Capabilities.playback`, `.track`) | Media sheet: blocks per capability. State off, standby, idle, playing, paused, buffering. Tile is lit for on, paused, playing, buffering | `media_player.turn_on/off`, `media_play`, `media_pause`, `media_previous_track`, `media_next_track`, `volume_set`, `volume_up/down`, `volume_mute`, `select_source` |
 | weather | state is the condition word; attributes `temperature`, `humidity`, `temperature_unit` | Clock screen weather row: icon, temperature, condition, humidity | none (read only) |
@@ -218,13 +220,23 @@ M0's decision: **LVGL on Arduino, no PPA.** Revisit only if a screen the design 
 - **Taps.** Finger taps on room cards, tiles and the `⋯` button on tiles that have a sheet were not logged; the self-test calls the
   handlers. Scenes and toggles (lights, plugs, fans, humidifiers) run `scene.turn_on` and the toggle services from a tap
   handler that is host-tested for mapping (`test_tile`) but was not run against HA by a finger.
-- **Heap margin.** The reconnect low was 44 to 56 KB and is 38 KB since the accessibility fixes (one run of the self-test; it recovered). That is thin. If a bigger room or a second sheet pushes it down, the options
+- **Heap margin.** The reconnect low was 44 to 56 KB, then 38 KB after the accessibility fixes, and 30 to 32 KB after the three new sheets, the settings sheet and the forecast (two self-test runs; it recovered each time, live again in 1.9 s). That is thin: the baseline with the lamp sheet over the biggest room is 63 to 66 KB, and the reconnect needs about 35 KB. If a bigger room or a second sheet pushes it down, the options
   are `STRIP_ROWS=24` and paging a room's tiles; neither is done. A room of more than 24 tiles shows the first 24 and logs it.
-- **Clock and weather data.** The clock waits for SNTP, so it shows "Waiting for the time" for about 6 s after boot (no RTC
-  bootstrap). Weather updates while the clock is up were not watched through a real change. The profile keeps one weather
-  entity (the first `weather.*` found); there is no high/low forecast.
-- **Idle, dim and start screen.** The idle timeout (`dim_after_s`, 60 s) and dim level (12%) are in the profile or code; there
-  is no settings screen, and `panel.start` is changed only by `-DPANEL_START` or by editing the profile. No screen-off timeout.
+- **New sheets: humidifier, purifier, vacuum.** On the device only the self-test has run them: they build and free cleanly
+  (heap returns to the same value, three rounds, 106 to 114 KB with one open). They have not been tapped: the layout, the
+  commands (`set_humidity`, `set_percentage`, `set_mode`, `set_preset_mode`, `start`, `pause`, `return_to_base`, `locate`,
+  `set_fan_speed`) and the 6 s hold have not been seen against the real devices, and neither has a vacuum with a feature
+  the layout does not expect. The vacuum's Rooms and Settings tabs from the mock are not in the live sheet, and the lamp and
+  media sheets still carry their own copy of the veil/hold/verdict code that the new sheets share (`LiveCore`).
+- **Clock and weather data.** The time comes from the board's RTC at boot (it held a valid time at both boots tried; a board
+  whose RTC battery is flat starts as before and says "Waiting for the time" for about 6 s). The RTC is written after the
+  first SNTP sync and never again, so a long run without a reboot is not re-synced. Weather updates while the clock is up
+  were not watched through a real change; the high and low arrived once from the real instance (60 and 47) and were not looked
+  at on the screen. The profile keeps one weather entity (the first `weather.*` found).
+- **Settings sheet.** Built and self-tested (opens, closes, saves, no leak: three rounds); not looked at, not touched. The
+  brightness slider moves the backlight as it is dragged and the profile is saved when the sheet closes, so a power cut with
+  the sheet open loses the change. The dim choices are 30 s, 1 min, 2 min, 5 min and 10 min; a profile with another value
+  shows none selected. There is no screen-off timeout.
 - **Accessibility of the home screen (2026-12-21, WCAG 2.1 AA, by reading the code and computing contrast from the tokens).**
   Fixed after the review, none of it seen on the screen yet: the offline veil is 24% (it was 55%), so dimmed state text is
   4.7:1 and names 9:1 (were 2.4 and 3.9); the veil only dims, so rooms still open and lists still scroll offline, and a tap

@@ -12,7 +12,7 @@ device but has no provisioning UI yet, so Wi-Fi and the token still come from `.
 | Target | What it is | State |
 |---|---|---|
 | `env:tab5` (`src/`) | Hard-coded dashboard that polls the Home Assistant REST API. Rooms and entities are listed in `include/config.h`. | The only shipping firmware. Scheduled to be replaced by `env:live_home`. |
-| `env:live_home` (`live/home_main.cpp`) | The new panel. A card per room; a card opens a modal of that room's tiles in three groups (Room, Devices, Scenes). Climate, light and media tiles open a control sheet; plugs, fans, humidifiers and scenes act on a tap. A clock screen with time, date and weather is the screensaver (after `panel.dim_after_s` without a touch) and can be the start screen. A top-right ribbon of symbols shows Home Assistant, Wi-Fi strength and battery, and opens a details card. With no saved profile it builds one from the registries and saves it (`live/provision.h`). `env:live_home_selftest` walks rooms, sheets, a Wi-Fi drop and the clock by itself and sends nothing. `env:live_home_clock` starts on the clock screen. | Working prototype on the device. Tapping by finger is only partly checked: see section 7 of the implementation map. |
+| `env:live_home` (`live/home_main.cpp`) | The new panel. A card per room; a card opens a modal of that room's tiles in three groups (Room, Devices, Scenes). Climate, light, media, humidifier, purifier and vacuum tiles open a control sheet; plugs, fans, humidifiers and scenes also act on a tap. A clock screen with time, date, weather and today's high and low is the screensaver (after `panel.dim_after_s` without a touch) and can be the start screen; it has the time at boot from the board's RTC. A Settings sheet (button on the status card) sets the start screen, the dim timeout and the brightness. A top-right ribbon of symbols shows Home Assistant, Wi-Fi strength and battery, and opens a details card. With no saved profile it builds one from the registries and saves it (`live/provision.h`). `env:live_home_selftest` walks rooms, sheets, a Wi-Fi drop and the clock by itself and sends nothing. `env:live_home_clock` starts on the clock screen. | Working prototype on the device. Tapping by finger is only partly checked: see section 7 of the implementation map. |
 | `env:gallery` (`gallery/`) | On-device LVGL 9.6 test bench: 10 device control sheets, asset checks, fps and heap logs over serial. | Prototype. Not connected to Home Assistant. |
 | `env:live` (`live/main.cpp`) | The gallery's thermostat sheet on live Home Assistant data: finds the first `climate.*` entity, shows its state and sends the sheet's changes back as service calls. `env:live_selftest` adds three calls that set the thermostat to the values it already has. | Prototype. One entity, one sheet. |
 | `env:live_lamp` (`live/lamp_main.cpp`) | The same for the lamp sheet: the first dimmable light that is not a group. `env:live_lamp_selftest` is the scripted variant. | Prototype. One entity, one sheet. |
@@ -23,8 +23,9 @@ device but has no provisioning UI yet, so Wi-Fi and the token still come from `.
 The new design is a registry-driven panel: connect to Home Assistant, pick what to show, build the
 UI from that selection. The pure logic is in `lib/hacore` and tested on the host, the connection is
 in `lib/hows`, and `env:live_home` puts them behind the gallery's widget toolkit. Not written: the
-provisioning UI (choosing rooms and entities, entering Wi-Fi and the token on the device), sheets for
-humidifier, purifier, vacuum, door and plug (still mocks in `env:gallery`), and a settings screen.
+provisioning UI (choosing rooms and entities, entering Wi-Fi and the token on the device). Plugs and
+door sensors have no sheet on purpose: a tap toggles a plug and a door sensor is read-only, so a sheet
+would add nothing to the tile (their mocks stay in `env:gallery`).
 Nothing in `gallery/`, `live/`, `probe/` or `lib/` is linked into `env:tab5`. Per-milestone status and the list of what
 has not been verified is in [docs/design/05-implementation-map.md](docs/design/05-implementation-map.md).
 
@@ -101,7 +102,7 @@ include/              config.h, ha.h, ui.h (legacy); lv_conf.h (LVGL config used
                       secrets.h is generated and gitignored
 gallery/              LVGL test bench (env:gallery) and the UI that env:live_home reuses: display and
                       touch glue, widget toolkit, 10 control sheets (three have live drivers:
-                      thermostat, lamp, media), the home screen (home.*), the clock screen
+                      thermostat, lamp, media, and one for humidifier, purifier and vacuum), the home screen (home.*), the clock screen
                       (clock.*), asset checks, scene runner
 probe/                M1 spike firmware (env:probe)
 live/                 firmware on live data: home_main.cpp (env:live_home, the panel), main.cpp
@@ -111,10 +112,10 @@ lib/hacore/           pure C++ (ArduinoJson only), host-testable: capability rul
                       and joins, device suggestions, profile JSON, thermostat setpoint rules,
                       WebSocket frame codec, state store for subscribe_entities diffs, reconnecting
                       connection state machine, profile storage (two-slot, CRC), and the views that
-                      turn an entity into what the screen shows: tile, climate, light, media, weather
+                      turn an entity into what the screen shows: tile, climate, light, media, ctl (humidifier, purifier, vacuum), weather
 lib/hows/             Arduino WebSocket client built on hacore's frame codec, and the core-0 task
                       that runs the Home Assistant session for the UI
-test/                 Unity suites for env:native: test_hacore, test_profile, test_ws, test_state, test_session, test_url, test_climate, test_light, test_media, test_weather, test_store, test_tile
+test/                 Unity suites for env:native: test_hacore, test_profile, test_ws, test_state, test_session, test_url, test_climate, test_light, test_media, test_ctl, test_weather, test_store, test_tile
 assets/               generated LVGL fonts and icons (C sources). Do not edit by hand
 tools/assets/         generators for assets/ (Node: lv_font_conv, sharp; Python: fontTools)
 docs/design/          design documents
