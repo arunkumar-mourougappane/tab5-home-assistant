@@ -83,8 +83,12 @@ JSON over http. All of it is served by the panel; in LAN mode every call needs t
 | `POST /api/wifi` `{ssid, pass}` | Starts a join test. The reply (`{"state":"joining"}`) goes out first and the radio is moved afterwards, so the page always gets it |
 | `GET /api/wifi/status` | `joining`, `ok` (address, signal bars), `bad_password` (ESP-IDF reasons 14, 15, 202, 204), `not_found` (201, 211 to 213), `timeout` (20 s). Reasons 201 and 202 seen on the device. The page polls it and retries for 20 s if the phone's connection drops |
 | `POST /api/ha/test` `{url, token}` | Connects, authenticates, counts areas, devices and entities: `{ok, version, areas, devices, entities}` or `{ok:false, error: bad_token \| unreachable \| not_ha}`. A bad address or token is `400` with the codes of `setup_api`; `409 no_wifi` when the Wi-Fi step has not passed. `not_ha` means something answered but would not speak WebSocket; no answer at all is `unreachable`. The panel waits for the answer, up to 20 s, and answers other visitors' DNS meanwhile but not their web requests |
-| `GET /api/devices` | The registries joined and suggested (the code of `live/provision.h`): rooms, items, `suggested`, how many were left out |
-| `POST /api/commit` `{wifi, ha, selection, name, start, dim, base_generation}` | Saves configuration, then profile; replies, waits 1.5 s, restarts into normal mode. `409` if `base_generation` is stale |
+| `GET /api/devices` | `{rooms:[{id,name}], items:[{id,name,room,type,unavailable}], left_out, generation}`, from the registries and states of the last successful test (`409 no_ha` before one). Only what the suggestion rules keep is listed, and the page ticks all of it; `left_out` counts the rest. `rooms` has only the areas that hold a listed item, with "Whole home" (`_none`) last. `generation` is that of the saved profile, 0 when there is none |
+| `POST /api/commit` `{selection, name, start, dim_after_s, base_generation}` | Saves the configuration, then the profile; replies `{ok:true}`, and 1.5 s later the panel restarts into normal mode. **It carries no Wi-Fi or Home Assistant details**: the panel saves the network and the address and token it has just tested and holds in RAM, so a commit cannot store something that was never tried (and the token is not sent twice). Changing the network clears them, so Home Assistant has to be tested again. `409 no_wifi` or `no_ha` when nothing is tested; `409 changed_elsewhere` when `base_generation` is not that of the saved profile (nothing is written); `409 newer_firmware` when the saved profile is from newer firmware; `500 save_failed`. A second tap after a save answers `ok` again |
+
+The configuration goes first: if the second write fails the panel still starts, and builds a default profile from Home Assistant as a
+panel with no profile does today; the other order would leave a profile that no start can use. A save over a profile that is
+missing or unreadable goes ahead whatever `base_generation` says: there is nothing to overwrite.
 
 Validation (host-tested): network name 1 to 32 bytes; password empty or 8 to 63; the address parsed by `parse_ha_url` and not
 https; the token printable ASCII, 20 to 2048 characters; the selection only of ids that `/api/devices` offered.
@@ -105,7 +109,8 @@ https; the token printable ASCII, 20 to 2048 characters; the selection only of i
 | Part | Where | Tests |
 |---|---|---|
 | Configuration type, JSON, two-slot store | `lib/hacore/src/device_config.*` (pure C++; not `config.h`, which `include/` already has) | host: round trip, power cut at each step, too new, corrupt |
-| Request validation, response bodies, setup state machine, PIN and lockout | `lib/hacore/src/setup_api.*` (pure C++) | host: every rejected input, lockout, the order of the commit |
+| Request validation, response bodies, setup state machine, PIN and lockout | `lib/hacore/src/setup_api.*`, `setup_flow.*` (pure C++) | host: every rejected input, lockout |
+| The device list, the profile a commit builds, the commit itself, `PrefixStorage` | `lib/hacore/src/device_list.*`, `commit.*` | host: what is offered, the order of the two writes, a refused write at each step, a stale or newer profile, a power cut between the two |
 | Access point, DNS, web server (Arduino `WebServer`, `DNSServer`, `ESPmDNS` are in the framework), the routes | `lib/hows/src/setup_server.*` | on the device, from a script against LAN mode |
 | The page | `assets/web/` (source), generated gzipped header | the QR decoder on a generated test image |
 | Panel screens: setup mode, progress, Settings switch and PIN | `live/setup_ui.cpp` | self-test, photographed |
@@ -136,7 +141,7 @@ with a room open. The page is 13.5 KB, 4.9 KB gzipped, in flash.
 |---|---|---|
 | M3a | Configuration store and request validation, host-tested | tests pass, power-cut matrix included |
 | M3b | Access point, captive portal, the page with steps 1 and 2 (Wi-Fi, Home Assistant, test) | a phone joins, the page opens, the token is tested. **Done on an iPhone** (join, no pop-up, page in a browser, QR from a screenshot, Test connection; the Wi-Fi join and the Home Assistant test were also checked from a computer). The panel screens B1 to B3 are built and not yet seen working end to end |
-| M3c | `/api/devices`, `/api/commit`, steps 3 and 4 | a fresh panel reaches the home screen with no `.env` |
+| M3c | `/api/devices`, `/api/commit`, steps 3 and 4, boot from the saved configuration | a fresh panel reaches the home screen with no `.env`. Host tests and curl against the device (`env:setuptest`, files under `t.`) done; `env:panel` (no secrets in the binary, files under `p.`) is the phone test |
 | M3d | Panel screens, Settings switch, PIN, "Wi-Fi not reachable" | photographed on the panel; self-test covers the switch |
 | M3e | QR from a photo in the page | a photo of the real dialog fills the token |
 | M3f | Manage devices on the panel (show/hide, stale save refused) | edit on both sides, the second save is refused |
