@@ -330,13 +330,17 @@ HomeSettings g_sv;
 SettingsHooks g_shk;
 lv_obj_t* g_bright_slider;
 lv_obj_t *g_setup_label, *g_setup_btn, *g_setup_cancel, *g_setup_go;   // the "Set up again" row and its confirmation, in place
+lv_obj_t *g_lan_sw, *g_lan_card, *g_lan_pin, *g_lan_addr, *g_lan_host, *g_lan_left, *g_lan_edit, *g_lan_note;   // "Set up from a computer"
+lv_timer_t* g_lan_timer;
 constexpr int kDimChoices[5] = {30, 60, 120, 300, 600};
 
 void settings_destroy(void*) {
   if (!g_set) return;
+  if (g_lan_timer) { lv_timer_delete(g_lan_timer); g_lan_timer = nullptr; }
   sheet_destroy(g_set);
   g_set = nullptr;
   g_bright_slider = g_setup_label = g_setup_btn = g_setup_cancel = g_setup_go = nullptr;
+  g_lan_sw = g_lan_card = g_lan_pin = g_lan_addr = g_lan_host = g_lan_left = g_lan_edit = g_lan_note = nullptr;
   if (g_shk.closed) g_shk.closed();
 }
 void settings_closed(Sheet*) { lv_async_call(settings_destroy, nullptr); }
@@ -359,6 +363,40 @@ void setup_ask(bool asking) {
   for (lv_obj_t* o : {g_setup_btn}) { if (asking) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); }
   for (lv_obj_t* o : {g_setup_cancel, g_setup_go}) { if (asking) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); }
 }
+// "Set up from a computer": the switch starts and stops the service, and once a second the card shows its PIN, address and time left.
+// The service can turn itself off (ten minutes, five wrong PINs): the switch follows it.
+void lan_refresh() {
+  if (!g_lan_sw || !g_shk.lan_get) return;
+  LanInfo i;
+  g_shk.lan_get(i);
+  if (i.on) lv_obj_add_state(g_lan_sw, LV_STATE_CHECKED); else lv_obj_remove_state(g_lan_sw, LV_STATE_CHECKED);
+  if (!i.on) { lv_obj_add_flag(g_lan_card, LV_OBJ_FLAG_HIDDEN); return; }
+  lv_obj_add_flag(g_lan_note, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_remove_flag(g_lan_card, LV_OBJ_FLAG_HIDDEN);
+  char b[96];
+  snprintf(b, sizeof b, "%.3s %s", i.pin, i.pin + (strlen(i.pin) > 3 ? 3 : 0));
+  lv_label_set_text(g_lan_pin, b);
+  snprintf(b, sizeof b, "http://%s", i.address);
+  lv_label_set_text(g_lan_addr, b);
+  snprintf(b, sizeof b, "or %s (a Mac can take 5 s to find that name)", i.host);
+  lv_label_set_text(g_lan_host, b);
+  snprintf(b, sizeof b, "Turns off in %d:%02d. Five wrong PINs turn it off sooner.", i.seconds_left / 60, i.seconds_left % 60);
+  lv_label_set_text(g_lan_left, b);
+  if (i.editing) lv_obj_remove_flag(g_lan_edit, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(g_lan_edit, LV_OBJ_FLAG_HIDDEN);
+}
+void lan_tick(lv_timer_t*) { lan_refresh(); }
+void lan_sw_cb(lv_event_t* e) {
+  lv_obj_t* sw = lv_event_get_target_obj(e);
+  const bool on = lv_obj_has_state(sw, LV_STATE_CHECKED);
+  if (g_shk.lan_set && !g_shk.lan_set(on)) {   // it could not start: say why and put the switch back
+    lv_obj_remove_state(sw, LV_STATE_CHECKED);
+    lv_label_set_text(g_lan_note, "Couldn't start. Check that the panel is on the Wi-Fi.");
+    lv_obj_remove_flag(g_lan_note, LV_OBJ_FLAG_HIDDEN);
+    return;
+  }
+  lan_refresh();
+}
+
 void setup_btn_cb(lv_event_t*) { setup_ask(true); }
 void setup_cancel_cb(lv_event_t*) { setup_ask(false); }
 void setup_go_cb(lv_event_t*) { if (g_shk.setup_again) g_shk.setup_again(); }
@@ -616,7 +654,8 @@ void home_open_settings(const HomeSettings& now, const SettingsHooks& hooks) {
   if (g_set) return;
   g_sv = now;
   g_shk = hooks;
-  g_set = sheet_new(g_root, "sliders", K_SKY, "Settings", nullptr, 0, nullptr);
+  static const char* const tabs[2] = {"Display", "Setup"};
+  g_set = sheet_new(g_root, "sliders", K_SKY, "Settings", tabs, 2, nullptr);
   sheet_tall(g_set);
   g_set->on_closed = settings_closed;
   lv_obj_add_flag(g_set->status, LV_OBJ_FLAG_HIDDEN);
@@ -642,15 +681,34 @@ void home_open_settings(const HomeSettings& now, const SettingsHooks& hooks) {
   lv_obj_send_event(g_bright_slider, LV_EVENT_VALUE_CHANGED, nullptr);
   g_sv.brightness = std::clamp(now.brightness, 10, 100);
 
+  lv_obj_t* q = g_set->panes[1];   // the Setup tab
+  if (g_shk.lan_set) {
+    g_lan_sw = ui_switch_row(q, 32, 12, 1216, "Set up from a computer", "Edit your devices from a browser on this network. A PIN protects it.", false, K_SKY, lan_sw_cb, nullptr);
+    g_lan_note = ui_label(q, "", &tab5_inter_m_22, K_CORAL, 32, 100);
+    lv_obj_add_flag(g_lan_note, LV_OBJ_FLAG_HIDDEN);
+    g_lan_card = ui_box(q, 32, 104, 1216, 252, K_SURF, 20);
+    ui_label(g_lan_card, "PIN", &tab5_inter_b_26, K_DIM, 28, 18);
+    g_lan_pin = ui_label(g_lan_card, "", &tab5_inter_b_56, K_TEXT, 28, 50);
+    ui_label(g_lan_card, "Open this in a browser on the same network", &tab5_inter_m_22, K_DIM, 380, 22);
+    g_lan_addr = ui_label(g_lan_card, "", &tab5_inter_b_40, K_TEXT, 380, 52);
+    g_lan_host = ui_label(g_lan_card, "", &tab5_inter_m_22, K_DIM, 380, 112);
+    g_lan_left = ui_label(g_lan_card, "", &tab5_inter_m_22, K_DIM, 28, 164);
+    g_lan_edit = ui_label(g_lan_card, "Being edited from a computer", &tab5_inter_b_26, K_MINT, 28, 204);
+    lv_obj_add_flag(g_lan_edit, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(g_lan_card, LV_OBJ_FLAG_HIDDEN);
+    g_lan_timer = lv_timer_create(lan_tick, 1000, nullptr);
+    lan_refresh();
+  }
   if (g_shk.setup_again) {
-    g_setup_label = ui_label(p, "Wi-Fi or Home Assistant changed?", &tab5_inter_b_26, K_DIM, 32, 478);
-    g_setup_btn = ui_button(p, 948, 452, 300, 80, "Set up again", "wifi", false, K_SKY, setup_btn_cb, nullptr);
-    g_setup_cancel = ui_button(p, 640, 452, 280, 80, "Cancel", nullptr, false, K_SKY, setup_cancel_cb, nullptr);
-    g_setup_go = ui_button(p, 948, 452, 300, 80, "Restart", nullptr, true, K_AMBER, setup_go_cb, nullptr);
+    g_setup_label = ui_label(q, "Wi-Fi or Home Assistant changed?", &tab5_inter_b_26, K_DIM, 32, 478);
+    g_setup_btn = ui_button(q, 948, 452, 300, 80, "Set up again", "wifi", false, K_SKY, setup_btn_cb, nullptr);
+    g_setup_cancel = ui_button(q, 640, 452, 280, 80, "Cancel", nullptr, false, K_SKY, setup_cancel_cb, nullptr);
+    g_setup_go = ui_button(q, 948, 452, 300, 80, "Restart", nullptr, true, K_AMBER, setup_go_cb, nullptr);
     setup_ask(false);
   }
   sheet_open(g_set);
 }
+void home_settings_tab(int i) { if (g_set) sheet_tab(g_set, i); }
 void home_close_settings() { if (g_set && !g_set->closed) sheet_close(g_set); }
 bool home_settings_open() { return g_set != nullptr; }
 

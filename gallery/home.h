@@ -46,11 +46,23 @@ struct HomeSettings {
   int dim_after_s = 60;       // 30, 60, 120, 300 or 600 are the choices; another saved value shows no choice selected
   int brightness = 80;        // percent, 10 to 100
 };
+// What the "Set up from a computer" card shows. The owner fills it; this file knows nothing of the server behind it.
+struct LanInfo {
+  bool on = false;
+  char pin[8] = {};          // six digits
+  char address[40] = {};     // the panel's address on the home network
+  char host[40] = {};        // gundam-XXXX.local
+  int seconds_left = 0;      // until the service turns itself off
+  bool editing = false;      // someone has signed in
+};
 struct SettingsHooks {
   void (*changed)(const HomeSettings& now);
   void (*closed)();
+  bool (*lan_set)(bool on);        // the "Set up from a computer" switch; false when it could not start. May be null
+  bool (*lan_get)(LanInfo& now);   // called every second while the sheet is open. May be null
   void (*setup_again)();   // after the person confirmed "Set up again"; the owner closes the sheet and restarts into the setup mode. May be null
 };
 void home_open_settings(const HomeSettings& now, const SettingsHooks& hooks);
 void home_close_settings();
+void home_settings_tab(int i);   // 0 Display, 1 Setup (for tests and screenshots)
 bool home_settings_open();

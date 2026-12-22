@@ -346,6 +346,20 @@ void settings_closed() {
 }
 // Set up again, from the Settings sheet: the setup mode draws with M5GFX and cannot run beside LVGL, so the panel restarts into it. The request
 // lives in RAM that survives a restart and not a power cut: unplugging the panel is always a way back to normal.
+// "Set up from a computer": the switch in Settings. The PIN lives in the server's rules and is shown only on the panel's own screen.
+bool on_lan_set(bool on) {
+  if (!on) { live::lan::stop(); return true; }
+  return !live::lan::start(g_store).empty();
+}
+bool on_lan_get(LanInfo& i) {
+  i.on = live::lan::on();
+  snprintf(i.pin, sizeof i.pin, "%s", live::lan::pin().c_str());
+  snprintf(i.address, sizeof i.address, "%s", WiFi.localIP().toString().c_str());
+  snprintf(i.host, sizeof i.host, "%s", live::lan::host().c_str());
+  i.seconds_left = (int)live::lan::seconds_left();
+  i.editing = live::lan::editing();
+  return true;
+}
 void on_setup_again() {
   settings_closed();   // what was changed in this sheet is saved first
   Serial.println("[live] set up again requested from Settings: restarting into the setup mode");
@@ -358,7 +372,7 @@ void on_settings() {
   now.start_clock = g_profile.panel.start == "clock";
   now.dim_after_s = g_profile.panel.dim_after_s;
   now.brightness = g_profile.panel.brightness;
-  home_open_settings(now, SettingsHooks{settings_changed, settings_closed, on_setup_again});
+  home_open_settings(now, SettingsHooks{settings_changed, settings_closed, on_lan_set, on_lan_get, on_setup_again});
 }
 const HomeHooks kHome = {on_tap, on_more, on_settings};
 
