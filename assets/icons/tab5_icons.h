@@ -136,7 +136,21 @@ extern const lv_image_dsc_t tab5_ic_fog_72;
 extern const lv_image_dsc_t tab5_ic_wind_32;
 extern const lv_image_dsc_t tab5_ic_wind_40;
 extern const lv_image_dsc_t tab5_ic_wind_72;
+extern const lv_image_dsc_t tab5_ic_wifi_a1_32;
+extern const lv_image_dsc_t tab5_ic_wifi_a1_40;
+extern const lv_image_dsc_t tab5_ic_wifi_a2_32;
+extern const lv_image_dsc_t tab5_ic_wifi_a2_40;
+extern const lv_image_dsc_t tab5_ic_wifi_a3_32;
+extern const lv_image_dsc_t tab5_ic_wifi_a3_40;
+extern const lv_image_dsc_t tab5_ic_wifi_dot_32;
+extern const lv_image_dsc_t tab5_ic_wifi_dot_40;
+extern const lv_image_dsc_t tab5_ic_slash_32;
+extern const lv_image_dsc_t tab5_ic_slash_40;
+extern const lv_image_dsc_t tab5_ic_bolt_32;
+extern const lv_image_dsc_t tab5_ic_bolt_40;
+extern const lv_image_dsc_t tab5_ic_home_ok_32;
+extern const lv_image_dsc_t tab5_ic_home_ok_40;
 
 typedef struct { const char *name; uint8_t size; const lv_image_dsc_t *img; } tab5_icon_t;
-#define TAB5_ICON_COUNT 134
+#define TAB5_ICON_COUNT 148
 extern const tab5_icon_t tab5_icons[TAB5_ICON_COUNT];

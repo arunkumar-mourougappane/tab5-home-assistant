@@ -145,7 +145,6 @@ void apply(bool force) {
   last_version = v;
   if (status_changed || first) {
     last_live = st.live; last_stale = st.stale; last_err = st.error;
-    home_status(live::status_text(st), st.live);
     Serial.printf("[live] status live=%d stale=%d\n", st.live, st.stale);
   }
   std::vector<std::string> ids = g_client.take_changes();
@@ -167,6 +166,29 @@ void apply(bool force) {
   }
   if (sheet_hit || status_changed) apply_sheet(st);
   if (!ids.empty()) Serial.printf("[live] applied %u changes, live=%d\n", (unsigned)ids.size(), st.live);
+}
+
+// ---- ribbon: Home Assistant, Wi-Fi and battery ---------------------------------------------------------------------------
+HomeLink read_link() {
+  const hows::HaClient::Status st = g_client.status();
+  HomeLink l;
+  l.wifi_up = WiFi.status() == WL_CONNECTED;
+  l.rssi = l.wifi_up ? WiFi.RSSI() : 0;
+  l.ha = st.live ? HomeLink::Ok : st.error == SessionError::AuthInvalid ? HomeLink::Rejected : st.stale ? HomeLink::Reconnecting : HomeLink::Connecting;
+  const int pct = M5.Power.getBatteryLevel();   // 0 to 100; negative when the board cannot say
+  l.battery = pct >= 0 && pct <= 100 ? pct : -1;
+  l.charging = M5.Power.isCharging();
+  l.dim_after_s = g_profile.panel.dim_after_s;
+  return l;
+}
+void push_link() {
+  static uint32_t last = 0;
+  static bool logged = false;
+  if (millis() - last < 1000) return;
+  last = millis();
+  const HomeLink l = read_link();
+  home_link(l);
+  if (!logged) { logged = true; Serial.printf("[live] ribbon: ha=%d wifi=%d rssi=%d battery=%d charging=%d\n", (int)l.ha, l.wifi_up, l.rssi, l.battery, l.charging); }
 }
 
 // ---- clock screen: weather, idle and wake ------------------------------------------------------------------------------------
@@ -314,6 +336,13 @@ void selftest() {
         t_next = millis() + 3000;
         return;
       }
+      static int d = 0;   // then the status card, three times
+      if (d < 6) {
+        if (d % 2 == 0) { home_open_status(); heap("status card open"); } else { home_close_status(); heap("status card closed"); }
+        d++;
+        t_next = millis() + 2500;
+        return;
+      }
       Serial.println("[live] selftest: done");
       heap("selftest done");
       w = 5;
@@ -418,6 +447,7 @@ void loop() {
   if (!g_profile.entities.empty() && g_root) {
     clock_tick();
     idle_check();
+    push_link();
     if (!g_time_logged && clock_time_valid()) {
       g_time_logged = true;
       tm t;

@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -30,12 +31,11 @@ std::vector<hacore::TileState> g_states;   // one per entity, kept while its til
 std::vector<int> g_card_of;                // entity -> card, -1 for none
 std::vector<Card> g_cards;
 std::vector<Tile> g_tiles;                 // the open room's
-lv_obj_t *g_root, *g_dot, *g_status, *g_note, *g_veil, *g_room_veil;
+lv_obj_t *g_root, *g_note, *g_veil, *g_room_veil;
 lv_timer_t* g_note_timer;
 Sheet* g_modal;
 int g_open_card = -1;
 bool g_online = false;
-std::string g_status_text = "Connecting…";
 
 lv_color_t accent(hacore::Kind k) {
   using hacore::Kind;
@@ -211,6 +211,149 @@ void note_done(lv_timer_t*) {
 
 void card_cb(lv_event_t* e) { home_open_room((int)(intptr_t)lv_event_get_user_data(e)); }
 
+// ---- status ribbon: Home Assistant, Wi-Fi and battery as symbols ------------------------------------------------------------
+// Healthy shows symbols only. A fault changes its symbol's shape and colour and adds a short word, so colour is never the only
+// signal. The whole cluster is one 72 px target that opens a card with the same facts in words.
+lv_obj_t *r_ha, *r_w[4], *r_cut, *r_bat, *r_fill, *r_nub, *r_pct, *r_bolt, *r_fault;
+HomeLink g_link;
+Sheet* g_card;
+lv_obj_t* c_vals[4];
+const lv_color_t kArcOff = lv_color_hex(0x4A5366);
+
+int arcs_of(const HomeLink& l) { return !l.wifi_up ? 0 : l.rssi >= -60 ? 3 : l.rssi >= -72 ? 2 : 1; }
+bool battery_low(const HomeLink& l) { return l.battery >= 0 && l.battery <= 15 && !l.charging; }
+bool link_ok(const HomeLink& l) { return l.ha == HomeLink::Ok && l.wifi_up; }
+
+const char* fault_word(const HomeLink& l) {
+  if (l.ha == HomeLink::Rejected) return "Sign-in rejected";
+  if (!l.wifi_up) return "No Wi-Fi";
+  if (l.ha == HomeLink::Reconnecting) return "Reconnecting…";
+  if (l.ha == HomeLink::Connecting) return "Connecting…";
+  if (battery_low(l)) return "Low battery";
+  return "";
+}
+
+void card_values() {
+  if (!g_card) return;
+  const HomeLink& l = g_link;
+  const char* ha = l.ha == HomeLink::Ok ? "Connected" : l.ha == HomeLink::Connecting ? "Connecting…" : l.ha == HomeLink::Reconnecting ? "Reconnecting…" : "Sign-in rejected: needs a new token";
+  char wifi[48], bat[48], dim[32];
+  const int n = arcs_of(l);
+  if (!l.wifi_up) snprintf(wifi, sizeof wifi, "Not connected");
+  else snprintf(wifi, sizeof wifi, "%s (%d dBm)", n == 3 ? "Strong" : n == 2 ? "Fair" : "Weak", l.rssi);
+  if (l.battery < 0) snprintf(bat, sizeof bat, "Not reported");
+  else snprintf(bat, sizeof bat, "%d%%, %s", l.battery, l.charging ? "charging" : "on battery");
+  snprintf(dim, sizeof dim, "Dims after %d s", l.dim_after_s);
+  const char* v[4] = {ha, wifi, bat, dim};
+  const bool bad[4] = {l.ha != HomeLink::Ok, !l.wifi_up, battery_low(l), false};
+  for (int i = 0; i < 4; i++) {
+    lv_label_set_text(c_vals[i], v[i]);
+    lv_obj_set_style_text_color(c_vals[i], bad[i] ? K_CORAL : K_TEXT, 0);
+  }
+}
+
+void card_destroy(void*) {
+  if (!g_card) return;
+  sheet_destroy(g_card);
+  g_card = nullptr;
+}
+void card_closed(Sheet*) { lv_async_call(card_destroy, nullptr); }
+
+void open_card(lv_event_t*) {
+  if (g_card) return;
+  g_card = sheet_new(g_root, "home", K_SKY, "Status", nullptr, 0, nullptr);
+  g_card->on_closed = card_closed;
+  lv_obj_add_flag(g_card->status, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_add_flag(g_card->dot, LV_OBJ_FLAG_HIDDEN);
+  static const char* const names[4] = {"Home Assistant", "Wi-Fi", "Battery", "Screen"};
+  for (int i = 0; i < 4; i++) {
+    ui_label(g_card->panes[0], names[i], &tab5_inter_b_32, K_DIM, 32, 24 + i * 84);
+    c_vals[i] = ui_label(g_card->panes[0], "", &tab5_inter_m_32, K_TEXT, 420, 24 + i * 84);
+    lv_obj_set_width(c_vals[i], 820);
+  }
+  card_values();
+  sheet_open(g_card);
+}
+
+void ribbon_build(lv_obj_t* root) {
+  lv_obj_t* hit = ui_box(root, 880, 8, 368, 72, K_BG, 20);
+  lv_obj_set_style_bg_opa(hit, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_bg_opa(hit, LV_OPA_COVER, LV_STATE_PRESSED);
+  lv_obj_set_style_bg_color(hit, K_SURF, LV_STATE_PRESSED);
+  lv_obj_add_flag(hit, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(hit, open_card, LV_EVENT_CLICKED, nullptr);
+
+  r_fault = ui_label(root, "", &tab5_inter_m_26, K_CORAL, 480, 28);
+  lv_obj_set_size(r_fault, 380, 34);
+  lv_obj_set_style_text_align(r_fault, LV_TEXT_ALIGN_RIGHT, 0);
+  r_ha = ui_icon(root, "home_ok", 40, K_MINT, 904, 24);
+  static const char* const arcs[4] = {"wifi_dot", "wifi_a1", "wifi_a2", "wifi_a3"};
+  for (int i = 0; i < 4; i++) r_w[i] = ui_icon(root, arcs[i], 40, K_TEXT, 972, 24);
+  r_cut = ui_icon(root, "slash", 40, K_CORAL, 972, 24);
+  // Battery drawn from boxes so the fill shows the level: a 52x26 body, a nub, the percentage, and a bolt while charging.
+  r_bat = ui_box(root, 1042, 31, 52, 26, K_BG, 7);
+  lv_obj_set_style_bg_opa(r_bat, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(r_bat, 3, 0);
+  r_fill = ui_box(root, 1047, 36, 42, 16, K_TEXT, 3);
+  r_nub = ui_box(root, 1094, 38, 4, 12, K_TEXT, 2);
+  r_pct = ui_label(root, "", &tab5_inter_b_26, K_TEXT, 1108, 28);
+  lv_obj_set_size(r_pct, 100, 34);   // "100%" is about 80 px wide; a narrower label wraps the percent sign
+  lv_label_set_long_mode(r_pct, LV_LABEL_LONG_CLIP);
+  r_bolt = ui_icon(root, "bolt", 32, K_AMBER, 1214, 28);
+}
+
+void ribbon_update() {
+  if (!r_ha) return;
+  const HomeLink& l = g_link;
+  // Home Assistant symbol: its shape says what is wrong.
+  const char* icon = "home_ok";
+  lv_color_t c = K_MINT;
+  ui_anim_spin(r_ha, 0);
+  lv_obj_set_style_transform_rotation(r_ha, 0, 0);
+  if (l.ha == HomeLink::Rejected) { icon = "lock"; c = K_CORAL; }
+  else if (!l.wifi_up) { icon = "home"; c = K_EDGE; }
+  else if (l.ha == HomeLink::Reconnecting) { icon = "refresh"; c = K_AMBER; }
+  else if (l.ha == HomeLink::Connecting) { icon = "spinner"; c = K_AMBER; }
+  ui_icon_set(r_ha, icon, 40);
+  lv_obj_set_style_image_recolor(r_ha, c, 0);
+  if (l.ha == HomeLink::Connecting && l.wifi_up) ui_anim_spin(r_ha, 1100);
+
+  // Wi-Fi fan: the dot while linked, plus up to three arcs from the inside out.
+  const int n = arcs_of(l);
+  lv_obj_set_style_image_recolor(r_w[0], l.wifi_up ? K_TEXT : K_EDGE, 0);
+  for (int i = 1; i < 4; i++) lv_obj_set_style_image_recolor(r_w[i], n >= i ? K_TEXT : kArcOff, 0);
+  if (l.wifi_up) lv_obj_add_flag(r_cut, LV_OBJ_FLAG_HIDDEN); else lv_obj_remove_flag(r_cut, LV_OBJ_FLAG_HIDDEN);
+
+  // Battery
+  const bool have = l.battery >= 0;
+  for (lv_obj_t* o : {r_bat, r_fill, r_nub, r_pct}) {
+    if (have) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+  }
+  if (l.charging && have) lv_obj_remove_flag(r_bolt, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(r_bolt, LV_OBJ_FLAG_HIDDEN);
+  if (have) {
+    const lv_color_t bc = battery_low(l) ? K_CORAL : K_TEXT;
+    lv_obj_set_style_border_color(r_bat, bc, 0);
+    lv_obj_set_style_bg_color(r_fill, bc, 0);
+    lv_obj_set_style_bg_color(r_nub, bc, 0);
+    lv_obj_set_style_text_color(r_pct, bc, 0);
+    lv_obj_set_width(r_fill, std::max(3, 42 * std::min(l.battery, 100) / 100));
+    char b[8];
+    snprintf(b, sizeof b, "%d%%", std::min(l.battery, 100));
+    lv_label_set_text(r_pct, b);
+  }
+
+  // The word for the worst fault, nothing when healthy.
+  const char* w = fault_word(l);
+  lv_label_set_text(r_fault, w);
+  lv_obj_set_style_text_color(r_fault, l.ha == HomeLink::Reconnecting || (l.ha == HomeLink::Connecting && l.wifi_up) ? K_AMBER : K_CORAL, 0);
+
+  // Everything below the ribbon dims while commands cannot go out.
+  g_online = link_ok(l);
+  if (g_veil) { if (g_online) lv_obj_add_flag(g_veil, LV_OBJ_FLAG_HIDDEN); else lv_obj_remove_flag(g_veil, LV_OBJ_FLAG_HIDDEN); }
+  if (g_room_veil) { if (g_online) lv_obj_add_flag(g_room_veil, LV_OBJ_FLAG_HIDDEN); else lv_obj_remove_flag(g_room_veil, LV_OBJ_FLAG_HIDDEN); }
+  card_values();
+}
+
 }  // namespace
 
 void home_note(const char* text) {
@@ -238,11 +381,8 @@ void home_show(lv_obj_t* root, const hacore::Profile& profile, const HomeHooks& 
   g_cards.clear();
 
   ui_label(root, g_profile.panel.name.c_str(), &tab5_inter_b_40, K_TEXT, 32, 18);
-  g_dot = ui_box(root, 976, 36, 14, 14, K_CORAL, LV_RADIUS_CIRCLE);
-  g_status = ui_label(root, "Connecting…", &tab5_inter_m_26, K_DIM, 1000, 28);
-  lv_obj_set_width(g_status, 250);
   g_note = ui_label(root, "", &tab5_inter_m_26, K_CORAL, 360, 28);
-  lv_obj_set_width(g_note, 590);
+  lv_obj_set_width(g_note, 400);
   lv_label_set_long_mode(g_note, LV_LABEL_LONG_DOT);
   lv_obj_add_flag(g_note, LV_OBJ_FLAG_HIDDEN);
 
@@ -294,6 +434,8 @@ void home_show(lv_obj_t* root, const hacore::Profile& profile, const HomeHooks& 
 
   // Shown while not online: dims the cards and says why a tap did nothing. (The room modal carries its own.)
   g_veil = make_veil(root, 0, kGridY, 1280, 720 - kGridY, K_BG);
+  ribbon_build(root);
+  ribbon_update();
 }
 
 void home_open_room(int card) {
@@ -341,15 +483,15 @@ void home_set_tile(int entity, const hacore::TileState& state) {
   if (g_card_of[entity] >= 0) update_card(g_card_of[entity]);
 }
 
-void home_status(const char* text, bool online) {
-  if (!g_status) return;
-  g_online = online;
-  g_status_text = text ? text : "Connected";
-  lv_label_set_text(g_status, g_status_text.c_str());
-  lv_obj_set_style_text_color(g_status, online ? K_DIM : K_CORAL, 0);
-  lv_obj_set_style_bg_color(g_dot, online ? K_MINT : K_CORAL, 0);
-  if (online) lv_obj_add_flag(g_veil, LV_OBJ_FLAG_HIDDEN); else lv_obj_remove_flag(g_veil, LV_OBJ_FLAG_HIDDEN);
-  if (g_modal) {
-    if (g_room_veil) { if (online) lv_obj_add_flag(g_room_veil, LV_OBJ_FLAG_HIDDEN); else lv_obj_remove_flag(g_room_veil, LV_OBJ_FLAG_HIDDEN); }
-  }
+void home_link(const HomeLink& link) {
+  if (!r_ha) return;
+  const HomeLink& o = g_link;
+  const bool same = link.ha == o.ha && link.wifi_up == o.wifi_up && arcs_of(link) == arcs_of(o) && link.battery == o.battery && link.charging == o.charging &&
+                    link.dim_after_s == o.dim_after_s && (!g_card || link.rssi == o.rssi);
+  if (same) { g_link.rssi = link.rssi; return; }
+  g_link = link;
+  ribbon_update();
 }
+
+void home_open_status() { open_card(nullptr); }
+void home_close_status() { if (g_card && !g_card->closed) sheet_close(g_card); }

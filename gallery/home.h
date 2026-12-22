@@ -16,8 +16,17 @@ void home_show(lv_obj_t* root, const hacore::Profile& profile, const HomeHooks& 
 // Update what an entity's tile shows. Safe while its room is not open: it is kept for when it is, and the room card's
 // "N on" count follows.
 void home_set_tile(int entity, const hacore::TileState& state);
-// `text` nullptr means "Connected". While not online the tiles are dimmed and a tap says it was not sent.
-void home_status(const char* text, bool online);
+// The ribbon's status cluster: Home Assistant, Wi-Fi and battery as symbols. Healthy is symbols only; a fault changes its
+// symbol's shape and colour and adds a short word. Tap the cluster for the details card.
+struct HomeLink {
+  enum Ha { Ok, Connecting, Reconnecting, Rejected } ha = Connecting;
+  bool wifi_up = false;
+  int rssi = 0;              // dBm, while wifi_up
+  int battery = -1;          // percent, -1 when not reported
+  bool charging = false;
+  int dim_after_s = 60;      // shown on the details card
+};
+void home_link(const HomeLink& link);   // cheap to call every second: it redraws only what changed
 // A line in coral for a few seconds: in the open room's header, or in the top bar when none is open.
 void home_note(const char* text);
 
@@ -26,3 +35,5 @@ void home_open_room(int card);        // as a tap on the card does
 void home_close_room();               // as the close button does; a no-op when none is open
 bool home_room_open();
 int home_room_of(int entity);         // card index of an entity's room, -1 when it has none on screen
+void home_open_status();                // as a tap on the ribbon's symbols does
+void home_close_status();
