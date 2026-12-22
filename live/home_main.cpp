@@ -27,6 +27,7 @@
 #include "fs_storage.h"
 #include "ha_client.h"
 #include "home.h"
+#include "lan_mode.h"
 #include "light_view.h"
 #include "media_view.h"
 #include "fast_flush.h"
@@ -809,6 +810,7 @@ void loop() {
       tm t;
       if (getLocalTime(&t, 0)) Serial.printf("[live] time set: %02d:%02d, year %d\n", t.tm_hour, t.tm_min, 1900 + t.tm_year);
     }
+    if (live::lan::poll()) { Serial.println("[lan] committed from a computer: restarting"); ESP.restart(); }
     apply(false);
     { Forecast f; if (g_client.forecast(f) && f.seq != g_fseq) update_weather(); }
 #ifdef LIVE_SELFTEST

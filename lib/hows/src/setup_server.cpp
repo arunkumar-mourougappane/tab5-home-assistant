@@ -1,6 +1,7 @@
 #include "setup_server.h"
 
 #include <DNSServer.h>
+#include <ESPmDNS.h>
 #include <WebServer.h>
 #include <WiFi.h>
 #include <esp_heap_caps.h>
@@ -24,6 +25,9 @@ using namespace hacore;
 struct SetupServer::Impl {
   DNSServer dns;
   WebServer web{80};
+  bool lan = false;                  // LAN mode: on the home network, behind a PIN
+  hacore::LanAuth* auth = nullptr;
+  std::string mdns_host;
   WifiJoin join;
   std::vector<ScanEntry> scan;
   Storage* store = nullptr;
@@ -50,6 +54,23 @@ struct SetupServer::Impl {
     web.send(code, "application/json", body.c_str());
   }
   void reject(Reject r) { json(400, error_body(r)); }
+
+  // The address the visitor used (the access point's, or the home network's in a development build), so a redirect stays on it.
+  bool signed_in() { return lan && auth && auth->valid(session_cookie_from(web.header("Cookie").c_str()), millis()); }
+
+  void on_login() {
+    if (!lan || !auth) return json(404, "{\"error\":\"not_found\"}");
+    std::string b, pin;
+    if (!body(b)) return reject(Reject::BadJson);
+    const Reject rj = parse_login(b.c_str(), pin);
+    if (rj != Reject::None) return reject(rj);   // a typing mistake: not counted
+    std::string cookie;
+    int left = 0;
+    const LoginResult r = auth->login(pin, millis(), cookie, &left);
+    if (r == LoginResult::Ok) web.sendHeader("Set-Cookie", session_cookie_header(cookie, auth->seconds_left(millis())).c_str());
+    Serial.printf("[lan] %8u ms  sign-in: %s\n", (unsigned)millis(), r == LoginResult::Ok ? "ok" : r == LoginResult::Wrong ? "wrong PIN" : r == LoginResult::TooMany ? "too many wrong PINs, service off" : "service off");
+    json(login_status(r), login_body(r, left));
+  }
 
   // The address the visitor used (the access point's, or the home network's in a development build), so a redirect stays on it.
   std::string home() { return std::string("http://") + web.client().localIP().toString().c_str() + "/"; }
@@ -121,14 +142,23 @@ struct SetupServer::Impl {
     HaUrl u;
     if (!parse_ha_url(url, u) || u.tls) return reject(Reject::UrlInvalid);
     if (!wifi_verified) return json(409, "{\"ok\":false,\"error\":\"no_wifi\"}");
+    std::string version;
+    const HaTestError e = run_ha(u, url, token, version);
+    if (e != HaTestError::None) return json(200, ha_test_error_body(e));
+    json(200, ha_test_ok_body(version, (int)reg.areas.size(), (int)reg.devices.size(), (int)reg.entities.size()));
+  }
+
+  // The test itself: sign in, read the registries and the states, keep what the device list needs. On success the details count as tested.
+  HaTestError run_ha(const HaUrl& u, const std::string& url, const std::string& token, std::string& version) {
     ha_ok = false;
     reg = Registry();
     std::vector<Capabilities> states;
-    const FetchResult f = fetch_registries(u, token, reg, &states, true, [this] { dns.processNextRequest(); });
+    const FetchResult f = fetch_registries(u, token, reg, &states, true, [this] { if (!lan) dns.processNextRequest(); });
     if (f.error != HaTestError::None) {
       reg = Registry();
-      return json(200, ha_test_error_body(f.error));
+      return f.error;
     }
+    version = f.version;
     cands = suggest(reg, states);
     weather.clear();
     for (const Capabilities& c : states)   // the clock screen's weather: the first weather entity that is reporting
@@ -136,10 +166,18 @@ struct SetupServer::Impl {
     verified.ha_url = url;
     verified.ha_token = token;
     ha_ok = true;
-    json(200, ha_test_ok_body(f.version, (int)reg.areas.size(), (int)reg.devices.size(), (int)reg.entities.size()));
+    return HaTestError::None;
   }
 
   void on_devices() {
+    if (!ha_ok && lan) {   // from a computer the person never types the token: the saved details are used
+      HaUrl u;
+      std::string version;
+      if (!parse_ha_url(verified.ha_url, u) || u.tls) return json(409, "{\"error\":\"bad_url\"}");
+      const std::string url = verified.ha_url, token = verified.ha_token;
+      const HaTestError e = run_ha(u, url, token, version);
+      if (e != HaTestError::None) return json(409, std::string("{\"error\":\"") + ha_test_code(e) + "\"}");
+    }
     if (!ha_ok) return json(409, "{\"error\":\"no_ha\"}");
     const DeviceList l = device_list(reg, cands, saved_generation());
     json(200, l.json);
@@ -170,7 +208,9 @@ struct SetupServer::Impl {
     Serial.printf("[setup] %8u ms  %s %s\n", (unsigned)millis(), web.method() == HTTP_GET ? "GET" : web.method() == HTTP_POST ? "POST" : "OTHER", path.c_str());
     if (path == "/" && web.hasHeader("User-Agent")) Serial.printf("[setup]              browser: %.100s\n", web.header("User-Agent").c_str());
     const std::string method = web.method() == HTTP_GET ? "GET" : web.method() == HTTP_POST ? "POST" : web.method() == HTTP_HEAD ? "HEAD" : "OTHER";
-    switch (route(method, path)) {
+    const Route rt = route(method, path);
+    if (lan && needs_session(rt) && !signed_in()) return json(401, "{\"error\":\"login\"}");
+    switch (rt) {
       case Route::Page:
         pages++;
         web.sendHeader("Content-Encoding", "gzip");
@@ -184,7 +224,8 @@ struct SetupServer::Impl {
         break;
       case Route::ApiState: {
         StateInfo s;
-        s.mode = "setup";
+        s.mode = lan ? "lan" : "setup";
+        if (lan && auth) { s.signed_in = signed_in(); s.seconds_left = (int)auth->seconds_left(millis()); }
         s.product = "Gundam Tab";
         s.wifi_ok = wifi_verified && WiFi.status() == WL_CONNECTED;
         if (s.wifi_ok) s.wifi_name = WiFi.SSID().c_str();
@@ -194,10 +235,14 @@ struct SetupServer::Impl {
         break;
       }
       case Route::ApiNetworks:
+        if (lan) return json(409, "{\"error\":\"lan_wifi\"}");   // a scan would move the radio the panel is running on
         if (web.hasArg("rescan")) do_scan();
         json(200, networks_body(scan));
         break;
-      case Route::ApiWifi: on_wifi_post(); break;
+      case Route::ApiWifi:
+        if (lan) return json(409, "{\"error\":\"lan_wifi\"}");   // joining another network would drop the panel; use the panel's own setup for that
+        on_wifi_post();
+        break;
       case Route::ApiWifiStatus:
         join.tick(millis());
         json(200, join.status_body());
@@ -205,6 +250,7 @@ struct SetupServer::Impl {
       case Route::ApiHaTest: on_ha_post(); break;
       case Route::ApiDevices: on_devices(); break;
       case Route::ApiCommit: on_commit(); break;
+      case Route::ApiLogin: on_login(); break;
       case Route::ApiPortalRelease:
         released = true;
         Serial.printf("[setup] %8u ms  portal released: connectivity checks now answer online\n", (unsigned)millis());
@@ -269,16 +315,51 @@ bool SetupServer::begin(const std::string& ssid, const std::string& password, ha
   p->web.on("/api/ha/test", HTTP_ANY, [p] { p->dispatch(); });
   p->web.on("/api/devices", [p] { p->dispatch(); });
   p->web.on("/api/commit", HTTP_ANY, [p] { p->dispatch(); });
-  static const char* kHeaders[] = {"User-Agent"};
-  p->web.collectHeaders(kHeaders, 1);
+  p->web.on("/api/login", HTTP_ANY, [p] { p->dispatch(); });
+  static const char* kHeaders[] = {"User-Agent", "Cookie"};
+  p->web.collectHeaders(kHeaders, 2);
   p->web.begin();
   p->do_scan();
   Serial.printf("[setup] access point up, %d KB internal free\n", (int)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
   return true;
 }
 
+bool SetupServer::begin_lan(hacore::Storage& store, const hacore::DeviceConfig& saved, hacore::LanAuth& auth) {
+  if (p_) end();
+  if (WiFi.status() != WL_CONNECTED) return false;
+  p_ = new Impl;
+  Impl* p = p_;
+  p->lan = true;
+  p->auth = &auth;
+  p->store = &store;
+  p->released = true;
+  p->verified = saved;      // the network is the one the panel is on; the Home Assistant details are read, not typed
+  p->wifi_verified = true;
+  p->web.onNotFound([p] { p->dispatch(); });
+  for (const char* path : {"/", "/qr.js", "/api/state", "/api/networks", "/api/wifi", "/api/wifi/status", "/api/ha/test", "/api/devices", "/api/commit", "/api/login"})
+    p->web.on(path, HTTP_ANY, [p] { p->dispatch(); });
+  static const char* kHeaders[] = {"User-Agent", "Cookie"};
+  p->web.collectHeaders(kHeaders, 2);
+  p->web.begin();
+  uint8_t mac[6];
+  WiFi.macAddress(mac);
+  std::string suffix = mac_suffix(mac);
+  for (char& c : suffix) c = (char)tolower((unsigned char)c);
+  p->mdns_host = "gundam-" + suffix;
+  if (MDNS.begin(p->mdns_host.c_str())) MDNS.addService("http", "tcp", 80);
+  Serial.printf("[lan] up, %d KB internal free\n", (int)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+  return true;
+}
+
+bool SetupServer::lan_active() const { return p_ && p_->lan && p_->auth && p_->auth->on(millis()); }
+std::string SetupServer::lan_host() const { return p_ && p_->lan ? p_->mdns_host + ".local" : ""; }
+
 void SetupServer::poll() {
   if (!p_) return;
+  if (p_->lan) {
+    p_->web.handleClient();
+    return;
+  }
   p_->dns.processNextRequest();
   p_->web.handleClient();
   if (p_->start_join) p_->run_join();
@@ -305,6 +386,13 @@ void SetupServer::poll() {
 
 void SetupServer::end() {
   if (!p_) return;
+  if (p_->lan) {
+    p_->web.stop();
+    MDNS.end();
+    delete p_;
+    p_ = nullptr;
+    return;
+  }
   WiFi.removeEvent(p_->ev);
   p_->web.stop();
   p_->dns.stop();

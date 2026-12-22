@@ -9,6 +9,8 @@
 
 #include <string>
 
+#include "device_config.h"
+#include "lan_auth.h"
 #include "slot_store.h"
 
 namespace hows {
@@ -21,8 +23,16 @@ class SetupServer {
   // opens the address in a real browser (the second QR code on the panel's screen does that).
   // `store` is where a commit saves the device configuration and the profile; it must outlive the server.
   bool begin(const std::string& ssid, const std::string& password, hacore::Storage& store, bool captive_popup = true);
+  // LAN mode ("set up from a computer", docs/design/07-provisioning.md section 2): the panel is already on the home Wi-Fi, so no access point
+  // and no DNS: the page is served on port 80 at the panel's address and at gundam-XXXX.local, and every call but the page and the sign-in needs
+  // a session from `auth` (a PIN). `saved` is the configuration the panel is running on: the Wi-Fi is taken as tested, and the device list is read
+  // from the saved Home Assistant details without asking for them again. The Wi-Fi cannot be changed from here: that would drop the panel.
+  // `auth` and `store` must outlive the server. The caller calls end() when `auth` turns off (lan_active() says so) and restarts after committed().
+  bool begin_lan(hacore::Storage& store, const hacore::DeviceConfig& saved, hacore::LanAuth& auth);
+  bool lan_active() const;     // started and `auth` still on
+  std::string lan_host() const;   // "gundam-0db2.local"
   void poll();
-  // Stops everything and leaves Wi-Fi off.
+  // Stops everything. Setup mode leaves Wi-Fi off; LAN mode leaves the home connection as it was.
   void end();
 
   const std::string& ssid() const { return ssid_; }
