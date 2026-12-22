@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gundam Tab setup</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#EEF2F6;color:#14202B;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,textarea{font:inherit;color:inherit}
+main{max-width:720px;margin:0 auto;padding:20px 16px 40px;display:flex;flex-direction:column;gap:16px}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+h1{margin:0;font-size:20px}
+h2{margin:0;font-size:24px}
+h2:focus{outline:none}
+.pill{font-size:14px;color:#3F4C5A;background:#fff;border:1px solid #C5CED8;border-radius:999px;padding:6px 12px}
+.bar{display:flex;gap:6px}.bar i{flex:1;height:6px;border-radius:3px;background:#C5CED8}.bar i.on{background:#0B5FD1}
+.card{background:#fff;border:1px solid #C5CED8;border-radius:16px;padding:24px 20px;display:flex;flex-direction:column;gap:18px}
+.f{display:flex;flex-direction:column;gap:6px}
+label,.lbl{font-size:14px;font-weight:600}
+.hint{font-size:14px;color:#3F4C5A}
+input,textarea{padding:0 12px;border:2px solid #738397;border-radius:10px;background:#fff;min-width:0}
+input{height:48px}
+textarea{padding:10px 12px;min-height:104px;font:14px/1.4 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
+.row{display:flex;gap:8px}.row>input{flex:1}
+button{min-height:48px;padding:0 20px;border-radius:10px;border:2px solid #738397;background:#fff;cursor:pointer;font-weight:600}
+button.sm{min-width:72px;font-weight:400}
+button.go{border-color:#0B5FD1;background:#0B5FD1;color:#fff}
+button.alt{border-color:#0B5FD1;color:#0B5FD1}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #0B5FD1;outline-offset:2px}
+.nets{display:flex;flex-direction:column;gap:6px}
+.net{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;font-weight:600;min-height:48px;padding:8px 14px}
+.net[aria-pressed=true]{border-color:#0B5FD1;background:#E8F0FD}
+.net span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.net span+span{font-size:14px;font-weight:400;color:#3F4C5A;flex:none}
+.msg{border-radius:10px;padding:12px 14px}.msg b{display:block}.msg span{font-size:14px;display:block}
+.ok{background:#E3F4E8;color:#0F5A27}.bad{background:#FCE8E6;color:#8C1A12}.wait{background:#EEF2F6;color:#3F4C5A}
+.nav{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#tok.hide{-webkit-text-security:disc;text-security:disc}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header><h1 id="prod">Gundam Tab setup</h1><div class="pill" id="who">Panel</div></header>
+<div id="gate" aria-live="polite"></div>
+<div><div class="bar" aria-hidden="true"><i id="b1"></i><i id="b2"></i><i id="b3"></i><i id="b4"></i></div><div class="hint" id="stepname" style="margin-top:8px"></div></div>
+
+<section class="card" id="s1">
+<h2 tabindex="-1">Join your home Wi-Fi</h2>
+<p class="hint" style="margin:0;font-size:16px">The panel needs it to reach Home Assistant. Only 2.4 GHz networks work.</p>
+<div class="f"><div class="lbl" id="nl">Nearby networks</div><div class="nets" id="nets" aria-labelledby="nl"></div>
+<div><button class="sm" id="rescan" type="button">Scan again</button></div></div>
+<div class="f"><label for="ssid">Network name</label><input id="ssid" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64"></div>
+<div class="f"><label for="pw">Password</label><div class="row"><input id="pw" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="80"><button class="sm" id="pwshow" type="button" aria-pressed="false">Show</button></div>
+<div class="hint">Pasting works. 8 to 63 characters. Leave blank for an open network.</div></div>
+<div class="f"><button class="alt" id="join" type="button" style="align-self:flex-start">Join this network</button>
+<div class="hint">Your phone may drop off the panel's Wi-Fi for a few seconds. This page reconnects by itself.</div>
+<div aria-live="polite" id="jmsg"></div></div>
+<div class="nav"><span></span><button class="go" id="n1" type="button" disabled>Continue</button></div>
+</section>
+
+<section class="card" id="s2" hidden>
+<h2 tabindex="-1">Connect Home Assistant</h2>
+<div class="f"><label for="url">Home Assistant address</label><input id="url" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url" maxlength="200" placeholder="http://homeassistant.local:8123">
+<div class="hint">Use an http:// address. https:// is not supported yet.</div></div>
+<div class="f"><label for="tok">Token</label><textarea id="tok" class="hide" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="2600"></textarea>
+<div class="row" style="align-items:center;justify-content:space-between"><div class="hint" style="flex:1">In Home Assistant: profile, Security, Long-lived access tokens, Create token. Paste it here.</div><button class="sm" id="tokshow" type="button" aria-pressed="false" style="flex:none">Show</button></div></div>
+<div class="f"><button class="alt" id="scan" type="button" style="align-self:flex-start">Scan the QR code from a photo</button>
+<input type="file" id="photo" accept="image/*" hidden>
+<div class="hint" id="scanhint">Take a screenshot of the QR code in Home Assistant, then choose it here. Nothing is uploaded.</div>
+<div aria-live="polite" id="smsg"></div></div>
+<div class="f"><button class="alt" id="test" type="button" style="align-self:flex-start">Test connection</button><div aria-live="polite" id="tmsg"></div></div>
+<div class="nav"><button id="b_1" type="button">Back</button><button class="go" id="n2" type="button" disabled>Continue</button></div>
+</section>
+
+<section class="card" id="s3" hidden>
+<h2 tabindex="-1">Choose what the panel shows</h2>
+<div class="msg wait"><b>Not built yet</b><span>Picking devices and saving arrive in the next build. Nothing has been saved on the panel.</span></div>
+<div class="nav"><button id="b_2" type="button">Back</button><span></span></div>
+</section>
+</main>
+<script>
+"use strict";
+var $=function(i){return document.getElementById(i)};
+// Wording: docs/design/07-provisioning.md, reviewed with design:ux-copy. Codes are those of lib/hacore/src/setup_api.cpp and setup_flow.cpp.
+var T={
+ ssid_empty:["Enter a network name","Choose one from the list or type it below."],
+ ssid_too_long:["Network name is too long","Wi-Fi names are 32 bytes at most. Check for extra text from a paste."],
+ ssid_bad_chars:["Network name has hidden characters","Remove line breaks or invisible characters, then try again."],
+ pass_too_short:["Password is too short","Wi-Fi passwords have 8 to 63 characters. Leave it blank only for an open network."],
+ pass_too_long:["Password is too long","Wi-Fi passwords have 8 to 63 characters. Check for extra text from a paste."],
+ pass_bad_chars:["Password has unsupported characters","Wi-Fi passwords use standard keyboard characters only. Accents and emoji don't work."],
+ bad_password:["Password not accepted","Check it for typos, then try again. Show lets you see what you typed."],
+ not_found:["Network not found","Move the panel closer to the router, or pick another network. Only 2.4 GHz networks show up."],
+ timeout:["No answer in 20 seconds","The network was found but did not finish joining. Try again, or check the router."],
+ reconnecting:["Reconnecting to the panel…","Your phone switched networks. This takes a few seconds."],
+ lost:["Lost the panel","Make sure your phone is on the panel's own Wi-Fi network, then reload this page."],
+ bad_url:["That address doesn't look right","Try http://homeassistant.local:8123, or the IP address like http://192.168.1.20:8123."],
+ url_https:["https:// isn't supported yet","Use Home Assistant's http:// address on your home network, usually port 8123."],
+ token_empty:["Paste your token","Create one in Home Assistant: profile, Security, Long-lived access tokens."],
+ token_too_short:["That token looks too short","Tokens are long, about 180 characters. Copy it again; it may have been cut off."],
+ token_too_long:["That token is too long","Copy only the token, with no text around it."],
+ token_bad_chars:["The token has a space or line break","Copy it again with nothing before or after it. A token is one unbroken line."],
+ bad_token:["Home Assistant refused this token","Create a new long-lived token in your profile and paste it here."],
+ unreachable:["No answer from the address","Check the address, and that the panel and Home Assistant are on the same network."],
+ not_ha:["That isn't Home Assistant","It answered, but not like Home Assistant. Check the address and port (usually 8123)."],
+ no_wifi:["Join your Wi-Fi first","The panel needs the home network before it can reach Home Assistant. Go back to step 1."],
+ qr_none:["No QR code found","Use a screenshot of the Token created dialog, or a photo with the whole code in view."],
+ qr_notoken:["That QR code isn't a token","Scan the code shown next to the token in Home Assistant."],
+ qr_image:["Couldn't open that photo","Choose a screenshot or a photo (JPEG or PNG)."],
+ qr_script:["The scanner didn't load","Try again, or paste the token instead."],
+ other:["Something went wrong","Reload the page and try again. If it keeps happening, restart the panel."]
+};
+var NAMES=["Wi-Fi","Home Assistant","Devices","Finish"];
+var st={step:1,wifi:false,ha:false,polling:false,fail:0};
+function box(el,kind,title,detail){el.textContent="";if(!title)return;var d=document.createElement("div");d.className="msg "+kind;var b=document.createElement("b");b.textContent=title;d.appendChild(b);if(detail){var s=document.createElement("span");s.textContent=detail;d.appendChild(s)}el.appendChild(d)}
+function host(u){var m=/^(?:https?:\/\/)?([^\/:?#\s]+)/i.exec(u.trim());var h=m?m[1]:"";return h.length>24?h.slice(0,23)+"…":h}
+function err(el,code,h){var t=T[code]||T.other;var title=t[0];if(h&&code==="unreachable")title="No answer from "+h;else if(h&&code==="not_ha")title=h+" is not Home Assistant";box(el,"bad",title,t[1])}
+function api(method,path,body){
+ var o={method:method,headers:{},cache:"no-store"};
+ if(body!==undefined){o.body=JSON.stringify(body);o.headers["Content-Type"]="application/json"}
+ return fetch(path,o).then(function(r){return r.json().then(function(j){return{status:r.status,json:j}})});
+}
+function show(n){
+ st.step=n;
+ for(var i=1;i<=3;i++)$("s"+i).hidden=i!==n;
+ for(var k=1;k<=4;k++)$("b"+k).className=k<=n?"on":"";
+ $("stepname").textContent="Step "+n+" of 4 · "+NAMES[n-1];
+ var h=document.querySelector("#s"+n+" h2");h.focus();
+}
+function bars(n){return n>=4?"Strong":n==3?"Good":n==2?"Fair":"Weak"}
+function nm(n){return n.length>28?n.slice(0,27)+"…":n}
+function drawNets(list){
+ var el=$("nets");el.textContent="";
+ if(!list.length){var p=document.createElement("div");p.className="msg wait";var b=document.createElement("b");b.textContent="No networks found";var s=document.createElement("span");s.textContent="Type the network name below, or move the panel closer to the router.";p.appendChild(b);p.appendChild(s);el.appendChild(p);return}
+ list.forEach(function(n){
+  var b=document.createElement("button");b.type="button";b.className="net";b.setAttribute("aria-pressed",String($("ssid").value===n.ssid));
+  var a=document.createElement("span");a.textContent=n.ssid;var c=document.createElement("span");c.textContent=bars(n.bars)+(n.locked?"":" · open");
+  b.appendChild(a);b.appendChild(c);
+  b.onclick=function(){$("ssid").value=n.ssid;wifiChanged();drawNets(list);$("pw").focus()};
+  el.appendChild(b);
+ });
+}
+function loadNets(){api("GET","/api/networks").then(function(r){drawNets(r.json.networks||[])}).catch(function(){})}
+function wifiChanged(){st.wifi=false;$("n1").disabled=true;box($("jmsg"))}
+function haChanged(){st.ha=false;$("n2").disabled=true;box($("tmsg"))}
+
+function join(){
+ var ssid=$("ssid").value,pass=$("pw").value;
+ box($("jmsg"),"wait","Joining "+nm(ssid)+"…","This takes up to 20 seconds.");
+ $("join").disabled=true;
+ api("POST","/api/wifi",{ssid:ssid,pass:pass}).then(function(r){
+  if(r.status!==200){$("join").disabled=false;err($("jmsg"),r.json.error);return}
+  st.fail=0;poll(ssid);
+ }).catch(function(){st.fail=0;poll(ssid)});   // the panel may have dropped us while it changed channel: keep asking
+}
+function poll(ssid){
+ setTimeout(function(){
+  api("GET","/api/wifi/status").then(function(r){
+   st.fail=0;var s=r.json.state;
+   if(s==="joining"){poll(ssid);return}
+   $("join").disabled=false;
+   if(s==="ok"){st.wifi=true;$("n1").disabled=false;box($("jmsg"),"ok","Joined "+nm(ssid),"Signal: "+bars(r.json.bars).toLowerCase()+".");return}
+   err($("jmsg"),s);
+  }).catch(function(){
+   st.fail++;
+   if(st.fail>20){$("join").disabled=false;err($("jmsg"),"lost");return}
+   var t=T.reconnecting;box($("jmsg"),"wait",t[0],t[1]);poll(ssid);
+  });
+ },1000);
+}
+function test(){
+ var url=$("url").value.trim(),tok=$("tok").value;
+ box($("tmsg"),"wait","Testing…","Signing in to Home Assistant.");$("test").disabled=true;
+ api("POST","/api/ha/test",{url:url,token:tok}).then(function(r){
+  $("test").disabled=false;var j=r.json;
+  if(j.ok){st.ha=true;$("n2").disabled=false;
+   var c=function(n,w){return n+" "+w+(n===1?"":"s")};
+   box($("tmsg"),"ok","Connected","Home Assistant "+j.version+" · "+c(j.areas,"area")+" · "+c(j.devices,"device")+" · "+c(j.entities,"entity").replace("entitys","entities"));return}
+  err($("tmsg"),j.error,host(url));
+ }).catch(function(){$("test").disabled=false;err($("tmsg"),"other")});
+}
+// QR code from a photo. The decoder (jsQR) is a separate file the panel serves at /qr.js; it is fetched the first time it is needed.
+function loadQr(){return new Promise(function(ok,no){if(window.jsQR)return ok();var s=document.createElement("script");s.src="/qr.js";s.onload=ok;s.onerror=function(){no("qr_script")};document.head.appendChild(s)})}
+function openImage(file){return new Promise(function(ok,no){var u=URL.createObjectURL(file),im=new Image();im.onload=function(){URL.revokeObjectURL(u);ok(im)};im.onerror=function(){URL.revokeObjectURL(u);no("qr_image")};im.src=u})}
+function findQr(im){   // a photo is often too sharp for the decoder at full size: try the whole picture, then smaller copies
+ var big=Math.max(im.naturalWidth,im.naturalHeight),seen={},c=document.createElement("canvas"),x=c.getContext("2d",{willReadFrequently:true});
+ for(var m of [1600,1000,640]){
+  var k=Math.min(1,m/big),w=Math.max(1,Math.round(im.naturalWidth*k)),h=Math.max(1,Math.round(im.naturalHeight*k));
+  if(seen[w])continue;seen[w]=1;c.width=w;c.height=h;x.drawImage(im,0,0,w,h);
+  var d=x.getImageData(0,0,w,h),r=window.jsQR(d.data,w,h,{inversionAttempts:"attemptBoth"});
+  if(r&&r.data)return r.data;
+ }
+ return null;
+}
+function scan(file){
+ var m=$("smsg");box(m,"wait","Reading the photo…","This takes a moment.");
+ loadQr().then(function(){return openImage(file)}).then(function(im){
+  return new Promise(function(ok){setTimeout(function(){ok(findQr(im))},30)});   // let "Reading" paint first: decoding blocks the page
+ }).then(function(t){
+  if(t===null){err(m,"qr_none");return}
+  t=t.trim();
+  if(!/^[\x21-\x7e]{20,2048}$/.test(t)){err(m,"qr_notoken");return}
+  $("tok").value=t;haChanged();
+  box(m,"ok","Token read from the photo","Now test the connection.");
+ }).catch(function(e){err(m,e==="qr_script"||e==="qr_image"?e:"qr_image")});
+}
+function toggle(inp,btn,cls){
+ var on=btn.getAttribute("aria-pressed")!=="true";btn.setAttribute("aria-pressed",String(on));btn.textContent=on?"Hide":"Show";
+ if(cls)inp.className=on?"":"hide";else inp.type=on?"text":"password";
+}
+$("ssid").oninput=wifiChanged;$("pw").oninput=wifiChanged;$("url").oninput=haChanged;$("tok").oninput=haChanged;
+$("pwshow").onclick=function(){toggle($("pw"),this)};$("tokshow").onclick=function(){toggle($("tok"),this,true)};
+// An iPhone shows a captive portal in a stripped-down browser that has no camera or photo library. Leaving it with Cancel makes the phone
+// drop the panel's Wi-Fi (it thinks the network has no internet). So the page offers a way out that keeps the Wi-Fi: the panel starts
+// answering the phone's connectivity checks "online", the phone closes the pop-up by itself, and the person carries on in Safari.
+// A real browser (Safari, Chrome) has "Safari" in its user agent; that pop-up does not.
+var popup=/iPhone|iPad|iPod/.test(navigator.userAgent)&&!/Safari/.test(navigator.userAgent),addr="http://"+location.host;
+function btn(label,fn){var b=document.createElement("button");b.type="button";b.className="alt";b.textContent=label;b.style.marginTop="10px";b.onclick=fn;return b}
+function copyAddr(b){var t=document.createElement("textarea");t.value=addr;t.style.position="fixed";t.style.opacity="0";document.body.appendChild(t);t.select();var ok=false;try{ok=document.execCommand("copy")}catch(e){}document.body.removeChild(t);b.textContent=ok?"Copied":"Press and hold the address to copy"}
+// The pop-up's first card: leave it for a real browser before anything else. The phone is released first so it keeps the panel's Wi-Fi.
+function gate(){
+ var m=$("gate");box(m,"wait","Open this in your browser","This pop-up can't use your camera or photos, and it can close without warning. Switch to Safari for the whole setup.");
+ m.firstChild.appendChild(btn("Open in Safari",openSafari));
+}
+function openSafari(){
+ var m=$("gate");
+ api("POST","/api/portal/release",{}).catch(function(){}).then(function(){
+  setTimeout(function(){showAddr(m)},2500);   // still here: the pop-up did not hand it over
+  location.href="x-safari-"+addr;             // asks iOS to open the address in Safari; the pop-up may ignore it
+ });
+}
+function showAddr(m){
+ box(m,"wait","Open Safari yourself","Tap Cancel, then open Safari and go to the address below. Your phone should stay on the panel's Wi-Fi.");
+ var a=document.createElement("b");a.textContent=addr;a.style.cssText="font-size:20px;margin-top:8px;user-select:all;-webkit-user-select:all";m.firstChild.appendChild(a);
+ m.firstChild.appendChild(btn("Copy address",function(){copyAddr(this)}));
+}
+if(popup){$("scanhint").textContent="Camera and photos don't work in this pop-up. Use Open in Safari at the top.";gate()}
+$("scan").onclick=function(){if(popup){gate();window.scrollTo(0,0)}else $("photo").click()};
+$("photo").onchange=function(){var f=this.files&&this.files[0];this.value="";if(f)scan(f)};
+$("join").onclick=join;$("test").onclick=test;$("rescan").onclick=loadNets;
+$("n1").onclick=function(){show(2)};$("n2").onclick=function(){show(3)};
+$("b_1").onclick=function(){show(1)};$("b_2").onclick=function(){show(2)};
+api("GET","/api/state").then(function(r){var j=r.json;if(j.product){$("prod").textContent=j.product+" setup";document.title=j.product+" setup"}
+ $("who").textContent=j.name?"Panel "+j.name:"Panel";
+ if(j.steps&&j.steps.wifi){   // opened again (another browser, a reload): the panel is already on the home network
+  st.wifi=true;$("n1").disabled=false;
+  if(j.wifi_name){$("ssid").value=j.wifi_name;box($("jmsg"),"ok","Joined "+nm(j.wifi_name),"Continue, or join a different network.")}
+ }}).catch(function(){});
+loadNets();show(1);
+</script>
+</body>
+</html>

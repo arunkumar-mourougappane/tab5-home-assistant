@@ -1,6 +1,7 @@
 // What the setup page may send: every check, every refusal code, and bodies that are not what they should be.
 #include <unity.h>
 
+#include <cstdio>
 #include <set>
 
 #include "setup_api.h"
@@ -180,6 +181,23 @@ void test_every_refusal_has_its_own_code_and_a_json_body() {
   TEST_ASSERT_EQUAL_STRING("{\"error\":\"bad_url\"}", error_body(Reject::UrlInvalid).c_str());
 }
 
+// The page has a wording table keyed by the codes the panel sends. A code with no entry showed "Something went wrong" on a phone.
+void test_every_code_the_page_can_receive_has_wording_in_the_page() {
+  FILE* f = fopen("assets/web/setup.html", "rb");
+  TEST_ASSERT_NOT_NULL_MESSAGE(f, "run the tests from the project root");
+  std::string page;
+  char buf[4096];
+  size_t n;
+  while ((n = fread(buf, 1, sizeof buf, f)) > 0) page.append(buf, n);
+  fclose(f);
+  // The ones a wifi, ha/test or commit body can be refused with (not the selection, name, start and dim codes: the page sends those only in M3c).
+  for (Reject r : {Reject::SsidEmpty, Reject::SsidTooLong, Reject::SsidBadChars, Reject::PassTooShort, Reject::PassTooLong, Reject::PassBadChars,
+                   Reject::UrlInvalid, Reject::UrlHttps, Reject::TokenEmpty, Reject::TokenTooShort, Reject::TokenTooLong, Reject::TokenBadChars}) {
+    const std::string key = std::string("\n ") + reject_code(r) + ":[";
+    TEST_ASSERT_TRUE_MESSAGE(page.find(key) != std::string::npos, reject_code(r));
+  }
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_wifi_rules);
@@ -194,5 +212,6 @@ int main() {
   RUN_TEST(test_the_commit_token_comes_back_trimmed);
   RUN_TEST(test_garbage_bodies_are_refused_not_crashed_on);
   RUN_TEST(test_every_refusal_has_its_own_code_and_a_json_body);
+  RUN_TEST(test_every_code_the_page_can_receive_has_wording_in_the_page);
   return UNITY_END();
 }
