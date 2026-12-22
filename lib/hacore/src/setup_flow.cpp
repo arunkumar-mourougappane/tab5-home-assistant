@@ -56,6 +56,7 @@ Route route(const std::string& method, const std::string& path) {
   if (path == "/api/ha/test") return post ? Route::ApiHaTest : Route::NotFound;
   if (path == "/api/devices") return get ? Route::ApiDevices : Route::NotFound;
   if (path == "/api/commit") return post ? Route::ApiCommit : Route::NotFound;
+  if (path == "/api/login") return post ? Route::ApiLogin : Route::NotFound;
   if (path == "/api/portal/release") return post ? Route::ApiPortalRelease : Route::NotFound;
   if (get && (path == "/hotspot-detect.html" || path == "/library/test/success.html")) return Route::ProbeApple;
   if (get && (path == "/generate_204" || path == "/gen_204")) return Route::ProbeAndroid;
@@ -64,6 +65,20 @@ Route route(const std::string& method, const std::string& path) {
   if (path == "/favicon.ico") return Route::NoContent;
   if (path.rfind("/api/", 0) == 0 || path == "/api") return Route::NotFound;
   return get ? Route::Redirect : Route::NotFound;   // /generate_204, /hotspot-detect.html, /connecttest.txt, /ncsi.txt, anything else
+}
+
+bool needs_session(Route r) {
+  switch (r) {
+    case Route::ApiNetworks:
+    case Route::ApiWifi:
+    case Route::ApiWifiStatus:
+    case Route::ApiHaTest:
+    case Route::ApiDevices:
+    case Route::ApiCommit:
+    case Route::ApiPortalRelease:
+      return true;
+    default: return false;
+  }
 }
 
 ProbeReply probe_reply(Route probe) {
@@ -184,9 +199,33 @@ std::string state_body(const StateInfo& s) {
   d["token_saved"] = !s.token_tail.empty();
   if (!s.token_tail.empty()) d["token_tail"] = s.token_tail;
   d["generation"] = s.generation;
+  if (s.mode == "lan") {
+    d["signed_in"] = s.signed_in;
+    d["seconds_left"] = s.seconds_left;
+  }
   std::string out;
   serializeJson(d, out);
   return out;
+}
+
+int login_status(LoginResult r) {
+  switch (r) {
+    case LoginResult::Ok: return 200;
+    case LoginResult::Wrong: return 401;
+    case LoginResult::TooMany: return 423;
+    case LoginResult::Off: return 409;
+  }
+  return 401;
+}
+
+std::string login_body(LoginResult r, int tries_left) {
+  switch (r) {
+    case LoginResult::Ok: return "{\"ok\":true}";
+    case LoginResult::Wrong: return "{\"ok\":false,\"error\":\"wrong_pin\",\"tries_left\":" + std::to_string(tries_left) + "}";
+    case LoginResult::TooMany: return "{\"ok\":false,\"error\":\"too_many_tries\"}";
+    case LoginResult::Off: return "{\"ok\":false,\"error\":\"lan_off\"}";
+  }
+  return "{\"ok\":false}";
 }
 
 const char* ha_test_code(HaTestError e) {

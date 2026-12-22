@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+#include "lan_auth.h"
+
 namespace hacore {
 
 // ---- the access point ------------------------------------------------------------------------------------------------
@@ -29,6 +31,7 @@ enum class Route {
   ApiHaTest,       // POST /api/ha/test
   ApiDevices,      // GET /api/devices: what the "choose devices" step lists
   ApiCommit,       // POST /api/commit: save the choices and the tested details
+  ApiLogin,        // POST /api/login: LAN mode, a PIN for a session cookie
   ApiPortalRelease,   // POST /api/portal/release: from now on the connectivity checks are answered "online"
   ProbeApple,      // GET /hotspot-detect.html, /library/test/success.html
   ProbeAndroid,    // GET /generate_204, /gen_204
@@ -39,6 +42,8 @@ enum class Route {
   NotFound,        // an /api path that does not exist, or the wrong method on one that does
 };
 Route route(const std::string& method, const std::string& path);
+// LAN mode: the calls that need a signed-in session. The page, the QR script, /api/state (it says whether to ask for the PIN) and /api/login do not.
+bool needs_session(Route r);
 
 // What a phone expects from its connectivity check when the network is "online". Until the page asks to release the phone, these paths
 // redirect to the setup page instead (that is what opens the captive portal). After the release the phone sees "online", closes
@@ -97,8 +102,15 @@ struct StateInfo {
   std::string wifi_name;    // the home network the panel has joined, when wifi_ok (not a secret; the password is never sent)
   std::string token_tail;
   uint32_t generation = 0;  // of the saved profile
+  bool signed_in = false;   // LAN mode: this browser has a valid session
+  int seconds_left = 0;     // LAN mode: until the service turns itself off
 };
 std::string state_body(const StateInfo& s);
+
+// POST /api/login: the status and the body for each outcome. 200 ok, 401 {"error":"wrong_pin","tries_left":n}, 423 "too_many_tries" (the
+// service is now off), 409 "lan_off".
+int login_status(LoginResult r);
+std::string login_body(LoginResult r, int tries_left);
 
 // The connection test to Home Assistant.
 enum class HaTestError { None, NotHa, BadToken, Unreachable };

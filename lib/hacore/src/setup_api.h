@@ -28,6 +28,7 @@ enum class Reject {
   NameTooLong,
   StartInvalid,
   DimInvalid,
+  PinFormat,       // a sign-in PIN that is not six digits: a typing mistake, not counted as a wrong try
 };
 
 // The code the page receives, e.g. "ssid_empty".
@@ -56,6 +57,8 @@ struct CommitRequest {
 
 // Reads the body of POST /api/commit and applies every check (`offered` is the id list given by /api/devices).
 Reject parse_commit(const char* body, const std::vector<std::string>& offered, CommitRequest& out);
+// POST /api/login {pin}: the PIN as sent, six digits (BadJson when it is not a string, PinFormat when it is not six digits).
+Reject parse_login(const char* body, std::string& pin);
 // POST /api/wifi and POST /api/ha/test.
 Reject parse_wifi_request(const char* body, std::string& ssid, std::string& pass);
 Reject parse_ha_request(const char* body, std::string& url, std::string& token);

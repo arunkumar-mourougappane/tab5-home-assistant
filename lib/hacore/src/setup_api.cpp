@@ -1,5 +1,7 @@
 #include "setup_api.h"
 
+#include "lan_auth.h"
+
 #include <algorithm>
 #include <set>
 
@@ -47,6 +49,7 @@ const char* reject_code(Reject r) {
     case Reject::NameTooLong: return "name_too_long";
     case Reject::StartInvalid: return "start_invalid";
     case Reject::DimInvalid: return "dim_invalid";
+    case Reject::PinFormat: return "pin_format";
   }
   return "unknown";
 }
@@ -129,6 +132,15 @@ Reject parse_commit(const char* body, const std::vector<std::string>& offered, C
   if (r.start != "home" && r.start != "clock") return Reject::StartInvalid;
   if (r.dim_after_s != 0 && (r.dim_after_s < 30 || r.dim_after_s > 3600)) return Reject::DimInvalid;
   out = std::move(r);
+  return Reject::None;
+}
+
+Reject parse_login(const char* body, std::string& pin) {
+  PsDoc d;
+  if (!body || deserializeJson(d, body) || !d["pin"].is<const char*>()) return Reject::BadJson;
+  const std::string p = d["pin"].as<const char*>();
+  if (!is_pin(p)) return Reject::PinFormat;
+  pin = p;
   return Reject::None;
 }
 
