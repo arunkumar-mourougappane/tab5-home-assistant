@@ -1,0 +1,152 @@
+# 07 · Provisioning from a web page
+
+Replaces the on-panel provisioning flow of [03-ux-spec.md](03-ux-spec.md) section 2 (seven screens, an on-screen keyboard).
+The panel serves a web page; the person fills it in on a phone or computer, where paste works and a 183-character token is not
+typed. Mockup (private artifact, the panel screens and the page, interactive):
+<https://claude.ai/artifact/TitNpYkJa8TV9btaSCom6m>
+
+Status: **design, nothing built.** Wi-Fi and the token are still compiled in from `.env` (`include/secrets.h`).
+
+## 1. Decisions
+
+**Name: Gundam Tab** (G.U.N.D.A.M.: General Unified Network for Domotics & Automated Management; the expansion goes on the About
+screen). Network `Gundam-Setup-XXXX`, host `gundam-XXXX.local`, `XXXX` being the last four hex digits of the radio's address. A dot
+cannot be in a network or host name, hence `Gundam`. "Gundam" is a registered trademark of Sunrise and Bandai Namco: fine on a
+private wall panel, to change before publishing or selling the firmware under it (one header, `include/branding.h`).
+
+| Decision | Why |
+|---|---|
+| No on-panel keyboard flow in v1. `.env` / `secrets.h` stays as the developer path | The panel cannot paste, so a keyboard flow could enter Wi-Fi and the address but not the token; a browser is needed anyway. A second UI for one state machine is a second set of bugs |
+| Credentials are entered in the browser, always | Paste works, and the password manager fills Wi-Fi and Home Assistant fields |
+| Device picking happens in the browser during setup; the panel gets a quick show/hide screen later | The browser has the room for rooms, bulk select and renaming. Tick-lists need no typing, so they also work on the panel |
+| The token can be scanned from Home Assistant's own QR code. In the browser, from a photo or a screenshot; on the panel, by camera, later | Home Assistant's "Token created" dialog shows a QR code with the token. Decoded from a screenshot: the plain token, 183 characters, nothing around it (checked on a throwaway token) |
+| The page is plain http | The Home Assistant link is plain http too (no TLS in the firmware). It limits the browser to what works without a secure page: no live camera video, which is why the QR is read from a photo |
+| The Wi-Fi test may drop the phone for a moment; the page reconnects by itself | With the phone on the panel's own network, the radio can change channel when the panel joins the home network |
+
+## 2. Two modes
+
+**Setup mode (access point).** Entered when there is no valid configuration, or from Settings > Reset setup.
+- The panel starts its own WPA2 network `Gundam-Setup-XXXX` with a random password of three short words (`river-lamp-47`), shown
+  on the screen with a QR code that joins the network, and serves the page at `http://192.168.4.1`.
+- A small DNS server answers every name with the panel's address, and the connectivity-check URLs (`/generate_204`,
+  `/hotspot-detect.html`, `/connecttest.txt`, `/ncsi.txt`) redirect to `/`, so most phones open the page by themselves and do not
+  drop a network that "has no internet".
+- No PIN: reading the password off the screen is the proof of being in the room.
+- The home Wi-Fi is tested with the radio in AP plus station mode.
+
+**Setup from a computer (on the home network).** A switch in Settings, off by default, for changing things later.
+- The panel is already on the home Wi-Fi; the page is served on port 80 at `http://gundam-XXXX.local` and the IP address.
+- A 6-digit PIN is shown on the panel (the mockup shows 4; to change). It changes each time the switch is turned on, five wrong
+  tries turn the service off, and it switches itself off after 10 minutes. A correct PIN gives a random session cookie.
+- When the page is open the panel's own device editor says "Being edited from a computer".
+
+**If the home Wi-Fi is gone at boot** (new router password): the panel keeps retrying and shows "Wi-Fi not reachable" with a
+"Change Wi-Fi" button, which starts setup mode. It never opens its access point on its own.
+
+## 3. The page
+
+Four steps, one column, works from a phone to a desktop (mockup artboards 5 to 7):
+
+1. **Wi-Fi.** Nearby networks from the panel's scan, name and password fields, Show. 2.4 GHz networks only (the radio is an
+   ESP32-C6; to confirm on the device).
+2. **Home Assistant.** Address (http only) and token. Paste, or "Scan the QR code from a photo": a file picker (camera or
+   screenshot) decoded in the browser with a small JavaScript decoder served from the panel; nothing is uploaded. "Test
+   connection" runs on the panel and answers with the Home Assistant version and the counts, `bad_token` or `unreachable`.
+   Continue stays disabled until the test passes.
+3. **Devices.** Rooms from the Home Assistant areas, items pre-ticked by the suggestion rules (`lib/hacore/src/selection.cpp`),
+   Select all and Clear per room, a count, and a line for what was left out (diagnostics, unavailable devices, trackers).
+4. **Finish.** Panel name, start screen (Home or Clock), dim timer, a summary, **Save and start**. Then the page says the panel is
+   restarting, and where to find the switch for later.
+
+Copy for the error states is in the mockup; run it through `design:ux-copy` before building.
+
+## 4. HTTP interface (draft)
+
+JSON over http. All of it is served by the panel; in LAN mode every call needs the session cookie.
+
+| Call | Does |
+|---|---|
+| `GET /` | The page: one gzipped HTML, CSS and JS file embedded in flash, with the QR decoder |
+| `GET /api/state` | Panel name, mode, which steps are done, the profile generation |
+| `GET /api/networks` | Wi-Fi scan: name, signal, locked |
+| `POST /api/wifi` `{ssid, pass}` | Starts a join test; returns at once |
+| `GET /api/wifi/status` | `joining`, `ok` (address, signal), `bad_password`, `not_found`, `timeout`. The page polls it and retries for 20 s if the phone's connection drops |
+| `POST /api/ha/test` `{url, token}` | Connects, authenticates, counts areas, devices and entities: `{ok, version, areas, devices, entities}` or `{error: bad_url \| bad_token \| unreachable \| not_ha}` |
+| `GET /api/devices` | The registries joined and suggested (the code of `live/provision.h`): rooms, items, `suggested`, how many were left out |
+| `POST /api/commit` `{wifi, ha, selection, name, start, dim, base_generation}` | Saves configuration, then profile; replies, waits 1.5 s, restarts into normal mode. `409` if `base_generation` is stale |
+
+Validation (host-tested): network name 1 to 32 bytes; password empty or 8 to 63; the address parsed by `parse_ha_url` and not
+https; the token printable ASCII, 20 to 2048 characters; the selection only of ids that `/api/devices` offered.
+
+## 5. Storage
+
+- A new **configuration** file (Wi-Fi name and password, Home Assistant address and token, panel name) next to the profile,
+  using the same two-slot, CRC and generation scheme as `profile_store` (a power cut during a save leaves the older copy). The
+  scheme is generalised once, with a different magic string per file.
+- It is separate from the profile on purpose: editing devices never rewrites the secrets, and the profile stays free of them.
+- It is in LittleFS, **not encrypted** (no flash encryption or NVS encryption in this build). Anyone with the panel and a USB
+  cable can read it. Stated limit; the token is revocable in Home Assistant.
+- The token is never sent back to a page. `GET /api/state` says only that one is saved and the last four characters.
+- `secrets.h` overrides the saved configuration only in builds with `-DDEV_SECRETS`.
+
+## 6. Code
+
+| Part | Where | Tests |
+|---|---|---|
+| Configuration type, JSON, two-slot store | `lib/hacore/src/config.*` (pure C++) | host: round trip, power cut at each step, too new, corrupt |
+| Request validation, response bodies, setup state machine, PIN and lockout | `lib/hacore/src/setup_api.*` (pure C++) | host: every rejected input, lockout, the order of the commit |
+| Access point, DNS, web server (Arduino `WebServer`, `DNSServer`, `ESPmDNS` are in the framework), the routes | `lib/hows/src/setup_server.*` | on the device, from a script against LAN mode |
+| The page | `assets/web/` (source), generated gzipped header | the QR decoder on a generated test image |
+| Panel screens: setup mode, progress, Settings switch and PIN | `live/setup_ui.cpp` | self-test, photographed |
+| Names: product name, access point prefix, host name prefix | `include/branding.h`, one place | |
+
+The registry fetch moves out of `live/provision.h` into a function both the first-boot fallback and `/api/devices` call. It used
+to run before LVGL started to keep the heap clear; the JSON is now in PSRAM (06-performance.md items 7 to 9), so it can run with
+the panel up. To measure, not assumed.
+
+## 7. Memory and speed
+
+Not measured. The server, DNS and a registry reply are the new users. Setup mode runs without a Home Assistant client; LAN mode runs
+beside it, and is the one to measure against the 225 KB low point. Budget: stay above 150 KB at the low point in LAN mode with a
+room open.
+
+## 8. Milestones
+
+| | What | Done when |
+|---|---|---|
+| M3a | Configuration store and request validation, host-tested | tests pass, power-cut matrix included |
+| M3b | Access point, captive portal, the page with steps 1 and 2 (Wi-Fi, Home Assistant, test) | a phone joins, the page opens by itself, the token is tested |
+| M3c | `/api/devices`, `/api/commit`, steps 3 and 4 | a fresh panel reaches the home screen with no `.env` |
+| M3d | Panel screens, Settings switch, PIN, "Wi-Fi not reachable" | photographed on the panel; self-test covers the switch |
+| M3e | QR from a photo in the page | a photo of the real dialog fills the token |
+| M3f | Manage devices on the panel (show/hide, stale save refused) | edit on both sides, the second save is refused |
+| M3g | Camera spike (`env:camtest`), then the scan screen | see section 9 |
+| M7 | About page and the boot easter egg | tapping Version seven times plays the sequence in section 9a |
+
+## 9. Camera, later
+
+The Tab5 has a front camera, an SC2356 (2 MP, MIPI-CSI). Nothing in this project has used it. Spike first, in its own environment:
+stream frames under Arduino, decode with a small QR library (quirc is a candidate; not checked), print the result.
+It passes if the 183-character code on a monitor is read within 5 s in at least 8 of 10 tries at 20 to 40 cm. The unknowns are focus
+at that distance and glare off a screen. If it fails, the photo path in the browser stays the way to scan.
+
+## 9a. About page and boot easter egg
+
+An About page in Settings: name, version, build, panel name and address, Wi-Fi, Home Assistant link, free memory, licence (GPL-3.0).
+Tapping the Version row seven times, with no hint, plays a boot sequence in the style of a mobile-suit start-up HUD (original
+artwork, nothing taken from the anime); a tap or Close returns to About. Mockup: the last panel artboard of the artifact above.
+- Left: system checks ticking to OK (CPU, PSRAM, display, PPA, radio, profile generation, Home Assistant link, entity and room
+  counts), from live readings in the firmware.
+- Centre: G, U, N, D, A and M appear first, down the column and together with the checks and the readout bars (about 0.3 to
+  1.0 s). Then each line is filled in, one letter at a time, fast, from the left (0.05 s a letter, 0.7 s a line, from 1.7 s):
+  General, Unified, Network, Domotics, Automated, Management. The full expansion, General Unified Network for Domotics &
+  Automated Management, appears under it.
+- Right: readout bars (core load, heap, PSRAM, link, render time); bottom: a progress bar and SYSTEM READY, at about 7 s.
+- With reduced motion on, everything is shown at once.
+- Built with LVGL animations on objects that already exist; it costs nothing in normal use.
+
+## 10. Not decided
+
+- https for Home Assistant (needs TLS in the firmware).
+- Whether the session cookie is enough for the LAN mode on a network with other people on it.
+- A time limit on the setup access point (it stays up until someone finishes or cancels).

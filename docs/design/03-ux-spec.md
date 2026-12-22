@@ -15,6 +15,8 @@ the device).
 
 ## 2. Provisioning flow
 
+> Superseded: provisioning is now done from a web page served by the panel, see [07-provisioning.md](07-provisioning.md). The steps below are kept for the suggestion rules and the device-picking layout, which the page reuses; the on-screen keyboard flow is dropped.
+
 Seven steps in a left stepper; the content area changes, the stepper never moves.
 
 | Step | Screen | Behaviour | Failure path |
