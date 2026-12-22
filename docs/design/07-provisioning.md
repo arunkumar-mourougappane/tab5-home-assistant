@@ -173,9 +173,21 @@ Measured on the device (`env:setuptest`, no LVGL, no Home Assistant client, JSON
 | Joined the home network too | 449 KB |
 | Low point during a Home Assistant test (registries fetched) | 389 KB (the test costs about 60 KB at its peak) |
 
-Setup mode never runs beside LVGL, so these are not yet the numbers that matter. LAN mode (M3d) runs beside the Home Assistant client
-and the home screen, and is the one to measure against the 225 KB low point. Budget: stay above 150 KB at the low point in LAN mode
-with a room open. The page is 13.5 KB, 4.9 KB gzipped, in flash.
+Setup mode never runs beside LVGL, so the numbers above are not the ones that matter for LAN mode, which runs beside the Home Assistant
+client and the home screen. **Measured** (a throwaway probe, not kept: the web server on port 80 plus one full Home Assistant test, registries and
+222 states, run beside LVGL and the live client, on the self-test build that walks every room; internal heap):
+
+| | Free | Low point since boot |
+|---|---|---|
+| Before the probe (live, rooms walked by the self-test) | 234 KB | 209 KB |
+| Web server started | 233 KB (about 1 KB) | 209 KB |
+| One Home Assistant test, 222 states, 1.2 s | 231 KB | 209 KB (no new low) |
+| After five page requests | 230 KB | 209 KB |
+
+The test's data goes to PSRAM (about 170 KB of it), not the internal heap. On the normal build with the clock screen the low point went from 220 to 210 KB
+over the same steps. LAN mode therefore costs about 10 KB of internal heap at most and the low point stays near 210 KB against the budget of
+150 KB. Not measured: a browser holding several connections open at once (the page opens up to six), and a long session (a leak would show as
+the low point drifting down over hours). The page is 13.5 KB, 4.9 KB gzipped, in flash.
 
 ## 8. Milestones
 
