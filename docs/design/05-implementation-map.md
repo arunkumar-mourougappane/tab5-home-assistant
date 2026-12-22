@@ -12,19 +12,22 @@ what the next piece is. Update it when a milestone moves.
 | Asset pipeline (not a milestone, M0 prerequisite) | **Done** | 12 text fonts + 2 clock fonts + 111 icon images generated and checked on the device. |
 | Device control sheets (part of M4 UI) | **Prototype done** | 10 sheets in `gallery/`, audited for touch size and contrast on the device. No Home Assistant wiring. |
 | M1 · WebSocket client, auth, registry dump | **Spike done** (`env:probe`) | Wi-Fi, WebSocket, auth, the three registries, `get_states`, `subscribe_entities` all work on the device with the real instance. The state store and the reconnecting session (`HaSession`: backoff, keepalive, re-auth, resubscribe) are done and ran on the device, including a cut socket and 8 s without Wi-Fi. The core-0 task (`HaClient`) that runs it with a thread-safe read API is done and ran on the device. Still to do: token refresh (OAuth), wss, and wiring it into the real UI. |
-| M2 · Profile, registry joins, capability rules (host-testable) | **Host-side done** (`lib/hacore`: capability rules, setpoint logic, registry parsing and joins, device suggestions, profile JSON) | §4 is the rule table. Not yet used by the firmware: `env:tab5` is still the old dashboard, and the websocket client that feeds it (M1) is not written. |
-| M3 · Provisioning UI | Not started | Mockup only. |
-| M4 · Dashboard on live state | **Started** (`env:live`, `env:live_lamp`) | Two sheets on live state, the thermostat and a lamp, send their changes back (§6). Thermostat: mode chips touched by a finger, the rest by simulated taps. Lamp: every control touched by a finger (power, brightness, colour temperature, hue/saturation, effects), 17 commands from a finger, all shown by HA, none rejected. The other sheets are not wired, and there is no home screen yet. |
+| M2 · Profile, registry joins, capability rules (host-testable) | **Done** (`lib/hacore`: capability rules, setpoint logic, registry parsing and joins, device suggestions, profile JSON, two-slot profile store, tile, climate, light, media and weather views) | §4 is the rule table. Used by `env:live_home`. `env:tab5` does not use it. |
+| M3 · Provisioning UI | Not started | Mockup only. `live/provision.h` builds a first profile from the registries with no UI: every suggested entity, rooms from the registry, the first `weather.*` entity for the clock screen. |
+| M4 · Dashboard on live state | **Started** (`env:live_home`; single sheets in `env:live`, `env:live_lamp`) | Home screen on the saved profile: a card per room, a modal per room with its tiles in Room, Devices and Scenes groups, and three live sheets (thermostat, lamp, media) that open over it. A clock screen (time, date, weather) is the screensaver and an optional start screen. A top ribbon of symbols shows Home Assistant, Wi-Fi strength and battery, with a details card. Self-test on the device: rooms and sheets open and close without a leak, a 10 s Wi-Fi drop recovers (§6). Fingers have touched the thermostat mode chips, every lamp control (17 commands, none rejected) and the room cards and modals you photographed; the rest is in §7. Sheets for humidifier, purifier, vacuum, door and plug are still mocks, and there is no provisioning UI. |
 | M5, M6 | Not started | |
 
 The shipping firmware (`env:tab5`, `src/`) is still the old hard-coded REST-polling dashboard.
-Nothing in `gallery/` or `lib/` is linked into it yet.
+Nothing in `gallery/`, `live/` or `lib/` is linked into it. `env:live_home` is the replacement in
+progress; it reads the profile saved on the board's flash, or builds one from Home Assistant the
+first time (`live/provision.h`), and takes Wi-Fi and the token from `.env` at build time.
 
 ## 2. Repository map
 
 ```
 docs/design/            01 research · 02 architecture · 03 UX spec · 04 fonts · 05 this file
 platformio.ini          env:tab5 (old dashboard)  env:gallery (LVGL gallery)  env:native (host tests)  env:probe (M1 spike)  env:live (thermostat on live data)
+                        env:live_lamp  env:live_home  env:live_home_selftest  env:live_home_clock
 extra_script.py         .env -> include/secrets.h at build time (gitignored; secrets never in git)
 
 src/                    LEGACY dashboard: ha.cpp (REST poll), ui.cpp (M5GFX), main.cpp. Replaced at M4.
@@ -38,18 +41,24 @@ tools/assets/           bake_fonts.py (tabular digits) · build_fonts.py · buil
 
 gallery/                On-device test bench, builds as env:gallery. Not the product.
   lv_port.*             LVGL <-> M5GFX display and touch glue, frame counters
-  ui.*                  Widget toolkit the real UI will reuse (see §3)
-  sheets.*              10 device control sheets built from ui.*, scripted drivers, [sheet]/[a11y] logs
+  ui.*                  Widget toolkit the real UI reuses (see §3), including sheet_tall, sheet_destroy and pinned sheets
+  sheets.*              10 device control sheets built from ui.*, scripted drivers, [sheet]/[a11y] logs;
+                        live drivers for the thermostat, lamp and media sheets (ThermoHooks, LampHooks, MediaHooks)
+  home.*                Home screen: room cards, the room modal (Room / Devices / Scenes), the status ribbon and its details card, offline veil
+  clock.*               Clock screen on lv_layer_top(): time, date, weather row; drifts to avoid burn-in; a touch wakes it and is swallowed
   scenes.*              Asset checks, motion variants, scene list
   main.cpp              Runner: cycles scenes, logs fps / heap over serial
 
 lib/hacore/             Pure C++, no Arduino. Done: capability rules (§4), sheet and tab selection, thermostat
                         setpoint rules (the gallery calls these), registry parsing and joins (room, name, group),
-                        device suggestions (hide and duplicate rules), profile JSON with repair and round-trip.
+                        device suggestions (hide and duplicate rules), profile JSON with repair and round-trip
+                        (panel: name, start screen, motion, dim_after_s, brightness, weather entity).
                         wsframe: WebSocket frame decoder and encoder (no socket), any split of the byte stream.
                         state_store: applies `subscribe_entities` snapshots, diffs and removals; capabilities on demand.
                         ha_session: connection state machine over a HaLink (Wi-Fi, socket, clock injected); backoff, keepalive, service calls.
                         url: base-URL parser (scheme, host, IPv6, port).
+                        profile_store: two-slot save (profile.a / profile.b, generation, CRC, read-back) over a `Storage` interface (LittleFS on the board, a fake in the tests).
+                        tile_view, media_view, weather_view: entity to what the screen shows, and controls to service calls.
 lib/hows/               Arduino only: WebSocket client over a `Client` (handshake, accept-key check, ping reply),
                         built on hacore's frame codec. No per-frame size limit. `ha_link.h` joins it to HaSession.
                         `ha_client.*`: the FreeRTOS task on core 0 that runs socket and session, with a mutex-guarded
@@ -58,6 +67,10 @@ probe/                  M1 spike firmware, builds as env:probe: Wi-Fi, auth, reg
                         store_test.cpp builds as env:storetest: the profile store on the board's flash.
 live/                   env:live: Wi-Fi, finds a climate entity, HaClient, the gallery's thermostat sheet in live mode.
                         hacore/climate_view maps a climate entity to the sheet's values and the sheet's controls to service calls.
+                        lamp_main.cpp (env:live_lamp) does the same for a light.
+                        home_main.cpp (env:live_home): boot (Wi-Fi, SNTP, profile load or provision), HaClient on the profile's ids,
+                        the home screen, tap handling (tile_tap), idle and dim, the clock screen, and the once-a-second link and battery push to the ribbon.
+                        provision.h builds the first profile; common.h has find_entity, wifi_up, status_text.
 test/test_hacore/       Unity: capability rules and setpoints (26 cases)
 test/test_climate/      Unity: climate entity to sheet values, and sheet controls to service calls (12 cases)
 test/test_light/        Unity: light entity to lamp sheet values and back (12 cases)
@@ -66,7 +79,10 @@ test/test_profile/      Unity: registry, suggestions, profile (27 cases)
 test/test_ws/           Unity: frame codec (14 cases)
 test/test_state/        Unity: state store, diff apply, attribute filter (16 cases)
 test/test_session/      Unity: connection state machine on a scripted link and virtual clock (25 cases)
-test/test_url/          Unity: base-URL parser (8 cases). `pio test -e native` runs all six
+test/test_media/        Unity: media player entity to sheet values, and sheet controls to service calls (6 cases)
+test/test_weather/      Unity: weather entity to the clock screen's values, unit handling (5 cases)
+test/test_tile/         Unity: entity to tile (kind, on, text, sheet or toggle) (7 cases)
+test/test_url/          Unity: base-URL parser (8 cases). `pio test -e native` runs all twelve suites
 ```
 
 Status words: **legacy** is replaced later, **generated** is rebuilt by a tool, **gallery** is a bench
@@ -97,8 +113,8 @@ Toolkit components and the sheets that use them (so a change is checked against 
 
 | Component (`gallery/ui.h`) | What it is | Used by |
 |---|---|---|
-| `sheet_new` / `sheet_open` / `sheet_close` | Frame: header, status, tabs, close, scrim | all 10 sheets |
-| `ui_group` | Segments, chips, cards, scrolling rows (one component, `GroupSpec` picks the look) | tabs, modes, fan, effects, scenes, rooms, suction, sources, setpoint rows |
+| `sheet_new` / `sheet_open` / `sheet_close` | Frame: header, status, tabs, close, scrim. `sheet_tall` makes a 624 px modal (scrim from y 88, so the ribbon stays visible); `sheet_destroy` and `Sheet.on_closed` free a live sheet after its close animation; `sheet_pin` marks a sheet that is the whole app (no close button, not freed) | all 10 sheets; the room modal; live sheets over the home screen |
+| `ui_group` | Segments, chips, cards, scrolling rows (one component, `GroupSpec` picks the look; `fade` adds a tappable page arrow to a scrolling row) | tabs, modes, fan, effects, scenes, rooms, suction, sources, setpoint rows |
 | `ui_lslider` / `ui_strip` | Labelled slider, gradient tracks (kelvin, hue, saturation) | lamp, group, humidifier, vacuum, thermostat settings, media |
 | `ui_switch_row` | Whole-row switch (80 px target) | thermostat, humidifier, purifier, vacuum, plug |
 | `ui_stepper_row`, `ui_bar_row` | Offsets; filter and consumable bars | thermostat, humidifier, vacuum, door |
@@ -127,7 +143,9 @@ survey, 2026.6.3); service names are from the mockup mapping and must be confirm
 | fan | `percentage_step`, `preset_modes` | Speed buttons, mode segment | `fan.set_percentage`, `set_preset_mode` |
 | vacuum | `supported_features`, `fan_speed_list` | Controls, suction chips | `vacuum.start/pause/return_to_base/locate/set_fan_speed` |
 | vacuum | area mapping (only 3 of 6 rooms linked) | Rooms tab: unlinked rooms disabled | `vacuum.clean_area` `cleaning_area_id` |
-| media_player | feature bits: seek, volume_set vs volume step, power, shuffle, select_source | Adaptive controls | `media_player.*` |
+| media_player | feature bits: turn on/off, play/pause, previous/next, volume set or step, mute, select_source (`Capabilities.playback`, `.track`) | Media sheet: blocks per capability. State off, standby, idle, playing, paused, buffering. Tile is lit for on, paused, playing, buffering | `media_player.turn_on/off`, `media_play`, `media_pause`, `media_previous_track`, `media_next_track`, `volume_set`, `volume_up/down`, `volume_mute`, `select_source` |
+| weather | state is the condition word; attributes `temperature`, `humidity`, `temperature_unit` | Clock screen weather row: icon, temperature, condition, humidity | none (read only) |
+| scene | domain | Tile in the room modal's Scenes group | `scene.turn_on` |
 | binary_sensor | `device_class` door | Read-only status | none |
 
 Sibling entities of one device (the humidifier's mist level, night light, child lock, filter life)
@@ -173,6 +191,7 @@ Serial lines the gallery prints, and what they mean:
 | `subscribe_entities` | request for 67 ids is 2.3 KB; the first event is a 26 KB snapshot, applied to the store in 32 ms; later diffs are 200 to 240 bytes and apply in 0.3 to 0.4 ms; ping round trip 5 to 20 ms |
 | Live thermostat (`env:live_selftest`, serial log) | boot to live with the sheet up and one entity subscribed: Wi-Fi 4.6 to 6.0 s, climate entity found in 150 to 270 ms, first applied state within the first second after `begin`; the sheet showed the thermostat's real mode, both setpoints, humidity and fan mode, and followed its current temperature going 73 to 74. Internal heap 193 KB free with the UI and the client running (36-row strips). Three no-op calls (`set_hvac_mode`, `set_temperature`, `set_fan_mode`, each to the current value) were accepted, `calls_failed` stayed 0 and the thermostat did not change |
 | Live lamp (`env:live_lamp_selftest`, serial log of finger taps) | boot to live 196 KB internal heap free. Command to HA showing it, 17 finger commands: power 0.13 to 1.2 s, effects 0.2 to 0.8 s, hue/saturation 0.4 to 1.5 s, colour temperature 1.8 and 3.3 s, brightness 1.4 to 4.2 s (brightness and colour temperature figures include the finger's drag, which starts the clock). The longest, 4.2 s, is inside the 6 s hold with 1.8 s to spare. A colour set through xy drifts a few degrees after HA first reports it (129/95 became 136/100), so the sliders move slightly after an edit settles |
+| Live home screen (`env:live_home`, self-test serial log, nothing sent) | Internal heap free: about 193 KB after the first screen, 120 to 136 KB idle, 79 KB with a sheet open over a room, and a low of 44 to 56 KB during a Wi-Fi reconnect (the session still recovered). Tiles are built only for the open room (about 7 LVGL objects and 350 B of internal heap per object; 24 tiles at most; the biggest of the 7 rooms has 16), which is what keeps the heap here. Opening and closing rooms and the lamp, thermostat and media sheets for three rounds returns the heap to the same value. A 10 s Wi-Fi drop with a sheet open over a room: live again 1.8 to 2.0 s after Wi-Fi returns. Time (SNTP) is valid about 6 s after boot; the clock screen shown and woken three times left the heap flat (117 KB), and the idle timer fired by itself at 60 s. The status card opened three times: heap flat (120 to 121 KB). Battery: `M5.Power.getBatteryLevel()` gives 0 to 100 and `isCharging()` is false once full, so the bolt shows only while charging |
 | Rules of thumb | Full-screen motion is capped near 9 to 10 fps; blurred shadows halve fps; software rotation is very slow; flat tint plus stripe beats glow |
 
 M0's decision: **LVGL on Arduino, no PPA.** Revisit only if a screen the design needs cannot hold
@@ -185,6 +204,32 @@ M0's decision: **LVGL on Arduino, no PPA.** Revisit only if a screen the design 
   save at five points, flip bits, truncate, and wrap the counter; on the device a save takes 33 to 58 ms, a load 27 to 37 ms,
   and the newest copy survived being damaged and truncated in place. Not tried: a real power cut during a save, and
   the Wi-Fi password and token, which are still only in `.env` (secrets.h): NVS storage for them is not written.
+
+- **Home screen, clock screen and ribbon: how they look and feel.** Photos you sent confirmed the room cards, the modal
+  tiles and groups, the media sheet layout, and the ribbon in its healthy state (house check, Wi-Fi fan, battery 100%).
+  The corrected battery-percent label (it wrapped onto two lines before) was flashed but not photographed afterwards.
+  Not seen on the screen: the ribbon's fault looks (amber refresh for reconnecting, coral lock for a rejected token, the
+  slash for no Wi-Fi, coral battery at 15% or less), the charging bolt, the details card, the offline veil, and the clock
+  screen (the AM/PM and weather-row placement are my guesses). The thresholds are mine and unconfirmed: Wi-Fi arcs at
+  -60 and -72 dBm, low battery at 15%.
+- **Media sheet on a TV or projector.** Checked on a speaker that was playing (volume reported as 0, which is what HA
+  sent) and in self-test. The first media entity the self-test opens is off, so the source row, the 15 s power hold and
+  the button commands were never run against a TV, a projector or a real tap.
+- **Taps.** Finger taps on room cards, tiles and the `⋯` button on tiles that have a sheet were not logged; the self-test calls the
+  handlers. Scenes and toggles (lights, plugs, fans, humidifiers) run `scene.turn_on` and the toggle services from a tap
+  handler that is host-tested for mapping (`test_tile`) but was not run against HA by a finger.
+- **Heap margin.** The reconnect low of 44 to 56 KB is thin. If a bigger room or a second sheet pushes it down, the options
+  are `STRIP_ROWS=24` and paging a room's tiles; neither is done. A room of more than 24 tiles shows the first 24 and logs it.
+- **Clock and weather data.** The clock waits for SNTP, so it shows "Waiting for the time" for about 6 s after boot (no RTC
+  bootstrap). Weather updates while the clock is up were not watched through a real change. The profile keeps one weather
+  entity (the first `weather.*` found); there is no high/low forecast.
+- **Idle, dim and start screen.** The idle timeout (`dim_after_s`, 60 s) and dim level (12%) are in the profile or code; there
+  is no settings screen, and `panel.start` is changed only by `-DPANEL_START` or by editing the profile. No screen-off timeout.
+- **Accessibility of the new screens.** `design:accessibility-review` has been run on the live thermostat only (below), not on
+  the home screen, room modal, media sheet, clock screen or ribbon. The ribbon's meaning is carried by symbol, colour and
+  position; the fault word appears only for a fault.
+- **Profile save during a real power cut** (host tests cut every step; the board was not unplugged mid-save), and a profile
+  with extra fields inside `panel`.
 
 ### Accessibility review of the live thermostat (2026-12-21, WCAG 2.1 AA, by reading the code)
 
