@@ -26,11 +26,22 @@ private wall panel, to change before publishing or selling the firmware under it
 ## 2. Two modes
 
 **Setup mode (access point).** Entered when there is no valid configuration, or from Settings > Reset setup.
-- The panel starts its own WPA2 network `Gundam-Setup-XXXX` with a random password of three short words (`river-lamp-47`), shown
+- The panel starts its own WPA2 network `Gundam-Setup-XXXX` with a random password of three short words and a number (`river-lamp-fern-47`, 128 words, about 28 bits: enough for a network that exists for minutes in the owner's room, not against a long offline attack), shown
   on the screen with a QR code that joins the network, and serves the page at `http://192.168.4.1`.
-- A small DNS server answers every name with the panel's address, and the connectivity-check URLs (`/generate_204`,
-  `/hotspot-detect.html`, `/connecttest.txt`, `/ncsi.txt`) redirect to `/`, so most phones open the page by themselves and do not
-  drop a network that "has no internet".
+- **No captive-portal pop-up.** The panel answers the phone's connectivity checks (`/hotspot-detect.html`, `/generate_204`,
+  `/connecttest.txt`, `/ncsi.txt`) with the "online" answers from the first request, so joining opens nothing and the phone keeps
+  the Wi-Fi. The pop-up was the first design (redirect the checks to `/`, so the page opens by itself) and it failed on an iPhone
+  (tried on iOS 18.7): the pop-up is a stripped-down browser with no camera or photo picker, leaving it with Cancel makes the phone
+  drop the network, and iOS only checks connectivity when it joins, so releasing it later cannot close the pop-up. The page is opened in
+  a real browser instead: by a second QR code on the screen (`http://192.168.4.1/`, the Camera app opens it in Safari), or by typing the
+  address. Tried on an iPhone: joining stays on the Wi-Fi, no pop-up. Android and Windows are expected to behave the same (204 and
+  the Microsoft answers) and are not tried.
+- A small DNS server still answers every name with the panel's address. Build flag `-DSETUP_CAPTIVE_POPUP` brings the pop-up back (the
+  checks redirect to the page); the page then shows an "Open this in your browser" card first (it releases the phone and asks iOS to
+  hand the address to Safari; whether iOS honours that from the pop-up is not known).
+- **The screen follows the phone** (mockup boards B1, B2, then "Someone is setting up this panel"): B1 a join QR code and the name and
+  password, until a phone joins the access point; B2 a second QR code for the page and the address, until a browser fetches the page; then
+  the progress screen. Built as plain M5GFX drawing in `live/setup_main.cpp`; the LVGL screens are M3d.
 - No PIN: reading the password off the screen is the proof of being in the room.
 - The home Wi-Fi is tested with the radio in AP plus station mode.
 
@@ -68,10 +79,10 @@ JSON over http. All of it is served by the panel; in LAN mode every call needs t
 |---|---|
 | `GET /` | The page: one gzipped HTML, CSS and JS file embedded in flash, with the QR decoder |
 | `GET /api/state` | Panel name, mode, which steps are done, the profile generation |
-| `GET /api/networks` | Wi-Fi scan: name, signal, locked |
-| `POST /api/wifi` `{ssid, pass}` | Starts a join test; returns at once |
-| `GET /api/wifi/status` | `joining`, `ok` (address, signal), `bad_password`, `not_found`, `timeout`. The page polls it and retries for 20 s if the phone's connection drops |
-| `POST /api/ha/test` `{url, token}` | Connects, authenticates, counts areas, devices and entities: `{ok, version, areas, devices, entities}` or `{error: bad_url \| bad_token \| unreachable \| not_ha}` |
+| `GET /api/networks` | Wi-Fi scan: name, signal bars, locked. Cached from one scan at start-up, because scanning while a phone is connected moves the radio off the access point's channel; `?rescan=1` scans again |
+| `POST /api/wifi` `{ssid, pass}` | Starts a join test. The reply (`{"state":"joining"}`) goes out first and the radio is moved afterwards, so the page always gets it |
+| `GET /api/wifi/status` | `joining`, `ok` (address, signal bars), `bad_password` (ESP-IDF reasons 14, 15, 202, 204), `not_found` (201, 211 to 213), `timeout` (20 s). Reasons 201 and 202 seen on the device. The page polls it and retries for 20 s if the phone's connection drops |
+| `POST /api/ha/test` `{url, token}` | Connects, authenticates, counts areas, devices and entities: `{ok, version, areas, devices, entities}` or `{ok:false, error: bad_token \| unreachable \| not_ha}`. A bad address or token is `400` with the codes of `setup_api`; `409 no_wifi` when the Wi-Fi step has not passed. `not_ha` means something answered but would not speak WebSocket; no answer at all is `unreachable`. The panel waits for the answer, up to 20 s, and answers other visitors' DNS meanwhile but not their web requests |
 | `GET /api/devices` | The registries joined and suggested (the code of `live/provision.h`): rooms, items, `suggested`, how many were left out |
 | `POST /api/commit` `{wifi, ha, selection, name, start, dim, base_generation}` | Saves configuration, then profile; replies, waits 1.5 s, restarts into normal mode. `409` if `base_generation` is stale |
 
@@ -106,16 +117,25 @@ the panel up. To measure, not assumed.
 
 ## 7. Memory and speed
 
-Not measured. The server, DNS and a registry reply are the new users. Setup mode runs without a Home Assistant client; LAN mode runs
-beside it, and is the one to measure against the 225 KB low point. Budget: stay above 150 KB at the low point in LAN mode with a
-room open.
+Measured on the device (`env:setuptest`, no LVGL, no Home Assistant client, JSON and `new` in PSRAM), M3b:
+
+| | Internal RAM free |
+|---|---|
+| Boot | 524 KB |
+| Access point, DNS, web server, one scan | 450 KB (the radio in AP+STA mode and the server cost about 75 KB) |
+| Joined the home network too | 449 KB |
+| Low point during a Home Assistant test (registries fetched) | 389 KB (the test costs about 60 KB at its peak) |
+
+Setup mode never runs beside LVGL, so these are not yet the numbers that matter. LAN mode (M3d) runs beside the Home Assistant client
+and the home screen, and is the one to measure against the 225 KB low point. Budget: stay above 150 KB at the low point in LAN mode
+with a room open. The page is 13.5 KB, 4.9 KB gzipped, in flash.
 
 ## 8. Milestones
 
 | | What | Done when |
 |---|---|---|
 | M3a | Configuration store and request validation, host-tested | tests pass, power-cut matrix included |
-| M3b | Access point, captive portal, the page with steps 1 and 2 (Wi-Fi, Home Assistant, test) | a phone joins, the page opens by itself, the token is tested |
+| M3b | Access point, captive portal, the page with steps 1 and 2 (Wi-Fi, Home Assistant, test) | a phone joins, the page opens, the token is tested. **Done on an iPhone** (join, no pop-up, page in a browser, QR from a screenshot, Test connection; the Wi-Fi join and the Home Assistant test were also checked from a computer). The panel screens B1 to B3 are built and not yet seen working end to end |
 | M3c | `/api/devices`, `/api/commit`, steps 3 and 4 | a fresh panel reaches the home screen with no `.env` |
 | M3d | Panel screens, Settings switch, PIN, "Wi-Fi not reachable" | photographed on the panel; self-test covers the switch |
 | M3e | QR from a photo in the page | a photo of the real dialog fills the token |
