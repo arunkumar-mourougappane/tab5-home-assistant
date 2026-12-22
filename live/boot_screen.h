@@ -24,6 +24,8 @@
 #include <string>
 #include <vector>
 
+#include "screen_dump.h"
+
 namespace live {
 namespace boot {
 
@@ -229,24 +231,11 @@ inline void redraw_words() {
 inline bool animation_done() { return g.initials >= 6 && g.letters_total >= 42; }
 
 #ifdef BOOT_SHOT_MS
-// Debug: BOOT_SHOT_MS milliseconds after the start, the whole screen goes out over serial as RGB565 hex (each value as the two bytes the panel
-// holds, swapped), one line per pixel row between SHOT_BEGIN and SHOT_END. Only in builds that define it.
 inline void shot() {
   static bool done = false;
   if (done || millis() - g.t0 < BOOT_SHOT_MS) return;
   done = true;
-  static uint16_t row[1280];
-  static char hex[1280 * 4 + 1];
-  Serial.setTxTimeoutMs(2000);   // the panel builds drop serial output instead of waiting; here it must wait
-  Serial.println("SHOT_BEGIN 1280 720");
-  for (int y = 0; y < 720; y++) {
-    M5.Display.readRect(0, y, 1280, 1, row);
-    for (int x = 0; x < 1280; x++) snprintf(hex + 4 * x, 5, "%04x", row[x]);
-    Serial.println(hex);
-    if ((y & 15) == 15) delay(1);
-  }
-  Serial.println("SHOT_END");
-  Serial.setTxTimeoutMs(0);
+  dump_screen();
 }
 #else
 inline void shot() {}

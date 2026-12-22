@@ -27,6 +27,7 @@
 #include "fs_storage.h"
 #include "ha_client.h"
 #include "home.h"
+#include "screen_dump.h"
 #include "lan_mode.h"
 #include "light_view.h"
 #include "media_view.h"
@@ -824,6 +825,13 @@ void loop() {
       tm t;
       if (getLocalTime(&t, 0)) Serial.printf("[live] time set: %02d:%02d, year %d\n", t.tm_hour, t.tm_min, 1900 + t.tm_year);
     }
+#ifdef SETTINGS_SHOT   // debug build only: open Settings on the Setup tab with the service on, and send the screen over serial (twice: Display tab, Setup tab)
+    { static int phase = 0; static uint32_t t = 0;
+      if (phase == 0 && g_client.status().live) { phase = 1; t = millis() + 4000; }
+      else if (phase == 1 && millis() > t) { on_settings(); phase = 2; t = millis() + 1500; }
+      else if (phase == 2 && millis() > t) { live::dump_screen(); home_settings_tab(1); live::lan::start(g_store); phase = 3; t = millis() + 2500; }
+      else if (phase == 3 && millis() > t) { live::dump_screen(); phase = 4; } }
+#endif
     if (live::lan::poll()) { Serial.println("[lan] committed from a computer: restarting"); ESP.restart(); }
     apply(false);
     { Forecast f; if (g_client.forecast(f) && f.seq != g_fseq) update_weather(); }
