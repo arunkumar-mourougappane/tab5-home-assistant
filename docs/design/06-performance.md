@@ -101,8 +101,18 @@ h columns and w rows at column 719 - y2, row x1). Landscape to portrait is a clo
 *Result.* Flush 19 ms per frame instead of 67 and 34 / 49 / 52 / 34 / 55. The same start-up comparison against M5GFX runs for
 this path first (0 of 3840 rows differ) and falls back to the CPU copy if the PPA is missing or differs. The speed and the picture
 were confirmed on the panel by eye.
-*Side effect.* Rendering also got faster (home screen 55 ms to about 31 ms when nothing overlaps). My reading is that the CPU
-copy evicted LVGL's data from the cache on every strip and the DMA does not; not tested.
+*Side effect.* Rendering also got faster (home screen 55 ms to about 31 ms when nothing overlaps). Cause, tested: the CPU
+touching the frame buffer slows the renderer, because it displaces LVGL's data from the cache. Every CPU-copy variant rendered at
+about 55 ms (M5GFX `pushImage` 55.7, direct copy with per-row write-back 54.7, with one write-back 56.5) and only the DMA path
+at 31. To separate the explanations, the PPA path was run with the CPU reading the memory a CPU copy would have touched
+(about 330 KB per strip: 72-byte runs in each of 1280 frame buffer rows) after every strip, and again reading and writing it
+back unchanged. Render time, ms, home / room / lamp / thermostat / clock: PPA alone 30.9 / 49.1 / 48.3 / 31.0 / 56.8; plus the
+read 55.3 / 76.9 / 73.8 / 55.3 / 85.8; plus read and write-back 60.4 / 82.4 / 79.5 / 60.4 / 93.4. A read leaves no dirty lines,
+so the slowdown is mostly the loss of cached data (the renderer refetches LVGL's objects, styles and font data from PSRAM and
+flash), with dirty lines adding a few ms on top. Which cache it is (the small L1 or the larger L2) was not separated. The
+experiment is not in the code (it was a flag in `ppa_blit`'s caller that read or rewrote `d[k]` after each strip).
+Consequence: keep the CPU away from the frame buffer and from big sequential reads between strips; anything that streams
+hundreds of KB through the cache during a refresh costs the renderer about as much as the CPU copy did.
 
 Rejected, speed:
 
@@ -160,7 +170,7 @@ not scheduled.
 
 - The frame rate in use (a finger on a slider, a scrolling list) as opposed to forced full redraws.
 - Whether the LVGL data being behind PSRAM costs more under longer sessions than in these runs of about 100 s.
-- The cause of the two-draw-unit slowdown and of the faster rendering after the PPA change.
+- The cause of the two-draw-unit slowdown, and whether the rendering slowdown from CPU traffic is the L1 or the L2 cache (section 4.3 shows it is cache loss, not write-back).
 
 ## 8. Reproduce
 
