@@ -155,10 +155,11 @@ struct SetupServer::Impl {
     CommitRequest q;
     const Reject r = parse_commit(b.c_str(), l.offered, q);
     if (r != Reject::None) return reject(r);
-    const Profile p = make_profile(reg, cands, q, "", weather);
-    const CommitResult c = store ? apply_commit(*store, verified, p, q.base_generation) : CommitResult::ConfigFailed;
-    Serial.printf("[setup] %8u ms  commit: %s, %u devices\n", (unsigned)millis(), c == CommitResult::Ok ? "saved" : commit_code(c), (unsigned)p.entities.size());
-    if (c != CommitResult::Ok) return json(c == CommitResult::Stale || c == CommitResult::ProfileTooNew ? 409 : 500, std::string("{\"ok\":false,\"error\":\"") + commit_code(c) + "\"}");
+    Profile p;
+    if (!q.keep) p = make_profile(reg, cands, q, "", weather);
+    const CommitResult c = !store ? CommitResult::ConfigFailed : q.keep ? apply_keep(*store, verified) : apply_commit(*store, verified, p, q.base_generation);
+    Serial.printf("[setup] %8u ms  commit: %s%s, %u devices\n", (unsigned)millis(), c == CommitResult::Ok ? "saved" : commit_code(c), q.keep ? " (layout kept)" : "", (unsigned)p.entities.size());
+    if (c != CommitResult::Ok) return json(c == CommitResult::Stale || c == CommitResult::ProfileTooNew || c == CommitResult::NoProfile ? 409 : 500, std::string("{\"ok\":false,\"error\":\"") + commit_code(c) + "\"}");
     forget_verified();
     committed_at = millis() | 1;
     json(200, "{\"ok\":true}");

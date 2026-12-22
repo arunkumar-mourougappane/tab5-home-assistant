@@ -24,12 +24,17 @@ enum class CommitResult {
   ConfigFailed,   // the Wi-Fi and Home Assistant details could not be saved: the profile was not touched
   ProfileFailed,  // the details were saved, the profile was not; the panel can still build one on its first start
   ProfileTooNew,  // the saved profile was written by newer firmware and is left alone
+  NoProfile,      // "keep my layout" with no saved profile to keep (apply_keep)
 };
 
 // Saves `cfg`, then `profile`. The details go first: if the second write fails the panel still starts and builds a default
 // profile from Home Assistant, where the other order would leave a profile that no start can use.
 // `base_generation` is the generation of the saved profile the page was built from (0 when there was none).
 CommitResult apply_commit(Storage& st, const DeviceConfig& cfg, const Profile& profile, uint32_t base_generation);
+
+// "Keep my devices and layout": saves only the details. The profile is never written, so its generation and every choice in it stay.
+// NoProfile when there is none to keep (missing or damaged); a profile from newer firmware is kept too, it is left alone either way.
+CommitResult apply_keep(Storage& st, const DeviceConfig& cfg);
 
 // The code the page receives, e.g. "changed_elsewhere"; "" for Ok.
 const char* commit_code(CommitResult r);

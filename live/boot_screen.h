@@ -400,14 +400,14 @@ inline Action wait_card(Card kind, const std::string& name_in, bool (*done_now)(
       break;
     case Card::HaDown:
       title = "No answer from " + name;
-      body = "The Wi-Fi works, but Home Assistant didn't answer. Check that it's running. The panel keeps trying.";
+      body = "The Wi-Fi works, but Home Assistant didn't answer. Check that it's running. The panel keeps trying and your layout is kept.";
       note = "Address changed? Set up again.";
       b1 = "Try now"; b2 = "Set up again";
       color = kWarn;
       break;
     case Card::TokenRefused:
       title = "Home Assistant refused the token";
-      body = "That token was deleted or replaced. Create a new long-lived token in your profile, then choose Set up again.";
+      body = "That token was deleted or replaced. Create a new long-lived token in your profile, then choose Set up again. Your layout is kept.";
       note = "Takes about two minutes";
       b1 = "Set up again";
       retry_ms = 0;

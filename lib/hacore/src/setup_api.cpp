@@ -104,6 +104,13 @@ Reject parse_ha_request(const char* body, std::string& url, std::string& token) 
 Reject parse_commit(const char* body, const std::vector<std::string>& offered, CommitRequest& out) {
   PsDoc d;
   if (!body || deserializeJson(d, body)) return Reject::BadJson;
+  if (!d["keep"].isNull() && !d["keep"].is<bool>()) return Reject::BadJson;
+  if (d["keep"] | false) {   // the saved profile stays as it is: there is no selection to check
+    CommitRequest k;
+    k.keep = true;
+    out = std::move(k);
+    return Reject::None;
+  }
   if (!d["selection"].is<JsonArrayConst>()) return Reject::BadJson;
   CommitRequest r;
   for (JsonVariantConst v : d["selection"].as<JsonArrayConst>()) {

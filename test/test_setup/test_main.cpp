@@ -120,6 +120,18 @@ void test_a_good_commit_and_its_defaults() {
   TEST_ASSERT_EQUAL_UINT32(29, c.base_generation);
 }
 
+void test_a_keep_request_needs_no_selection() {
+  CommitRequest c;
+  TEST_ASSERT_EQUAL(R(None), (int)parse_commit("{\"keep\":true}", kOffered, c));
+  TEST_ASSERT_TRUE(c.keep);
+  TEST_ASSERT_EQUAL(0, (int)c.selection.size());
+  TEST_ASSERT_EQUAL(R(None), (int)parse_commit(commit_body(",\"keep\":false").c_str(), kOffered, c));   // false: an ordinary commit
+  TEST_ASSERT_FALSE(c.keep);
+  TEST_ASSERT_EQUAL(2, (int)c.selection.size());
+  TEST_ASSERT_EQUAL(R(SelectionEmpty), (int)parse_commit("{\"keep\":false,\"selection\":[]}", kOffered, c));
+  TEST_ASSERT_EQUAL(R(BadJson), (int)parse_commit("{\"keep\":\"yes\"}", kOffered, c));
+}
+
 void test_commit_refusals() {
   CommitRequest c;
   TEST_ASSERT_EQUAL(R(SelectionUnknown), (int)parse_commit(commit_body("", "[\"light.a\",\"light.nope\"]").c_str(), kOffered, c));
@@ -197,6 +209,7 @@ int main() {
   RUN_TEST(test_selection_rules);
   RUN_TEST(test_wifi_and_ha_request_bodies);
   RUN_TEST(test_a_good_commit_and_its_defaults);
+  RUN_TEST(test_a_keep_request_needs_no_selection);
   RUN_TEST(test_commit_refusals);
   RUN_TEST(test_a_refused_commit_leaves_the_output_untouched);
   RUN_TEST(test_garbage_bodies_are_refused_not_crashed_on);

@@ -88,6 +88,13 @@ dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 16px}dt{font-wei
 <h2 tabindex="-1">Choose what the panel shows</h2>
 <p class="hint" style="margin:0;font-size:16px">Everything Home Assistant reports as usable is ticked. Untick what you don't want on the panel.</p>
 <div aria-live="polite" id="dmsg"></div>
+<div id="keep" hidden>
+<h3 style="margin:14px 0 4px;font-size:19px">This panel already has a layout</h3>
+<p class="hint" style="margin:0 0 10px">Keep your devices, rooms and names, and change only the Wi-Fi and Home Assistant details you just entered.</p>
+<button class="go" id="keepbtn" type="button">Keep my layout and save</button>
+<div aria-live="polite" id="kmsg"></div>
+<p class="hint" style="margin:14px 0 0">Or choose the devices again below.</p>
+</div>
 <div id="list"></div>
 <div class="hint" id="dcount" aria-live="polite"></div>
 <div class="hint" id="dleft"></div>
@@ -141,6 +148,7 @@ var T={
  dim_invalid:["That dim time isn't valid","Pick one of the times in the list."],
  no_ha:["Test Home Assistant first","Go back to step 2 and test the connection."],
  changed_elsewhere:["Setup changed on another phone","The panel was set up from somewhere else while you worked. Reload this page to start from what is saved."],
+ no_profile:["There is no saved layout to keep","Choose your devices below instead."],
  save_failed:["The panel couldn't save","Try again. If it keeps happening, restart the panel."],
  newer_firmware:["The saved layout is from newer software","The panel leaves it alone. Update the panel's firmware, then run setup again."],
  unsure:["Lost contact with the panel","It may have saved. If the panel's screen says it is starting, you're done. Otherwise reload this page and try again."],
@@ -283,6 +291,7 @@ function loadDevices(){
   var j=r.json;
   if(r.status!==200){err($("dmsg"),j.error);return}
   dev.rooms=j.rooms;dev.items=j.items;dev.left=j.left_out;dev.gen=j.generation;st.listed=true;drawDevices();
+  $("keep").hidden=!(dev.gen>0);   // a layout is saved: offer to keep it
  }).catch(function(){err($("dmsg"),"other")});
 }
 function summary(){
@@ -302,6 +311,16 @@ function save(){
   $("save").disabled=false;err($("fmsg"),r.json.error);
  }).catch(function(){$("save").disabled=false;err($("fmsg"),"unsure")});
 }
+function keepLayout(){
+ box($("kmsg"),"wait","Saving…","Keep this page open.");$("keepbtn").disabled=true;
+ api("POST","/api/commit",{keep:true}).then(function(r){
+  if(r.json.ok){
+   $("keepbtn").hidden=true;$("n3").disabled=true;
+   box($("kmsg"),"ok","Saved","The panel is restarting with your layout and starts in about 20 seconds. You can close this page and switch your phone back to its usual Wi-Fi.");return}
+  $("keepbtn").disabled=false;err($("kmsg"),r.json.error);
+ }).catch(function(){$("keepbtn").disabled=false;err($("kmsg"),"unsure")});
+}
+$("keepbtn").onclick=keepLayout;
 function toggle(inp,btn,cls){
  var on=btn.getAttribute("aria-pressed")!=="true";btn.setAttribute("aria-pressed",String(on));btn.textContent=on?"Hide":"Show";
  if(cls)inp.className=on?"":"hide";else inp.type=on?"text":"password";

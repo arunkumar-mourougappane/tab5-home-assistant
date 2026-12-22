@@ -270,12 +270,62 @@ void test_a_power_cut_between_the_two_writes_still_starts_the_panel() {
   TEST_ASSERT_TRUE(profile_load(c, p) != LoadStatus::Ok);   // damaged slot: the boot builds a new one
 }
 
+void test_keeping_the_layout_saves_the_details_and_leaves_the_profile_alone() {
+  Mem m;
+  Profile old;
+  old.panel.name = "Hallway";
+  TEST_ASSERT_TRUE(profile_save(m, old));
+  TEST_ASSERT_TRUE(profile_save(m, old));   // generation 2
+  m.written.clear();
+  DeviceConfig cfg = config();
+  cfg.wifi_ssid = "New network";
+  TEST_ASSERT_EQUAL((int)CommitResult::Ok, (int)apply_keep(m, cfg));
+  TEST_ASSERT_EQUAL(1, (int)m.written.size());
+  TEST_ASSERT_EQUAL_STRING("config.a", m.written.front().c_str());
+  DeviceConfig c;
+  Profile back;
+  StoreInfo info;
+  TEST_ASSERT_EQUAL((int)LoadStatus::Ok, (int)config_load(m, c));
+  TEST_ASSERT_EQUAL_STRING("New network", c.wifi_ssid.c_str());
+  TEST_ASSERT_EQUAL((int)LoadStatus::Ok, (int)profile_load(m, back, &info));
+  TEST_ASSERT_EQUAL_STRING("Hallway", back.panel.name.c_str());
+  TEST_ASSERT_EQUAL(2, (int)info.generation);
+}
+
+void test_keeping_a_layout_that_is_not_there_is_refused_and_writes_nothing() {
+  Mem m;
+  TEST_ASSERT_EQUAL((int)CommitResult::NoProfile, (int)apply_keep(m, config()));
+  m.files["profile.a"] = "garbage";
+  TEST_ASSERT_EQUAL((int)CommitResult::NoProfile, (int)apply_keep(m, config()));
+  TEST_ASSERT_EQUAL(0, (int)m.written.size());
+}
+
+void test_keeping_a_layout_from_newer_firmware_saves_only_the_details() {
+  Mem m;
+  const std::string json = R"({"v":99,"panel":{"name":"Future"}})";
+  char head[64];
+  snprintf(head, sizeof head, "TAB5P1 2 %zu %08x\n", json.size(), crc32(json));
+  m.files["profile.b"] = std::string(head) + json;
+  TEST_ASSERT_EQUAL((int)CommitResult::Ok, (int)apply_keep(m, config()));
+  TEST_ASSERT_EQUAL(1, (int)m.written.size());
+}
+
+void test_a_failed_details_write_when_keeping_is_reported() {
+  Mem m;
+  Profile old;
+  TEST_ASSERT_TRUE(profile_save(m, old));
+  m.fault = Mem::Refuse;
+  m.refuse_prefix = "config";
+  TEST_ASSERT_EQUAL((int)CommitResult::ConfigFailed, (int)apply_keep(m, config()));
+}
+
 void test_commit_codes() {
   TEST_ASSERT_EQUAL_STRING("", commit_code(CommitResult::Ok));
   TEST_ASSERT_EQUAL_STRING("changed_elsewhere", commit_code(CommitResult::Stale));
   TEST_ASSERT_EQUAL_STRING("save_failed", commit_code(CommitResult::ConfigFailed));
   TEST_ASSERT_EQUAL_STRING("save_failed", commit_code(CommitResult::ProfileFailed));
   TEST_ASSERT_EQUAL_STRING("newer_firmware", commit_code(CommitResult::ProfileTooNew));
+  TEST_ASSERT_EQUAL_STRING("no_profile", commit_code(CommitResult::NoProfile));
 }
 
 void test_every_commit_code_has_wording_in_the_page() {
@@ -286,7 +336,7 @@ void test_every_commit_code_has_wording_in_the_page() {
   size_t n;
   while ((n = fread(buf, 1, sizeof buf, f)) > 0) page.append(buf, n);
   fclose(f);
-  for (CommitResult r : {CommitResult::Stale, CommitResult::ConfigFailed, CommitResult::ProfileFailed, CommitResult::ProfileTooNew}) {
+  for (CommitResult r : {CommitResult::Stale, CommitResult::ConfigFailed, CommitResult::ProfileFailed, CommitResult::ProfileTooNew, CommitResult::NoProfile}) {
     const std::string key = std::string("\n ") + commit_code(r) + ":[";
     TEST_ASSERT_TRUE_MESSAGE(page.find(key) != std::string::npos, commit_code(r));
   }
@@ -324,6 +374,10 @@ int main() {
   RUN_TEST(test_a_failed_details_write_leaves_the_profile_alone);
   RUN_TEST(test_a_failed_profile_write_keeps_the_details);
   RUN_TEST(test_a_power_cut_between_the_two_writes_still_starts_the_panel);
+  RUN_TEST(test_keeping_the_layout_saves_the_details_and_leaves_the_profile_alone);
+  RUN_TEST(test_keeping_a_layout_that_is_not_there_is_refused_and_writes_nothing);
+  RUN_TEST(test_keeping_a_layout_from_newer_firmware_saves_only_the_details);
+  RUN_TEST(test_a_failed_details_write_when_keeping_is_reported);
   RUN_TEST(test_commit_codes);
   RUN_TEST(test_every_commit_code_has_wording_in_the_page);
   RUN_TEST(test_prefixed_storage_never_touches_the_real_files);

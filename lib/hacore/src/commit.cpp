@@ -25,6 +25,13 @@ CommitResult apply_commit(Storage& st, const DeviceConfig& cfg, const Profile& p
   return CommitResult::Ok;
 }
 
+CommitResult apply_keep(Storage& st, const DeviceConfig& cfg) {
+  Profile saved;
+  const LoadStatus ls = profile_load(st, saved);
+  if (ls != LoadStatus::Ok && ls != LoadStatus::TooNew) return CommitResult::NoProfile;
+  return config_save(st, cfg) ? CommitResult::Ok : CommitResult::ConfigFailed;
+}
+
 const char* commit_code(CommitResult r) {
   switch (r) {
     case CommitResult::Ok: return "";
@@ -32,6 +39,7 @@ const char* commit_code(CommitResult r) {
     case CommitResult::ConfigFailed: return "save_failed";
     case CommitResult::ProfileFailed: return "save_failed";
     case CommitResult::ProfileTooNew: return "newer_firmware";
+    case CommitResult::NoProfile: return "no_profile";
   }
   return "save_failed";
 }

@@ -51,6 +51,7 @@ struct CommitRequest {
   std::string start;       // "home" or "clock"
   int dim_after_s = 300;   // 0 (never) or 30 to 3600
   uint32_t base_generation = 0;   // of the profile the page was built from
+  bool keep = false;       // "keep my devices and layout": save only the Wi-Fi and Home Assistant details; the rest of the request is not read
 };
 
 // Reads the body of POST /api/commit and applies every check (`offered` is the id list given by /api/devices).
