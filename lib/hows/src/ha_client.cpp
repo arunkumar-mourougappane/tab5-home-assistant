@@ -2,6 +2,11 @@
 
 #include "url.h"
 
+#ifdef TASK_PSRAM
+#include <esp_heap_caps.h>
+#include <freertos/idf_additions.h>
+#endif
+
 namespace hows {
 namespace {
 
@@ -47,7 +52,13 @@ bool HaClient::begin(const std::string& base_url, const std::string& token, cons
   ws_.on_message([this](const char* m, size_t n) { deliver(m, n); });
   if (!session_->begin(token, entity_ids)) return false;
 
-  if (xTaskCreatePinnedToCore(task_entry, "ha", 16384, this, priority, &task_, core) != pdPASS) {
+#ifdef TASK_PSRAM
+  // The 16 KB stack in PSRAM (a task with an external stack must not call flash functions; this one only does network and JSON).
+  const BaseType_t made = xTaskCreatePinnedToCoreWithCaps(task_entry, "ha", 16384, this, priority, &task_, core, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+#else
+  const BaseType_t made = xTaskCreatePinnedToCore(task_entry, "ha", 16384, this, priority, &task_, core);
+#endif
+  if (made != pdPASS) {
     task_ = nullptr;
     return false;
   }
@@ -58,6 +69,11 @@ void HaClient::stop() {
   if (!task_) return;
   stop_ = true;
   xSemaphoreTake(done_, pdMS_TO_TICKS(12000));   // the task may be inside a blocking connect (5 s)
+#ifdef TASK_PSRAM
+  // A task made with a stack of its own is deleted from outside, once it has parked itself (see run()).
+  for (int i = 0; i < 100 && eTaskGetState(task_) != eSuspended; i++) vTaskDelay(pdMS_TO_TICKS(1));
+  vTaskDeleteWithCaps(task_);
+#endif
   task_ = nullptr;
   session_.reset();
   link_.reset();
@@ -103,7 +119,11 @@ void HaClient::run() {
     status_ = Status{};
   }
   xSemaphoreGive(done_);
+#ifdef TASK_PSRAM
+  vTaskSuspend(nullptr);   // stop() deletes this task and frees its stack
+#else
   vTaskDelete(nullptr);
+#endif
 }
 
 HaClient::Status HaClient::status() const {
