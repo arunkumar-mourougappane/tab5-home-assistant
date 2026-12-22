@@ -57,6 +57,8 @@ Rejected, memory:
 | 24-row strips as the default (tried, then reverted) | Internal RAM low during a Wi-Fi drop went from 30-32 KB to 84 KB | Full redraws are about 13 % slower (144 to 163 ms home, 166 to 187 ms room): a 1280 x 24 strip needs 30 flush calls instead of 20. Once item 3 freed memory the larger strip was affordable again |
 | The flush task's 4 KB stack in PSRAM | Frame time up 0.5 to 1.8 ms (2 to 3 %: home 34.4 to 34.9, clock 56.9 to 58.0) | The flush task runs for every strip, so its stack is hot, and 4 KB is not worth 2 to 3 % |
 | Draw strips in PSRAM (`-DDRAW_BUF_PSRAM`, 24, 36 or 72 rows) | Internal RAM 331 KB free with a room open, low 293 KB | 2 to 21 % slower than internal 24-row strips depending on size (section 5): the renderer writes into PSRAM. Not needed once item 3 gave 118 KB or more at the low point |
+| Draw strips in PSRAM again, with the PPA in use (`-DDRAW_BUF_PSRAM`, 36, 72 and 144 rows, the other memory changes on) | Full redraw home / room / lamp / thermostat / clock, ms: 36 rows 97.9 / 115.7 / 119.8 / 98.0 / 133.4; 72 rows 93.6 / 116.2 / 114.8 / 93.9 / 139.7; 144 rows 89.8 / 117.2 / 109.0 / 89.9 / 133.3, against 34.6 / 51.3 / 53.4 / 34.4 / 56.6 with internal 36-row strips. Internal RAM free at the end 429 KB (low 395) against 250 KB (low 221) | The flush goes from 19 ms to 71 to 85 ms: the PPA reads its source through the PSRAM cache and the strip has to be written back first, and a bigger strip only brings it down slowly. 2 to 4 times slower for 180 KB, and the render itself is slower too (up to 59 ms against 37 ms for the clock). The start-up check against M5GFX passes with a PSRAM strip (0 of 3840 rows differ), so it is correct, only slow |
+| Internal strips of 72 rows, with the other memory changes on | The second 180 KB block could not be allocated; the board stops at `FATAL: draw buffer allocation failed` | Does not fit, even though 250 KB are free at 36 rows: the two blocks have to be contiguous, and the largest free block after the first is too small |
 
 ## 4. Speed: what was done, in the order it was done
 
@@ -124,7 +126,7 @@ Rejected, speed:
 |---|---|---|
 | `-O2`, `-O3` for LVGL (it is built with `-Os`) | home 145.6 against 145.2 ms, clock 171 against 174 ms | No effect on render time; not worth the code size |
 | LVGL's two software draw units across both cores (`LV_USE_OS` FreeRTOS, `LV_DRAW_SW_DRAW_UNIT_CNT 2`) | 55 / 80 / 74 / 55 / 89 ms against 34 / 49 / 52 / 34 / 54, and 14 KB less internal RAM | Slower; the cause was not looked into (shared PSRAM and task hand-off are candidates) |
-| Strips in PSRAM | see section 3 | Slower |
+| Strips in PSRAM | see section 3, retested with the PPA | 2 to 4 times slower |
 | Cache the clock's time label as an image (`-DCLOCK_CACHE`) | clock 57.4 to 52.7 (RGB565) or 49.7 ms (A8) | Gain too small to matter; see section 6.1 |
 
 ## 5. Memory layouts compared (before the flush work)
