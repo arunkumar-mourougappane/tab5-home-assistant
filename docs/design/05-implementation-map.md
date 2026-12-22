@@ -225,8 +225,14 @@ M0's decision: **LVGL on Arduino, no PPA.** Revisit only if a screen the design 
   (heap returns to the same value, three rounds, 106 to 114 KB with one open). They have not been tapped: the layout, the
   commands (`set_humidity`, `set_percentage`, `set_mode`, `set_preset_mode`, `start`, `pause`, `return_to_base`, `locate`,
   `set_fan_speed`) and the 6 s hold have not been seen against the real devices, and neither has a vacuum with a feature
-  the layout does not expect. The vacuum's Rooms and Settings tabs from the mock are not in the live sheet, and the lamp and
-  media sheets still carry their own copy of the veil/hold/verdict code that the new sheets share (`LiveCore`).
+  the layout does not expect. The vacuum's Rooms and Settings tabs from the mock are not in the live sheet.
+- **One bookkeeping for the live sheets.** The veil, the hold after an edit, the verdict and the note line are `LiveCore` in
+  `gallery/sheets.cpp`, used by the lamp, media and control sheets (the thermostat keeps its own: it also has the commit timer).
+  The move changed one thing you can see: the lamp and media veils were at opacity 140 and are now 60 like the control sheets
+  (the text under them stays readable; 4.7:1 for dim text). On the device the self-test ran, for the lamp and for a playing
+  media player, an edit that HA does not show (note after 6.0 and 6.2 s, sheet reverts) and one that it shows (echo, hold
+  ends), nothing sent; the Wi-Fi drop with a lamp sheet open was live again 1.8 s after. The media sheet's power hold (15 s)
+  and its offline veil were not run after the move.
 - **Clock and weather data.** The time comes from the board's RTC at boot (it held a valid time at both boots tried; a board
   whose RTC battery is flat starts as before and says "Waiting for the time" for about 6 s). The RTC is written after the
   first SNTP sync and never again, so a long run without a reboot is not re-synced. Weather updates while the clock is up

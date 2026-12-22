@@ -761,492 +761,10 @@ void thermo_live_apply(const hacore::ClimateView& v) {
   t_refresh();
 }
 
-// ---- lamp, live -------------------------------------------------------------------------------------------------
-// Same ideas as the live thermostat (veil while offline, hold after an edit, a verdict when HA does not show it), for one
-// light. Not yet shared with the thermostat's copy: do that when a third live sheet needs it.
-static LampHooks l_hk;
-static hacore::Capabilities l_caps;
-static hacore::LightView l_last;
-static bool l_online = false, l_pending = false, l_on = false, l_have_last = false;
-static int l_kind = 0;                       // what the pending edit changed: 0 power, 1 brightness, 2 colour temperature, 3 hue/saturation, 4 effect
-static uint32_t l_hold_until = 0, l_edit_at = 0, l_note_until = 0;
-static char l_note_text[48];
-static lv_obj_t *l_bri, *l_kel, *l_hue, *l_sat, *l_swatch, *l_fx, *l_veil, *l_pw[2];
-static lv_draw_buf_t* l_sat_strip;
-static lv_timer_t* l_tick_timer;
-static const int L_UNKNOWN = hacore::LightView::kUnknown;
-
-static int l_val(lv_obj_t* s) { return s ? (int)lv_slider_get_value(s) : 0; }
-static bool l_note_on() { return l_note_until && (int32_t)(l_note_until - millis()) > 0; }
-
-static void l_refresh() {
-  if (!g_sh) return;
-  if (l_note_on()) {
-    lv_label_set_text(g_sh->sub, l_note_text);
-    lv_obj_set_style_text_color(g_sh->sub, K_CORAL, 0);
-    return;
-  }
-  lv_obj_set_style_text_color(g_sh->sub, K_DIM, 0);
-  if (!l_have_last) { lv_label_set_text(g_sh->sub, "Waiting for data"); return; }
-  if (!l_last.available) { lv_label_set_text(g_sh->sub, "Unavailable"); return; }
-  char b[64];
-  int n = snprintf(b, sizeof b, "%s", l_on ? "On" : "Off");
-  if (l_on && l_bri) n += snprintf(b + n, sizeof b - n, " · %d%%", l_val(l_bri));
-  if (l_on && l_kel && l_last.kelvin != L_UNKNOWN) snprintf(b + n, sizeof b - n, " · %d K", l_val(l_kel));
-  lv_label_set_text(g_sh->sub, b);
-}
-static void l_note(const char* text) {
-  snprintf(l_note_text, sizeof l_note_text, "%s", text);
-  l_note_until = millis() + T_NOTE_MS;
-  Serial.printf("[sheet] note: %s\n", l_note_text);
-  l_refresh();
-}
-static void l_edit(int kind) {
-  if (!l_pending) l_edit_at = millis();
-  l_pending = true;
-  l_kind = kind;
-  l_hold_until = millis() + T_HOLD_MS;
-}
-static void l_power_ui(bool on) {
-  for (lv_obj_t* b : l_pw) {
-    if (!b) continue;
-    if (on) lv_obj_add_state(b, LV_STATE_CHECKED); else lv_obj_remove_state(b, LV_STATE_CHECKED);
-    ui_button_set(b, on ? "Turn off" : "Turn on", nullptr, on, K_AMBER);
-  }
-}
-static void l_paint_swatch() {
-  if (l_swatch) lv_obj_set_style_bg_color(l_swatch, lv_color_hsv_to_rgb((uint16_t)l_val(l_hue), (uint8_t)l_val(l_sat), 100), 0);
-}
-
-static void l_power_cb(bool on) {
-  l_on = on;
-  l_edit(0);
-  if (l_hk.power) l_hk.power(on);
-  l_refresh();
-}
-static void l_press_cb(lv_event_t* e) { l_edit((int)(intptr_t)lv_event_get_user_data(e)); }   // hold HA's values while a finger is on a slider
-static void l_release_cb(lv_event_t* e) {
-  const int kind = (int)(intptr_t)lv_event_get_user_data(e);
-  l_edit(kind);
-  if (!l_on) { l_on = true; l_power_ui(true); }   // setting a value on a light that is off turns it on
-  if (kind == 1 && l_hk.brightness) l_hk.brightness(l_val(l_bri));
-  if (kind == 2 && l_hk.kelvin) l_hk.kelvin(l_val(l_kel));
-  if (kind == 3 && l_hk.hs) l_hk.hs(l_val(l_hue), l_val(l_sat));
-  l_refresh();
-}
-static void l_hue_cb(lv_event_t*) {
-  ui_strip_fill(l_sat_strip, 2, l_val(l_hue));
-  lv_obj_invalidate(l_sat);
-  l_paint_swatch();
-}
-static void l_sat_cb(lv_event_t*) { l_paint_swatch(); }
-static void l_fx_cb(int idx, bool, void*) {
-  l_edit(4);
-  if (!l_on) { l_on = true; l_power_ui(true); }
-  if (l_hk.effect) l_hk.effect(idx);
-  l_refresh();
-}
-static void l_wire_slider(lv_obj_t* s, int kind) {
-  lv_obj_add_event_cb(s, l_press_cb, LV_EVENT_PRESSED, (void*)(intptr_t)kind);
-  lv_obj_add_event_cb(s, l_release_cb, LV_EVENT_RELEASED, (void*)(intptr_t)kind);
-  lv_obj_add_event_cb(s, l_release_cb, LV_EVENT_PRESS_LOST, (void*)(intptr_t)kind);
-}
-
-// Does the sheet show what HA reports for the field the user changed? Lossy round trips (mireds, xy) get a tolerance.
-static bool l_matches(const hacore::LightView& v) {
-  switch (l_kind) {
-    case 0: return v.on == l_on;
-    case 1: return v.on && (v.brightness == L_UNKNOWN || abs(v.brightness - l_val(l_bri)) <= 1);
-    case 2: return v.on && v.kelvin != L_UNKNOWN && abs(v.kelvin - l_val(l_kel)) <= 120;
-    case 3: {
-      if (!v.on || v.hue == L_UNKNOWN) return false;
-      int dh = abs(v.hue - l_val(l_hue));
-      if (dh > 180) dh = 360 - dh;
-      return dh <= 8 && abs(v.sat - l_val(l_sat)) <= 8;
-    }
-    default: return v.on && v.effect == ui_group_sel(l_fx);
-  }
-}
-static void l_adopt(const hacore::LightView& v) {
-  if (!v.available) return;
-  l_on = v.on;
-  l_power_ui(v.on);
-  if (!v.on) return;
-  if (v.brightness != L_UNKNOWN && l_bri) ui_slider_set(l_bri, v.brightness);
-  if (v.kelvin != L_UNKNOWN && l_kel) ui_slider_set(l_kel, v.kelvin);
-  if (v.hue != L_UNKNOWN && l_hue) { ui_slider_set(l_hue, v.hue); ui_slider_set(l_sat, v.sat); }
-  if (v.effect != L_UNKNOWN && l_fx) ui_group_set(l_fx, v.effect, true);
-}
-static void l_tick(lv_timer_t*) {
-  if (l_note_until && !l_note_on()) { l_note_until = 0; l_refresh(); }
-  if (l_pending && l_online && (int32_t)(l_hold_until - millis()) <= 0) {
-    l_pending = false;
-    if (l_have_last && l_last.available && !l_matches(l_last)) {
-      Serial.printf("[sheet] edit not applied after %u ms: showing what the light reports\n", (unsigned)(millis() - l_edit_at));
-      l_adopt(l_last);
-      l_note("Light did not apply that change");
-    }
-  }
-}
-
-static void live_destroy(void*) {
-  if (g_live_kind == 1) {
-    if (t_tick_timer) lv_timer_delete(t_tick_timer);
-    if (t_commit_timer) lv_timer_delete(t_commit_timer);
-    t_tick_timer = t_commit_timer = nullptr;
-    t_live_on = false;
-    t_veil = nullptr;
-    t_pending = false;
-  } else if (g_live_kind == 2) {
-    if (l_tick_timer) lv_timer_delete(l_tick_timer);
-    l_tick_timer = nullptr;
-    l_veil = nullptr;
-    l_pending = false;
-  } else if (g_live_kind == 3) {
-    media_cleanup();
-  } else if (g_live_kind == 4) {
-    ctl_cleanup();
-  }
-  ui_on_blocked = nullptr;
-  if (g_sh) sheet_destroy(g_sh);
-  g_sh = nullptr;
-  g_live_kind = 0;
-  if (g_closed_cb) g_closed_cb();
-}
-// Called at the end of the close animation, inside it: delete the objects on the next tick instead.
-static void live_closed(Sheet*) { lv_async_call(live_destroy, nullptr); }
-
-void lamp_live_show(lv_obj_t* root, const char* name, const hacore::Capabilities& caps, const LampHooks& hooks, bool pinned) {
-  live_pinned = pinned;
-  l_hk = hooks;
-  l_caps = caps;
-  l_online = l_pending = l_on = l_have_last = false;
-  l_note_until = l_hold_until = 0;
-  l_bri = l_kel = l_hue = l_sat = l_swatch = l_fx = nullptr;
-  l_pw[0] = l_pw[1] = nullptr;
-  g_npwr = 0;
-
-  const std::vector<hacore::Tab> tabs = hacore::tabs_for(caps, hacore::Extras{});
-  static const char* names[4];
-  const int nt = (int)std::min<size_t>(tabs.size(), 4);
-  for (int i = 0; i < nt; i++) names[i] = hacore::tab_name(tabs[i]);
-  g_sh = sheet_new(root, "light", K_AMBER, name, names, nt, nullptr);
-  live_header(g_sh);
-
-  for (int i = 0; i < nt; i++) {
-    lv_obj_t* p = g_sh->panes[i];
-    if (tabs[i] == hacore::Tab::White) {
-      l_bri = lslider(p, 32, 16, 840, "Brightness", 1, 100, 50, K_AMBER, nullptr, "%d%%");
-      l_wire_slider(l_bri, 1);
-      if (caps.white) {
-        const int lo = caps.kelvin_min > 0 ? caps.kelvin_min : 2000, hi = caps.kelvin_max > lo ? caps.kelvin_max : 6535;
-        l_kel = lslider(p, 32, 120, 840, "Colour temperature", lo, hi, (lo + hi) / 2, K_AMBER, strip(840, 0, 0), "%d K");
-        l_wire_slider(l_kel, 2);
-      }
-      l_pw[0] = power_btn(p, 912, 16, 336, 98, false, K_AMBER, l_power_cb);
-    } else if (tabs[i] == hacore::Tab::Colour) {
-      l_sat_strip = strip(840, 2, 30);
-      l_hue = lslider(p, 32, 16, 840, "Hue", 0, 359, 30, K_AMBER, strip(840, 1, 0), "%d°");
-      l_sat = lslider(p, 32, 120, 840, "Saturation", 0, 100, 60, K_AMBER, l_sat_strip, "%d%%");
-      lv_obj_add_event_cb(l_hue, l_hue_cb, LV_EVENT_VALUE_CHANGED, nullptr);
-      lv_obj_add_event_cb(l_sat, l_sat_cb, LV_EVENT_VALUE_CHANGED, nullptr);
-      l_wire_slider(l_hue, 3);
-      l_wire_slider(l_sat, 3);
-      l_swatch = ui_box(p, 912, 16, 336, 150, K_AMBER, 22);
-      l_pw[1] = power_btn(p, 912, 182, 336, 98, false, K_AMBER, l_power_cb);
-      l_paint_swatch();
-    } else if (tabs[i] == hacore::Tab::Effects) {
-      // HA lists effects in lowercase ("candle"); show them capitalised and send the original.
-      static Item fx[15];
-      static std::vector<std::string> shown;
-      const int n = (int)std::min<size_t>(l_caps.effect_list.size(), 15);
-      shown.assign(l_caps.effect_list.begin(), l_caps.effect_list.begin() + n);
-      for (int k = 0; k < n; k++) {
-        if (!shown[k].empty()) shown[k][0] = (char)toupper((unsigned char)shown[k][0]);
-        fx[k] = Item{shown[k].c_str(), nullptr, nullptr};
-      }
-      GroupSpec s;
-      s.x = 32; s.y = 16; s.w = 1216; s.cols = 5; s.bh = 84; s.gx = 12; s.gy = 12; s.accent = K_AMBER;
-      l_fx = ui_group(p, fx, n, -1, s, l_fx_cb, nullptr);
-    }
-  }
-  // The veil: while not live it dims the panes and says why a tap did nothing.
-  l_veil = ui_box(g_sh->sheet, 0, 88, 1280, 392, K_SHEET, 0);
-  lv_obj_set_style_bg_opa(l_veil, 140, 0);
-  lv_obj_add_flag(l_veil, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_add_event_cb(l_veil, [](lv_event_t*) { l_note("Not sent: no connection"); }, LV_EVENT_CLICKED, nullptr);
-  l_tick_timer = lv_timer_create(l_tick, 250, nullptr);
-  l_refresh();
-  g_live_kind = 2;
-  if (!pinned) g_sh->on_closed = live_closed;
-  lamp_live_status("Connecting…", false);
-  sheet_open(g_sh);
-}
-
-void lamp_live_status(const char* text, bool online) {
-  if (!g_sh || !l_veil) return;
-  if (online != l_online) {
-    l_online = online;
-    if (online) lv_obj_add_flag(l_veil, LV_OBJ_FLAG_HIDDEN);
-    else {
-      lv_obj_remove_flag(l_veil, LV_OBJ_FLAG_HIDDEN);
-      l_pending = false; l_hold_until = 0;
-      if (l_have_last) l_adopt(l_last);
-    }
-  }
-  live_status(g_sh, text ? text : "Connected", online);
-  l_refresh();
-}
-
-void lamp_live_apply(const hacore::LightView& v) {
-  if (!g_sh || !l_veil) return;
-  l_last = v;
-  l_have_last = true;
-  const bool holding = (int32_t)(l_hold_until - millis()) > 0;
-  const bool echo = v.available && l_matches(v);
-  if (holding && l_pending && echo) {
-    Serial.printf("[sheet] echo after %u ms\n", (unsigned)(millis() - l_edit_at));
-    l_hold_until = 0;
-    l_pending = false;
-  }
-  if (!holding || echo) l_adopt(v);
-  l_refresh();
-}
-
-// ---- media player, live ---------------------------------------------------------------------------------------------
-// Same ideas as the lamp: a veil while offline, a hold after an edit, a verdict when HA does not show it. Play/pause, previous,
-// next and the volume steps are not verified: the first changes with the media and the rest have no value to compare.
-static MediaHooks mp_hk;
-static hacore::Capabilities mp_caps;
-static hacore::MediaView mp_last;
-static bool mp_online = false, mp_pending = false, mp_on = false, mp_playing = false, mp_muted = false, mp_have_last = false;
-static int mp_kind = 0;                      // what the pending edit changed: 0 power, 1 play/pause, 2 volume, 3 mute, 4 source
-static uint32_t mp_hold_until = 0, mp_edit_at = 0, mp_note_until = 0;
-static char mp_note_text[48];
-static lv_obj_t *mp_title, *mp_artist, *mp_art, *mp_vol, *mp_play, *mp_mute, *mp_src, *mp_pw, *mp_veil;
-static lv_timer_t* mp_tick_timer;
-static const uint32_t MP_POWER_HOLD_MS = 15000;
-
-static bool mp_note_on() { return mp_note_until && (int32_t)(mp_note_until - millis()) > 0; }
-static void mp_refresh() {
-  if (!g_sh) return;
-  if (mp_note_on()) {
-    lv_label_set_text(g_sh->sub, mp_note_text);
-    lv_obj_set_style_text_color(g_sh->sub, K_CORAL, 0);
-    return;
-  }
-  lv_obj_set_style_text_color(g_sh->sub, K_DIM, 0);
-  if (!mp_have_last) { lv_label_set_text(g_sh->sub, "Waiting for data"); return; }
-  if (!mp_last.available) { lv_label_set_text(g_sh->sub, "Unavailable"); return; }
-  char b[64];
-  snprintf(b, sizeof b, "%s%s", mp_on ? (mp_playing && mp_last.state != "Buffering" ? "Playing" : mp_last.state.c_str()) : "Off", mp_on && mp_muted ? " · Muted" : "");
-  lv_label_set_text(g_sh->sub, b);
-}
-static void mp_note(const char* text) {
-  snprintf(mp_note_text, sizeof mp_note_text, "%s", text);
-  mp_note_until = millis() + T_NOTE_MS;
-  Serial.printf("[sheet] note: %s\n", mp_note_text);
-  mp_refresh();
-}
-static void mp_edit(int kind) {
-  if (!mp_pending) mp_edit_at = millis();
-  mp_pending = true;
-  mp_kind = kind;
-  mp_hold_until = millis() + (kind == 0 ? MP_POWER_HOLD_MS : T_HOLD_MS);
-}
-static void mp_paint_power(bool on) {
-  if (!mp_pw) return;
-  if (on) lv_obj_add_state(mp_pw, LV_STATE_CHECKED); else lv_obj_remove_state(mp_pw, LV_STATE_CHECKED);
-  ui_button_set(mp_pw, on ? "Turn off" : "Turn on", nullptr, on, K_SKY);
-}
-static void mp_paint_play() { if (mp_play) ui_button_set(mp_play, nullptr, mp_playing ? "pause" : "play", true, K_SKY); }
-static void mp_paint_mute() { if (mp_mute) ui_button_set(mp_mute, nullptr, mp_muted ? "mute" : "vol", mp_muted, K_SKY); }
-
-static void mp_power_cb(bool on) {
-  mp_on = on;
-  mp_edit(0);
-  if (mp_hk.power) mp_hk.power(on);
-  mp_refresh();
-}
-static void mp_play_cb(lv_event_t*) {
-  const bool was = mp_playing;
-  mp_playing = !mp_playing;
-  mp_paint_play();
-  mp_edit(1);
-  if (mp_hk.play_pause) mp_hk.play_pause(was);
-}
-static void mp_prev_cb(lv_event_t*) { if (mp_hk.previous) mp_hk.previous(); }
-static void mp_next_cb(lv_event_t*) { if (mp_hk.next) mp_hk.next(); }
-static void mp_down_cb(lv_event_t*) { if (mp_hk.volume_step) mp_hk.volume_step(false); }
-static void mp_up_cb(lv_event_t*) { if (mp_hk.volume_step) mp_hk.volume_step(true); }
-static void mp_mute_cb(lv_event_t*) {
-  mp_muted = !mp_muted;
-  mp_paint_mute();
-  mp_edit(3);
-  if (mp_hk.mute) mp_hk.mute(mp_muted);
-  mp_refresh();
-}
-static void mp_src_cb(int idx, bool, void*) {
-  mp_edit(4);
-  if (mp_hk.source) mp_hk.source(idx);
-}
-static void mp_vol_press(lv_event_t*) { mp_edit(2); }
-static void mp_vol_release(lv_event_t*) {
-  mp_edit(2);
-  if (mp_hk.volume) mp_hk.volume((int)lv_slider_get_value(mp_vol));
-}
-
-static bool mp_matches(const hacore::MediaView& v) {
-  switch (mp_kind) {
-    case 0: return v.on == mp_on;
-    case 1: return v.playing == mp_playing;
-    case 2: return v.volume < 0 || abs(v.volume - (int)lv_slider_get_value(mp_vol)) <= 1;
-    case 3: return v.muted < 0 || (v.muted == 1) == mp_muted;
-    default: return v.source == ui_group_sel(mp_src);
-  }
-}
-static void mp_adopt(const hacore::MediaView& v) {
-  if (!v.available) return;
-  mp_on = v.on;
-  mp_playing = v.playing;
-  mp_paint_power(v.on);
-  mp_paint_play();
-  // What is playing: the title (and artist), or for a TV the source, or the sheet's own name.
-  const char* name = lv_label_get_text(g_sh->name);
-  const bool has_title = !v.title.empty();
-  const std::string src = v.source >= 0 ? mp_caps.source_list[v.source] : "";
-  lv_label_set_text(mp_title, !v.on ? name : has_title ? v.title.c_str() : !src.empty() ? src.c_str() : name);
-  lv_label_set_text(mp_artist, !v.on ? "" : has_title ? (v.artist.empty() ? src.c_str() : v.artist.c_str()) : "");
-  if (!v.on) return;
-  if (v.volume >= 0 && mp_vol) ui_slider_set(mp_vol, v.volume);
-  if (v.muted >= 0) { mp_muted = v.muted == 1; mp_paint_mute(); }
-  if (v.source >= 0 && mp_src) ui_group_set(mp_src, v.source, true);
-}
-static void mp_tick(lv_timer_t*) {
-  if (mp_note_until && !mp_note_on()) { mp_note_until = 0; mp_refresh(); }
-  if (mp_pending && mp_online && (int32_t)(mp_hold_until - millis()) <= 0) {
-    mp_pending = false;
-    if (mp_have_last && mp_last.available && !mp_matches(mp_last)) {
-      Serial.printf("[sheet] edit not applied after %u ms: showing what the player reports\n", (unsigned)(millis() - mp_edit_at));
-      mp_adopt(mp_last);
-      mp_note("Player did not apply that change");
-      mp_refresh();
-    }
-  }
-}
-static void media_cleanup() {
-  if (mp_tick_timer) lv_timer_delete(mp_tick_timer);
-  mp_tick_timer = nullptr;
-  mp_veil = nullptr;
-  mp_pending = false;
-}
-
-void media_live_show(lv_obj_t* root, const char* name, const hacore::Capabilities& caps, const MediaHooks& hooks, bool pinned) {
-  live_pinned = pinned;
-  mp_hk = hooks;
-  mp_caps = caps;
-  mp_online = mp_pending = mp_on = mp_playing = mp_muted = mp_have_last = false;
-  mp_note_until = mp_hold_until = 0;
-  mp_title = mp_artist = mp_art = mp_vol = mp_play = mp_mute = mp_src = mp_pw = nullptr;
-  g_npwr = 0;
-  const bool display = caps.sources;   // a TV or projector rather than a speaker
-  g_sh = sheet_new(root, display ? "tv" : "speaker", K_SKY, name, nullptr, 0, nullptr);
-  live_header(g_sh);
-  lv_obj_t* p = g_sh->panes[0];
-
-  mp_art = ui_box(p, 32, 16, 200, 200, K_RAISE, 24);
-  ui_icon(mp_art, display ? "tv" : "media", 40, K_SKY, 80, 80);
-  mp_title = ui_label(p, name, &tab5_inter_b_40, K_TEXT, 262, 16);
-  lv_obj_set_size(mp_title, caps.power ? 690 : 986, 48);   // a fixed height: with automatic height a long title wraps instead of ending in "..."
-  lv_label_set_long_mode(mp_title, LV_LABEL_LONG_DOT);
-  mp_artist = ui_label(p, "", &tab5_inter_m_26, K_DIM, 262, 68);
-  lv_obj_set_size(mp_artist, caps.power ? 690 : 986, 34);
-  lv_label_set_long_mode(mp_artist, LV_LABEL_LONG_DOT);
-  if (caps.power) mp_pw = power_btn(p, 972, 16, 276, 98, false, K_SKY, mp_power_cb);
-
-  int y = 112;
-  if (caps.playback || caps.track) {
-    int x = 262;
-    if (caps.track) { ui_button(p, x, y, 120, 72, "", "prev", false, K_SKY, mp_prev_cb, nullptr); x += 136; }
-    if (caps.playback) { mp_play = ui_button(p, x, y, 160, 72, "", "play", true, K_SKY, mp_play_cb, nullptr); x += 176; }
-    if (caps.track) ui_button(p, x, y, 120, 72, "", "next", false, K_SKY, mp_next_cb, nullptr);
-    y += 92;
-  }
-  if (caps.volume_set) {
-    mp_vol = lslider(p, 262, y, caps.mute ? 886 : 986, "Volume", 0, 100, 30, K_SKY, nullptr, "%d%%");
-    lv_obj_add_event_cb(mp_vol, mp_vol_press, LV_EVENT_PRESSED, nullptr);
-    lv_obj_add_event_cb(mp_vol, mp_vol_release, LV_EVENT_RELEASED, nullptr);
-    lv_obj_add_event_cb(mp_vol, mp_vol_release, LV_EVENT_PRESS_LOST, nullptr);
-    if (caps.mute) mp_mute = ui_button(p, 1168, y + 4, 80, 72, "", "vol", false, K_SKY, mp_mute_cb, nullptr);
-    y += 100;
-  } else if (caps.volume_step) {
-    ui_label(p, "Volume", &tab5_inter_b_26, K_TEXT, 262, y + 22);
-    ui_button(p, 400, y, 140, 72, "", "minus", false, K_SKY, mp_down_cb, nullptr);
-    ui_button(p, 556, y, 140, 72, "", "plus", false, K_SKY, mp_up_cb, nullptr);
-    if (caps.mute) mp_mute = ui_button(p, 712, y, 140, 72, "", "vol", false, K_SKY, mp_mute_cb, nullptr);
-    y += 92;
-  } else if (caps.mute) {
-    mp_mute = ui_button(p, 262, y, 140, 72, "", "vol", false, K_SKY, mp_mute_cb, nullptr);
-    y += 92;
-  }
-  if (caps.sources) {
-    static Item src[16];
-    static std::vector<std::string> names;
-    const int n = (int)std::min<size_t>(caps.source_list.size(), 16);
-    names.assign(caps.source_list.begin(), caps.source_list.begin() + n);
-    for (int k = 0; k < n; k++) src[k] = Item{names[k].c_str(), nullptr, nullptr};
-    GroupSpec s;
-    s.x = 262; s.y = std::min(y, 304); s.w = 986; s.h = 72; s.bh = 72; s.bw = 200; s.gx = 10; s.scroll = true; s.accent = K_SKY; s.fade = K_SHEET;
-    mp_src = ui_group(p, src, n, -1, s, mp_src_cb, nullptr);
-  }
-  mp_veil = ui_box(g_sh->sheet, 0, 88, 1280, 392, K_SHEET, 0);
-  lv_obj_set_style_bg_opa(mp_veil, 140, 0);
-  lv_obj_add_flag(mp_veil, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_add_event_cb(mp_veil, [](lv_event_t*) { mp_note("Not sent: no connection"); }, LV_EVENT_CLICKED, nullptr);
-  mp_tick_timer = lv_timer_create(mp_tick, 250, nullptr);
-  mp_refresh();
-  g_live_kind = 3;
-  if (!pinned) g_sh->on_closed = live_closed;
-  media_live_status("Connecting…", false);
-  sheet_open(g_sh);
-}
-
-void media_live_status(const char* text, bool online) {
-  if (!g_sh || !mp_veil) return;
-  if (online != mp_online) {
-    mp_online = online;
-    if (online) lv_obj_add_flag(mp_veil, LV_OBJ_FLAG_HIDDEN);
-    else {
-      lv_obj_remove_flag(mp_veil, LV_OBJ_FLAG_HIDDEN);
-      mp_pending = false; mp_hold_until = 0;
-      if (mp_have_last) mp_adopt(mp_last);
-    }
-  }
-  live_status(g_sh, text ? text : "Connected", online);
-  mp_refresh();
-}
-
-void media_live_apply(const hacore::MediaView& v) {
-  if (!g_sh || !mp_veil) return;
-  mp_last = v;
-  mp_have_last = true;
-  const bool holding = (int32_t)(mp_hold_until - millis()) > 0;
-  const bool echo = v.available && mp_matches(v);
-  if (holding && mp_pending && echo) {
-    Serial.printf("[sheet] echo after %u ms\n", (unsigned)(millis() - mp_edit_at));
-    mp_hold_until = 0;
-    mp_pending = false;
-  }
-  if (!holding || echo) mp_adopt(v);
-  mp_refresh();
-}
-
-
-// ---- humidifier, purifier and vacuum, live: one layout over hacore's CtlSheet ---------------------------------------------------
 // The bookkeeping every live sheet needs, in one place: a veil while offline, a hold after an edit so Home Assistant's old
 // value does not overwrite it, a verdict when it still has not shown the edit, and a note line. The owner supplies what
-// differs: whether the last view matches the edit, how to paint the last view, and how to write the sub line. (The lamp and
-// media sheets above keep their own copies of this.)
+// differs: whether the last view matches the edit, how to paint the last view, and how to write the sub line. The lamp, media
+// and control sheets use it; the thermostat keeps its own, with the commit timer.
 struct LiveCore {
   bool online = false, pending = false, have_last = false;
   int kind = 0;                                   // what the pending edit changed (the owner's number)
@@ -1328,6 +846,421 @@ static void lc_applied(LiveCore& c, bool available) {
   if (c.refresh) c.refresh();
 }
 
+// ---- lamp, live -------------------------------------------------------------------------------------------------
+// The bookkeeping (veil while offline, hold after an edit, a verdict when HA does not show it) is LiveCore's.
+static LiveCore l_c;
+static LampHooks l_hk;
+static hacore::Capabilities l_caps;
+static hacore::LightView l_last;
+static bool l_on = false;
+// The edit kinds: 0 power, 1 brightness, 2 colour temperature, 3 hue/saturation, 4 effect
+static lv_obj_t *l_bri, *l_kel, *l_hue, *l_sat, *l_swatch, *l_fx, *l_pw[2];
+static lv_draw_buf_t* l_sat_strip;
+static const int L_UNKNOWN = hacore::LightView::kUnknown;
+
+static int l_val(lv_obj_t* s) { return s ? (int)lv_slider_get_value(s) : 0; }
+
+static void l_refresh() {
+  if (!g_sh) return;
+  if (lc_note_on(l_c)) {
+    lv_label_set_text(g_sh->sub, l_c.note);
+    lv_obj_set_style_text_color(g_sh->sub, K_CORAL, 0);
+    return;
+  }
+  lv_obj_set_style_text_color(g_sh->sub, K_DIM, 0);
+  if (!l_c.have_last) { lv_label_set_text(g_sh->sub, "Waiting for data"); return; }
+  if (!l_last.available) { lv_label_set_text(g_sh->sub, "Unavailable"); return; }
+  char b[64];
+  int n = snprintf(b, sizeof b, "%s", l_on ? "On" : "Off");
+  if (l_on && l_bri) n += snprintf(b + n, sizeof b - n, " · %d%%", l_val(l_bri));
+  if (l_on && l_kel && l_last.kelvin != L_UNKNOWN) snprintf(b + n, sizeof b - n, " · %d K", l_val(l_kel));
+  lv_label_set_text(g_sh->sub, b);
+}
+static void l_edit(int kind) { lc_edit(l_c, kind, T_HOLD_MS); }
+static void l_power_ui(bool on) {
+  for (lv_obj_t* b : l_pw) {
+    if (!b) continue;
+    if (on) lv_obj_add_state(b, LV_STATE_CHECKED); else lv_obj_remove_state(b, LV_STATE_CHECKED);
+    ui_button_set(b, on ? "Turn off" : "Turn on", nullptr, on, K_AMBER);
+  }
+}
+static void l_paint_swatch() {
+  if (l_swatch) lv_obj_set_style_bg_color(l_swatch, lv_color_hsv_to_rgb((uint16_t)l_val(l_hue), (uint8_t)l_val(l_sat), 100), 0);
+}
+
+static void l_power_cb(bool on) {
+  l_on = on;
+  l_edit(0);
+  if (l_hk.power) l_hk.power(on);
+  l_refresh();
+}
+static void l_press_cb(lv_event_t* e) { l_edit((int)(intptr_t)lv_event_get_user_data(e)); }   // hold HA's values while a finger is on a slider
+static void l_release_cb(lv_event_t* e) {
+  const int kind = (int)(intptr_t)lv_event_get_user_data(e);
+  l_edit(kind);
+  if (!l_on) { l_on = true; l_power_ui(true); }   // setting a value on a light that is off turns it on
+  if (kind == 1 && l_hk.brightness) l_hk.brightness(l_val(l_bri));
+  if (kind == 2 && l_hk.kelvin) l_hk.kelvin(l_val(l_kel));
+  if (kind == 3 && l_hk.hs) l_hk.hs(l_val(l_hue), l_val(l_sat));
+  l_refresh();
+}
+static void l_hue_cb(lv_event_t*) {
+  ui_strip_fill(l_sat_strip, 2, l_val(l_hue));
+  lv_obj_invalidate(l_sat);
+  l_paint_swatch();
+}
+static void l_sat_cb(lv_event_t*) { l_paint_swatch(); }
+static void l_fx_cb(int idx, bool, void*) {
+  l_edit(4);
+  if (!l_on) { l_on = true; l_power_ui(true); }
+  if (l_hk.effect) l_hk.effect(idx);
+  l_refresh();
+}
+static void l_wire_slider(lv_obj_t* s, int kind) {
+  lv_obj_add_event_cb(s, l_press_cb, LV_EVENT_PRESSED, (void*)(intptr_t)kind);
+  lv_obj_add_event_cb(s, l_release_cb, LV_EVENT_RELEASED, (void*)(intptr_t)kind);
+  lv_obj_add_event_cb(s, l_release_cb, LV_EVENT_PRESS_LOST, (void*)(intptr_t)kind);
+}
+
+// Does the sheet show what HA reports for the field the user changed? Lossy round trips (mireds, xy) get a tolerance.
+static bool l_matches(int kind) {
+  const hacore::LightView& v = l_last;
+  switch (kind) {
+    case 0: return v.on == l_on;
+    case 1: return v.on && (v.brightness == L_UNKNOWN || abs(v.brightness - l_val(l_bri)) <= 1);
+    case 2: return v.on && v.kelvin != L_UNKNOWN && abs(v.kelvin - l_val(l_kel)) <= 120;
+    case 3: {
+      if (!v.on || v.hue == L_UNKNOWN) return false;
+      int dh = abs(v.hue - l_val(l_hue));
+      if (dh > 180) dh = 360 - dh;
+      return dh <= 8 && abs(v.sat - l_val(l_sat)) <= 8;
+    }
+    default: return v.on && v.effect == ui_group_sel(l_fx);
+  }
+}
+static void l_adopt() {
+  const hacore::LightView& v = l_last;
+  if (!v.available) return;
+  l_on = v.on;
+  l_power_ui(v.on);
+  if (!v.on) return;
+  if (v.brightness != L_UNKNOWN && l_bri) ui_slider_set(l_bri, v.brightness);
+  if (v.kelvin != L_UNKNOWN && l_kel) ui_slider_set(l_kel, v.kelvin);
+  if (v.hue != L_UNKNOWN && l_hue) { ui_slider_set(l_hue, v.hue); ui_slider_set(l_sat, v.sat); }
+  if (v.effect != L_UNKNOWN && l_fx) ui_group_set(l_fx, v.effect, true);
+}
+static bool l_ok() { return l_last.available; }
+
+static void live_destroy(void*) {
+  if (g_live_kind == 1) {
+    if (t_tick_timer) lv_timer_delete(t_tick_timer);
+    if (t_commit_timer) lv_timer_delete(t_commit_timer);
+    t_tick_timer = t_commit_timer = nullptr;
+    t_live_on = false;
+    t_veil = nullptr;
+    t_pending = false;
+  } else if (g_live_kind == 2) {
+    lc_stop(l_c);
+  } else if (g_live_kind == 3) {
+    media_cleanup();
+  } else if (g_live_kind == 4) {
+    ctl_cleanup();
+  }
+  ui_on_blocked = nullptr;
+  if (g_sh) sheet_destroy(g_sh);
+  g_sh = nullptr;
+  g_live_kind = 0;
+  if (g_closed_cb) g_closed_cb();
+}
+// Called at the end of the close animation, inside it: delete the objects on the next tick instead.
+static void live_closed(Sheet*) { lv_async_call(live_destroy, nullptr); }
+
+void lamp_live_show(lv_obj_t* root, const char* name, const hacore::Capabilities& caps, const LampHooks& hooks, bool pinned) {
+  live_pinned = pinned;
+  l_hk = hooks;
+  l_caps = caps;
+  l_c = LiveCore{};
+  l_c.verdict = "Light did not apply that change";
+  l_c.matches = l_matches;
+  l_c.adopt = l_adopt;
+  l_c.refresh = l_refresh;
+  l_c.last_ok = l_ok;
+  l_on = false;
+  l_bri = l_kel = l_hue = l_sat = l_swatch = l_fx = nullptr;
+  l_pw[0] = l_pw[1] = nullptr;
+  g_npwr = 0;
+
+  const std::vector<hacore::Tab> tabs = hacore::tabs_for(caps, hacore::Extras{});
+  static const char* names[4];
+  const int nt = (int)std::min<size_t>(tabs.size(), 4);
+  for (int i = 0; i < nt; i++) names[i] = hacore::tab_name(tabs[i]);
+  g_sh = sheet_new(root, "light", K_AMBER, name, names, nt, nullptr);
+  live_header(g_sh);
+
+  for (int i = 0; i < nt; i++) {
+    lv_obj_t* p = g_sh->panes[i];
+    if (tabs[i] == hacore::Tab::White) {
+      l_bri = lslider(p, 32, 16, 840, "Brightness", 1, 100, 50, K_AMBER, nullptr, "%d%%");
+      l_wire_slider(l_bri, 1);
+      if (caps.white) {
+        const int lo = caps.kelvin_min > 0 ? caps.kelvin_min : 2000, hi = caps.kelvin_max > lo ? caps.kelvin_max : 6535;
+        l_kel = lslider(p, 32, 120, 840, "Colour temperature", lo, hi, (lo + hi) / 2, K_AMBER, strip(840, 0, 0), "%d K");
+        l_wire_slider(l_kel, 2);
+      }
+      l_pw[0] = power_btn(p, 912, 16, 336, 98, false, K_AMBER, l_power_cb);
+    } else if (tabs[i] == hacore::Tab::Colour) {
+      l_sat_strip = strip(840, 2, 30);
+      l_hue = lslider(p, 32, 16, 840, "Hue", 0, 359, 30, K_AMBER, strip(840, 1, 0), "%d°");
+      l_sat = lslider(p, 32, 120, 840, "Saturation", 0, 100, 60, K_AMBER, l_sat_strip, "%d%%");
+      lv_obj_add_event_cb(l_hue, l_hue_cb, LV_EVENT_VALUE_CHANGED, nullptr);
+      lv_obj_add_event_cb(l_sat, l_sat_cb, LV_EVENT_VALUE_CHANGED, nullptr);
+      l_wire_slider(l_hue, 3);
+      l_wire_slider(l_sat, 3);
+      l_swatch = ui_box(p, 912, 16, 336, 150, K_AMBER, 22);
+      l_pw[1] = power_btn(p, 912, 182, 336, 98, false, K_AMBER, l_power_cb);
+      l_paint_swatch();
+    } else if (tabs[i] == hacore::Tab::Effects) {
+      // HA lists effects in lowercase ("candle"); show them capitalised and send the original.
+      static Item fx[15];
+      static std::vector<std::string> shown;
+      const int n = (int)std::min<size_t>(l_caps.effect_list.size(), 15);
+      shown.assign(l_caps.effect_list.begin(), l_caps.effect_list.begin() + n);
+      for (int k = 0; k < n; k++) {
+        if (!shown[k].empty()) shown[k][0] = (char)toupper((unsigned char)shown[k][0]);
+        fx[k] = Item{shown[k].c_str(), nullptr, nullptr};
+      }
+      GroupSpec s;
+      s.x = 32; s.y = 16; s.w = 1216; s.cols = 5; s.bh = 84; s.gx = 12; s.gy = 12; s.accent = K_AMBER;
+      l_fx = ui_group(p, fx, n, -1, s, l_fx_cb, nullptr);
+    }
+  }
+  lc_start(l_c);   // the veil: while not live it dims the panes and says why a tap did nothing
+  l_refresh();
+  g_live_kind = 2;
+  if (!pinned) g_sh->on_closed = live_closed;
+  lamp_live_status("Connecting…", false);
+  sheet_open(g_sh);
+}
+
+void lamp_live_status(const char* text, bool online) { lc_status(l_c, text, online); }
+
+void lamp_live_apply(const hacore::LightView& v) {
+  if (!g_sh || !l_c.veil) return;
+  l_last = v;
+  lc_applied(l_c, v.available);
+}
+#ifdef LIVE_SELFTEST
+bool lamp_live_simulate(int what) {
+  if (g_live_kind != 2 || !l_bri || !l_c.have_last || !l_last.available) return false;
+  const int now = l_val(l_bri), to = now < 50 ? now + 30 : now - 30;
+  ui_slider_set(l_bri, to);
+  l_edit(1);
+  if (what == 1) {
+    hacore::LightView v = l_last;
+    v.on = true;
+    v.brightness = to;
+    lamp_live_apply(v);
+  }
+  l_refresh();
+  return true;
+}
+#endif
+
+// ---- media player, live ---------------------------------------------------------------------------------------------
+// The bookkeeping is LiveCore's. Play/pause, previous, next and the volume steps are not verified: the first changes with the
+// media and the rest have no value to compare.
+static LiveCore mp_c;
+static MediaHooks mp_hk;
+static hacore::Capabilities mp_caps;
+static hacore::MediaView mp_last;
+static bool mp_on = false, mp_playing = false, mp_muted = false;
+// The edit kinds: 0 power, 1 play/pause, 2 volume, 3 mute, 4 source
+static lv_obj_t *mp_title, *mp_artist, *mp_art, *mp_vol, *mp_play, *mp_mute, *mp_src, *mp_pw;
+static const uint32_t MP_POWER_HOLD_MS = 15000;
+
+static void mp_refresh() {
+  if (!g_sh) return;
+  if (lc_note_on(mp_c)) {
+    lv_label_set_text(g_sh->sub, mp_c.note);
+    lv_obj_set_style_text_color(g_sh->sub, K_CORAL, 0);
+    return;
+  }
+  lv_obj_set_style_text_color(g_sh->sub, K_DIM, 0);
+  if (!mp_c.have_last) { lv_label_set_text(g_sh->sub, "Waiting for data"); return; }
+  if (!mp_last.available) { lv_label_set_text(g_sh->sub, "Unavailable"); return; }
+  char b[64];
+  snprintf(b, sizeof b, "%s%s", mp_on ? (mp_playing && mp_last.state != "Buffering" ? "Playing" : mp_last.state.c_str()) : "Off", mp_on && mp_muted ? " · Muted" : "");
+  lv_label_set_text(g_sh->sub, b);
+}
+static void mp_edit(int kind) { lc_edit(mp_c, kind, kind == 0 ? MP_POWER_HOLD_MS : T_HOLD_MS); }
+static void mp_paint_power(bool on) {
+  if (!mp_pw) return;
+  if (on) lv_obj_add_state(mp_pw, LV_STATE_CHECKED); else lv_obj_remove_state(mp_pw, LV_STATE_CHECKED);
+  ui_button_set(mp_pw, on ? "Turn off" : "Turn on", nullptr, on, K_SKY);
+}
+static void mp_paint_play() { if (mp_play) ui_button_set(mp_play, nullptr, mp_playing ? "pause" : "play", true, K_SKY); }
+static void mp_paint_mute() { if (mp_mute) ui_button_set(mp_mute, nullptr, mp_muted ? "mute" : "vol", mp_muted, K_SKY); }
+
+static void mp_power_cb(bool on) {
+  mp_on = on;
+  mp_edit(0);
+  if (mp_hk.power) mp_hk.power(on);
+  mp_refresh();
+}
+static void mp_play_cb(lv_event_t*) {
+  const bool was = mp_playing;
+  mp_playing = !mp_playing;
+  mp_paint_play();
+  mp_edit(1);
+  if (mp_hk.play_pause) mp_hk.play_pause(was);
+}
+static void mp_prev_cb(lv_event_t*) { if (mp_hk.previous) mp_hk.previous(); }
+static void mp_next_cb(lv_event_t*) { if (mp_hk.next) mp_hk.next(); }
+static void mp_down_cb(lv_event_t*) { if (mp_hk.volume_step) mp_hk.volume_step(false); }
+static void mp_up_cb(lv_event_t*) { if (mp_hk.volume_step) mp_hk.volume_step(true); }
+static void mp_mute_cb(lv_event_t*) {
+  mp_muted = !mp_muted;
+  mp_paint_mute();
+  mp_edit(3);
+  if (mp_hk.mute) mp_hk.mute(mp_muted);
+  mp_refresh();
+}
+static void mp_src_cb(int idx, bool, void*) {
+  mp_edit(4);
+  if (mp_hk.source) mp_hk.source(idx);
+}
+static void mp_vol_press(lv_event_t*) { mp_edit(2); }
+static void mp_vol_release(lv_event_t*) {
+  mp_edit(2);
+  if (mp_hk.volume) mp_hk.volume((int)lv_slider_get_value(mp_vol));
+}
+
+static bool mp_matches(int kind) {
+  const hacore::MediaView& v = mp_last;
+  switch (kind) {
+    case 0: return v.on == mp_on;
+    case 1: return v.playing == mp_playing;
+    case 2: return v.volume < 0 || abs(v.volume - (int)lv_slider_get_value(mp_vol)) <= 1;
+    case 3: return v.muted < 0 || (v.muted == 1) == mp_muted;
+    default: return v.source == ui_group_sel(mp_src);
+  }
+}
+static void mp_adopt() {
+  const hacore::MediaView& v = mp_last;
+  if (!v.available) return;
+  mp_on = v.on;
+  mp_playing = v.playing;
+  mp_paint_power(v.on);
+  mp_paint_play();
+  // What is playing: the title (and artist), or for a TV the source, or the sheet's own name.
+  const char* name = lv_label_get_text(g_sh->name);
+  const bool has_title = !v.title.empty();
+  const std::string src = v.source >= 0 ? mp_caps.source_list[v.source] : "";
+  lv_label_set_text(mp_title, !v.on ? name : has_title ? v.title.c_str() : !src.empty() ? src.c_str() : name);
+  lv_label_set_text(mp_artist, !v.on ? "" : has_title ? (v.artist.empty() ? src.c_str() : v.artist.c_str()) : "");
+  if (!v.on) return;
+  if (v.volume >= 0 && mp_vol) ui_slider_set(mp_vol, v.volume);
+  if (v.muted >= 0) { mp_muted = v.muted == 1; mp_paint_mute(); }
+  if (v.source >= 0 && mp_src) ui_group_set(mp_src, v.source, true);
+}
+static bool mp_ok() { return mp_last.available; }
+static void media_cleanup() { lc_stop(mp_c); }
+
+void media_live_show(lv_obj_t* root, const char* name, const hacore::Capabilities& caps, const MediaHooks& hooks, bool pinned) {
+  live_pinned = pinned;
+  mp_hk = hooks;
+  mp_caps = caps;
+  mp_c = LiveCore{};
+  mp_c.verdict = "Player did not apply that change";
+  mp_c.matches = mp_matches;
+  mp_c.adopt = mp_adopt;
+  mp_c.refresh = mp_refresh;
+  mp_c.last_ok = mp_ok;
+  mp_on = mp_playing = mp_muted = false;
+  mp_title = mp_artist = mp_art = mp_vol = mp_play = mp_mute = mp_src = mp_pw = nullptr;
+  g_npwr = 0;
+  const bool display = caps.sources;   // a TV or projector rather than a speaker
+  g_sh = sheet_new(root, display ? "tv" : "speaker", K_SKY, name, nullptr, 0, nullptr);
+  live_header(g_sh);
+  lv_obj_t* p = g_sh->panes[0];
+
+  mp_art = ui_box(p, 32, 16, 200, 200, K_RAISE, 24);
+  ui_icon(mp_art, display ? "tv" : "media", 40, K_SKY, 80, 80);
+  mp_title = ui_label(p, name, &tab5_inter_b_40, K_TEXT, 262, 16);
+  lv_obj_set_size(mp_title, caps.power ? 690 : 986, 48);   // a fixed height: with automatic height a long title wraps instead of ending in "..."
+  lv_label_set_long_mode(mp_title, LV_LABEL_LONG_DOT);
+  mp_artist = ui_label(p, "", &tab5_inter_m_26, K_DIM, 262, 68);
+  lv_obj_set_size(mp_artist, caps.power ? 690 : 986, 34);
+  lv_label_set_long_mode(mp_artist, LV_LABEL_LONG_DOT);
+  if (caps.power) mp_pw = power_btn(p, 972, 16, 276, 98, false, K_SKY, mp_power_cb);
+
+  int y = 112;
+  if (caps.playback || caps.track) {
+    int x = 262;
+    if (caps.track) { ui_button(p, x, y, 120, 72, "", "prev", false, K_SKY, mp_prev_cb, nullptr); x += 136; }
+    if (caps.playback) { mp_play = ui_button(p, x, y, 160, 72, "", "play", true, K_SKY, mp_play_cb, nullptr); x += 176; }
+    if (caps.track) ui_button(p, x, y, 120, 72, "", "next", false, K_SKY, mp_next_cb, nullptr);
+    y += 92;
+  }
+  if (caps.volume_set) {
+    mp_vol = lslider(p, 262, y, caps.mute ? 886 : 986, "Volume", 0, 100, 30, K_SKY, nullptr, "%d%%");
+    lv_obj_add_event_cb(mp_vol, mp_vol_press, LV_EVENT_PRESSED, nullptr);
+    lv_obj_add_event_cb(mp_vol, mp_vol_release, LV_EVENT_RELEASED, nullptr);
+    lv_obj_add_event_cb(mp_vol, mp_vol_release, LV_EVENT_PRESS_LOST, nullptr);
+    if (caps.mute) mp_mute = ui_button(p, 1168, y + 4, 80, 72, "", "vol", false, K_SKY, mp_mute_cb, nullptr);
+    y += 100;
+  } else if (caps.volume_step) {
+    ui_label(p, "Volume", &tab5_inter_b_26, K_TEXT, 262, y + 22);
+    ui_button(p, 400, y, 140, 72, "", "minus", false, K_SKY, mp_down_cb, nullptr);
+    ui_button(p, 556, y, 140, 72, "", "plus", false, K_SKY, mp_up_cb, nullptr);
+    if (caps.mute) mp_mute = ui_button(p, 712, y, 140, 72, "", "vol", false, K_SKY, mp_mute_cb, nullptr);
+    y += 92;
+  } else if (caps.mute) {
+    mp_mute = ui_button(p, 262, y, 140, 72, "", "vol", false, K_SKY, mp_mute_cb, nullptr);
+    y += 92;
+  }
+  if (caps.sources) {
+    static Item src[16];
+    static std::vector<std::string> names;
+    const int n = (int)std::min<size_t>(caps.source_list.size(), 16);
+    names.assign(caps.source_list.begin(), caps.source_list.begin() + n);
+    for (int k = 0; k < n; k++) src[k] = Item{names[k].c_str(), nullptr, nullptr};
+    GroupSpec s;
+    s.x = 262; s.y = std::min(y, 304); s.w = 986; s.h = 72; s.bh = 72; s.bw = 200; s.gx = 10; s.scroll = true; s.accent = K_SKY; s.fade = K_SHEET;
+    mp_src = ui_group(p, src, n, -1, s, mp_src_cb, nullptr);
+  }
+  lc_start(mp_c);
+  mp_refresh();
+  g_live_kind = 3;
+  if (!pinned) g_sh->on_closed = live_closed;
+  media_live_status("Connecting…", false);
+  sheet_open(g_sh);
+}
+
+void media_live_status(const char* text, bool online) { lc_status(mp_c, text, online); }
+
+void media_live_apply(const hacore::MediaView& v) {
+  if (!g_sh || !mp_c.veil) return;
+  mp_last = v;
+  lc_applied(mp_c, v.available);
+}
+#ifdef LIVE_SELFTEST
+bool media_live_simulate(int what) {
+  if (g_live_kind != 3 || !mp_vol || !mp_c.have_last || !mp_last.available || !mp_last.on) return false;
+  const int now = (int)lv_slider_get_value(mp_vol), to = now < 50 ? now + 30 : now - 30;
+  ui_slider_set(mp_vol, to);
+  mp_edit(2);
+  if (what == 1) {
+    hacore::MediaView v = mp_last;
+    v.volume = to;
+    media_live_apply(v);
+  }
+  mp_refresh();
+  return true;
+}
+#endif
+
+// ---- humidifier, purifier and vacuum, live: one layout over hacore's CtlSheet ---------------------------------------------------
 static LiveCore cc;
 static CtlHooks cc_hk;
 static hacore::Capabilities cc_caps;

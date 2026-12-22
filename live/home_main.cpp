@@ -381,6 +381,35 @@ void selftest() {
     // The worst case for memory: a sheet is open (about 28 KB) when the connection drops and has to be rebuilt.
     int& w = g_wifi_stage;
     static uint32_t w_at = 0;
+    // Edits that send nothing, on the lamp and then a media player: one that HA never shows (the hold ends in a verdict) and
+    // one that it shows (an echo). This is the bookkeeping the lamp, media and control sheets share.
+    static int e = 0;
+    if (e < 8) {
+      const bool lamp = e < 4;
+      int k = lamp ? first_of(Kind::Light, true) : -1;
+      for (size_t i = 0; !lamp && i < g_profile.entities.size(); i++) {   // a media player that is on and has a volume slider
+        EntityState es; Capabilities cs;
+        if (g_profile.entities[i].kind == Kind::Media && g_client.read(g_profile.entities[i].id, es, &cs) && cs.volume_set && cs.state != "off" && cs.state != "unavailable") { k = (int)i; break; }
+      }
+      const int step_e = e % 4;
+      e++;
+      if (k < 0) { e = lamp ? 4 : 8; t_next = millis() + 200; return; }
+      if (step_e == 0) { home_open_room(home_room_of(k)); open_sheet(k); t_next = millis() + 3000; return; }
+      if (step_e == 1) {
+        const bool ok = lamp ? lamp_live_simulate(0) : media_live_simulate(0);
+        Serial.printf("[live] selftest: %s edit that HA will not show: %d\n", lamp ? "lamp" : "media", ok);
+        t_next = millis() + (ok ? 8000 : 500);
+        return;
+      }
+      if (step_e == 2) {
+        const bool ok = lamp ? lamp_live_simulate(1) : media_live_simulate(1);
+        Serial.printf("[live] selftest: %s edit that HA shows: %d\n", lamp ? "lamp" : "media", ok);
+        t_next = millis() + 1500;
+        return;
+      }
+      live_sheet_close(); home_close_room(); heap("edit sheet closed"); t_next = millis() + 1500;
+      return;
+    }
     const int idx = first_of(Kind::Light, true);
     if (w == 0 && idx >= 0) { home_open_room(home_room_of(idx)); open_sheet(idx); Serial.println("[live] selftest: Wi-Fi off for 10 s with a sheet open"); w_at = millis() + 4000; w = 1; t_next = w_at; return; }
     if (w == 1) { heap("before wifi off"); WiFi.disconnect(false); w_at = millis(); w = 2; t_next = millis() + 10000; return; }

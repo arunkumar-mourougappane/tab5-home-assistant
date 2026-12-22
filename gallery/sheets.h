@@ -46,6 +46,10 @@ void thermo_live_status(const char* text, bool online);
 int thermo_live_status_width(const char* text);
 #ifdef LIVE_SELFTEST
 void thermo_live_simulate(int what);   // 0 tap on the veil, 1 the + button, 2 a tap on an unavailable chip
+// An edit as a finger would make it, with nothing sent: 0 leaves HA showing the old value (the hold ends in a verdict),
+// 1 has HA show the new value (the hold ends in an echo). They return false when the sheet has no such control.
+bool lamp_live_simulate(int what);
+bool media_live_simulate(int what);
 #endif
 
 // ---- lamp sheet on live data -------------------------------------------------------------------------------
