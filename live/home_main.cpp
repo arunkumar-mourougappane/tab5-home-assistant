@@ -86,8 +86,9 @@ void rtc_store() {
 }
 
 void heap(const char* tag) {
-  Serial.printf("[live] heap %-16s internal %6u KB (min %u, largest block %u)\n", tag, (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
-                (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024), (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
+  Serial.printf("[live] heap %-16s internal %6u KB (min %u, largest block %u), PSRAM %u of %u KB free\n", tag, (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+                (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024), (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024),
+                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024), (unsigned)(heap_caps_get_total_size(MALLOC_CAP_SPIRAM) / 1024));
 }
 
 // ---- sheet controls -> service calls (bound to the open sheet's entity) ----------------------------------------

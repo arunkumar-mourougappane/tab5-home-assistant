@@ -288,6 +288,7 @@ on the panel, and none of the above has been looked at by me: the veil's 55% dim
   the Home Assistant TCP connects timed out (3 s, repeatedly), in two runs of three; with `-DSTRIP_ROWS=36` it had 193 KB (now `-DSTRIP_ROWS=24`: 245 KB)
   with the client running and connected every time. The cause was inferred from that change, not traced. The frame rate at
   36 or 24 rows is not measured.
+- **PSRAM.** The Tab5 has 32 MB (the heap line reports 32768 KB). At boot 30963 KB are free, with the home screen up 30947 KB, with a sheet open about 30500 KB, and the lowest over a full self-test run was 30059 KB: the app uses about 2.2 MB of it, of which about 1.8 MB is there before the UI starts (the size of one 1280 x 720 RGB565 frame, which I take to be the display's frame buffer; not traced). ESP-IDF here sends allocations of 4 KB or less to internal RAM first (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096`), so every LVGL object and style lands in internal RAM, and so do the two 60 KB draw strips (`DRAW_BUF_PSRAM` is not set). That is why internal RAM, not PSRAM, is the constraint.
 - **How the panel looks.** Everything visual has been checked by metrics, a browser mockup and
   your reports, not by me. 22 px text legibility at the real viewing distance is open.
 - **Service names and the Sensi minimum gap** (the thermostat runs 72/74, so 2 °F is accepted; the
