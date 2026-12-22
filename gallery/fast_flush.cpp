@@ -93,7 +93,12 @@ bool ff_init() {
     return false;
   }
   const int W = 1280, H = 36;
-  uint16_t* pat = (uint16_t*)heap_caps_aligned_alloc(64, (size_t)W * H * 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);   // like the strips
+#ifdef DRAW_BUF_PSRAM
+  const uint32_t pat_caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;   // like the strips, so the check covers the PPA reading PSRAM
+#else
+  const uint32_t pat_caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+#endif
+  uint16_t* pat = (uint16_t*)heap_caps_aligned_alloc(64, (size_t)W * H * 2, pat_caps);   // like the strips
   uint8_t* snap = (uint8_t*)heap_caps_malloc((size_t)PH * H * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if (!pat || !snap) { Serial.println("[port] fast flush: no memory for the check"); heap_caps_free(pat); heap_caps_free(snap); g_fb = nullptr; return false; }
   uint32_t seed = 12345;
