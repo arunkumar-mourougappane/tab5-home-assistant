@@ -335,7 +335,7 @@ that change and the software-rotation figure no longer applies to the app.
   dimmed clock screen by finger, a real door opening, a real outage, or the banner at 1 to 2 m.
   **Found on the way:** an object sliding in from above the top edge of the screen (start y at -96) hung the panel (no more serial output, touch dead),
   in two of the first four runs; the same animation starting at y = 0, and no animation, ran without a fault. The cause was not traced (the display
-  port's flush is the suspect). Nothing else on the panel starts above the screen. Two other faults were fixed in the same code before that: deleting a
+  port's flush is the suspect; traced later, see the display freeze entry below). Nothing else on the panel starts above the screen. Two other faults were fixed in the same code before that: deleting a
   one-shot timer inside its own callback (LVGL deletes it again afterwards), and deleting the banner inside its own tap event.
 - **Press scale** (2026-12-23). While a finger is on a tile, a room card or a button made with `ui_button`, it shrinks to 97% (scale 248 of 256) about its centre over 120 ms (ease-out) and
   eases back on release, on top of the existing lighter pressed colour. It is an LVGL style transition on the pressed state (`ui_press_scale`), so nothing runs unless a control is pressed. In
@@ -343,6 +343,17 @@ that change and the software-rotation figure no longer applies to the app.
   choice groups or the keyboard keys: they are not `ui_button`s. Seen on the panel with `-DPRESS_DEMO` (the pressed state set from code, not a finger): a card and a tile at the full 97%, the card 70 ms
   into the change; the drawing core 136 ms busy over 0.6 s for a card and 298 ms for a tile (most of it the 120 ms of scaling; a scaled object is drawn through a layer), internal heap 237 KB
   before, during and after (no layer memory taken from it). Not seen: by finger, a button's scale, the Reduced setting on it, or the cost under a finger that stays down on a busy room (not measured).
+- **Display freeze, found and fixed** (2026-12-23). The panel froze twice (screen and touch dead, serial silent), the second time while the owner opened and closed room sheets again and
+  again. A reset right after the freeze printed the saved program counters: core 0 idle, core 1 in LVGL's `wait_for_flushing` (`lv_refr.c:1500`), so a flush never completed. The flush task was
+  blocked inside the strip push (the only blocking call there is the PPA's). The IDF driver's blocking mode waits on its semaphore with `portMAX_DELAY` (`ppa_core.c:468`), so one transaction that never completes freezes
+  the display for good. Seen with a debug flush watch (`-DFLUSH_WATCH`: logs the strip the flush task has been in for 1.5 s) in a build that pressed room cards from code at random intervals
+  (`-DPRESS_STRESS`, not a finger): one run stalled after about 1000 toggles and 19,680 strips on a 1280 x 5 strip at the bottom of the screen; a second run of the same length did not stall, so it is rare and random.
+  Not the strip size: 216 strip sizes of 1 to 12 rows (three widths, six rows, 20 repeats each) all went through the PPA without a stall, and odd heights ran thousands of times. Not proven: the press scale
+  as the cause (it only adds strips; the earlier banner slide stalled the same way without it), and the engine's own fault (the cause inside the PPA or its interrupt was not found).
+  **Fix:** `ppa_blit` (gallery/fast_flush.cpp) is non-blocking with a completion callback and waits up to 200 ms for it; if the engine does not answer, that strip is copied by the CPU, the PPA is switched
+  off until the next reboot and "[port] PPA did not finish a strip in time; copying by CPU from now on" is logged (the CPU copy costs about 2.5 times the frame time, see 06-performance.md section 4).
+  Checked: the recovery path with `-DPPA_FAULT` (strip 500 never handed to the engine): timed out, logged, the panel went on running; 5 minutes of `-DPRESS_STRESS` on the fixed build: the PPA in use throughout, no timeout,
+  no stall; 291 host tests pass. Not checked: a real engine stall under the fix (it could not be made to happen on demand), a long run by finger. If the line above ever appears on the panel, the freeze has been hit and survived.
 - **Light glow and tile cross-fade** (2026-12-23). A tile's fill, border and icon colour now change over 350 ms (smoothstep, driven by the same 33 ms timer as the
   other motion, which starts for the fade and stops when nothing moves; at once in Reduced motion and under the clock screen). A lit light tints its tile with its own
   colour when it is clearly coloured (`hacore::glow_colour`: rgb_color with saturation of at least 30%; a white or warm-white light keeps amber), the tint strengthens with the
