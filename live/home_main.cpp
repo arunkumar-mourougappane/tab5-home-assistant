@@ -939,6 +939,30 @@ void loop() {
       else if (phase == 5 && millis() > t) { const FrameStats& f = lv_port_stats(); Serial.printf("[press] tile, pressed 0.6 s: %u refreshes, busy %.0f ms, heap %u KB\n", (unsigned)f.frames, f.refresh_us / 1000.0, heap_kb()); live::dump_screen(); home_debug_press_tile(0, false); phase = 6; t = millis() + 600; }
       else if (phase == 6 && millis() > t) { Serial.printf("[press] done, heap %u KB\n", heap_kb()); phase = 7; } }
 #endif
+#ifdef FINGER_PERF   // debug build only, for a test by finger: every 2 s that the screen redrew, one line of what the redraws cost (the window is then reset)
+    { static uint32_t t = 0, worst_us = 0, min_heap = 0xffffffffu; static uint32_t total = 0;
+      if (millis() > t) {
+        const FrameStats& f = lv_port_stats();
+        const uint32_t heap = (uint32_t)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024);
+        if (heap < min_heap) min_heap = heap;
+        if (f.max_refresh_us > worst_us) worst_us = f.max_refresh_us;
+        if (f.frames) {
+          total += f.frames;
+          Serial.printf("[finger] %u refreshes, avg %.1f ms, worst %.1f ms (run worst %.1f), flush %.1f ms/refresh, core busy %.0f%%, touches %u, heap %u KB (low %u), %u refreshes so far\n",
+                        (unsigned)f.frames, f.refresh_us / 1000.0 / f.frames, f.max_refresh_us / 1000.0, worst_us / 1000.0, f.flush_us / 1000.0 / f.frames,
+                        f.refresh_us / 20000.0, (unsigned)f.touches, heap, min_heap, (unsigned)total);
+        }
+        lv_port_stats_reset();
+        t = millis() + 2000; } }
+#endif
+#ifdef ROOM_STRESS   // debug build only: a room sheet is opened, left to settle, closed and left to settle, rooms 0 to 3 in turn, for 15 minutes (like the owner's test by finger)
+    { static uint32_t t = 0, n = 0, end = 0; static int step = 0;
+      if (g_client.status().live && millis() > 12000 && !end) end = millis() + 900000;
+      if (end && millis() < end && millis() > t) {
+        if (step % 2 == 0) { home_open_room((step / 2) % 4); t = millis() + 1100; }
+        else { home_close_room(); t = millis() + 900; if (++n % 20 == 0) Serial.printf("[room] stress: %u rooms opened\n", (unsigned)n); }
+        step++; } }
+#endif
 #ifdef PRESS_STRESS   // debug build only: room cards are pressed and released from code at random intervals (30 to 330 ms, so some presses end mid-scale), five minutes
     { static uint32_t t = 0, n = 0, seed = 7; static bool on = false; static int card = 0;
       if (g_client.status().live && millis() > 12000 && millis() < 12000 + 300000 && millis() > t) {
