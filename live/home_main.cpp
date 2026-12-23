@@ -851,8 +851,21 @@ void perf() {
 void loop() {
   if (g_setup) { live::setup_mode::poll(); delay(1); return; }
   if (g_halted) { delay(100); return; }
+#ifdef SLOW_LOG   // debug build only: M5.update() (the touch read) and lv_timer_handler() each timed, a line when either is over 10 ms
+  {
+    const uint32_t t0 = micros();
+    M5.update();
+    const uint32_t t1 = micros();
+    lv_timer_handler();
+    const uint32_t t2 = micros();
+    if (t1 - t0 > 10000 || t2 - t1 > 40000)
+      Serial.printf("[slow] loop: update() %u ms, lv_timer_handler() %u ms, touch %d at %u\n", (unsigned)((t1 - t0) / 1000), (unsigned)((t2 - t1) / 1000),
+                    (int)M5.Touch.getCount(), (unsigned)millis());
+  }
+#else
   M5.update();
   lv_timer_handler();
+#endif
   if (!g_profile.entities.empty() && g_root) {
     clock_tick();
     rtc_store();
@@ -959,8 +972,8 @@ void loop() {
     { static uint32_t t = 0, n = 0, end = 0; static int step = 0;
       if (g_client.status().live && millis() > 12000 && !end) end = millis() + 900000;
       if (end && millis() < end && millis() > t) {
-        if (step % 2 == 0) { home_open_room((step / 2) % 4); t = millis() + 1100; }
-        else { home_close_room(); t = millis() + 900; if (++n % 20 == 0) Serial.printf("[room] stress: %u rooms opened\n", (unsigned)n); }
+        if (step % 2 == 0) { Serial.printf("[room] open %d at %u\n", (step / 2) % 4, (unsigned)millis()); lv_async_call([](void* r) { home_open_room((int)(intptr_t)r); }, (void*)(intptr_t)((step / 2) % 4)); t = millis() + 1100; }
+        else { Serial.printf("[room] close at %u\n", (unsigned)millis()); lv_async_call([](void*) { home_close_room(); }, nullptr); t = millis() + 900; if (++n % 20 == 0) Serial.printf("[room] stress: %u rooms opened\n", (unsigned)n); }
         step++; } }
 #endif
 #ifdef PRESS_STRESS   // debug build only: room cards are pressed and released from code at random intervals (30 to 330 ms, so some presses end mid-scale), five minutes

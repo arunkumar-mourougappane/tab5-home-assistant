@@ -94,6 +94,9 @@ static void flush_cb(lv_display_t* disp, const lv_area_t* a, uint8_t* px) {
 static void refr_start_cb(lv_event_t*) { g_refr_start = micros(); }
 static void refr_ready_cb(lv_event_t*) {
   const uint32_t dt = micros() - g_refr_start;
+#ifdef SLOW_LOG   // debug build only: every refresh over 40 ms, with the time it ended
+  if (dt > 40000) Serial.printf("[slow] refresh %u ms, touch %d at %u\n", (unsigned)(dt / 1000), (int)M5.Touch.getCount(), (unsigned)millis());
+#endif
   g_stats.frames++;
   g_stats.refresh_us += dt;
   if (dt > g_stats.max_refresh_us) g_stats.max_refresh_us = dt;
