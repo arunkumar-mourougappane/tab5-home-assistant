@@ -939,6 +939,15 @@ void loop() {
       else if (phase == 5 && millis() > t) { const FrameStats& f = lv_port_stats(); Serial.printf("[press] tile, pressed 0.6 s: %u refreshes, busy %.0f ms, heap %u KB\n", (unsigned)f.frames, f.refresh_us / 1000.0, heap_kb()); live::dump_screen(); home_debug_press_tile(0, false); phase = 6; t = millis() + 600; }
       else if (phase == 6 && millis() > t) { Serial.printf("[press] done, heap %u KB\n", heap_kb()); phase = 7; } }
 #endif
+#ifdef PRESS_STRESS   // debug build only: room cards are pressed and released from code at random intervals (30 to 330 ms, so some presses end mid-scale), five minutes
+    { static uint32_t t = 0, n = 0, seed = 7; static bool on = false; static int card = 0;
+      if (g_client.status().live && millis() > 12000 && millis() < 12000 + 300000 && millis() > t) {
+        seed = seed * 1664525u + 1013904223u;
+        if (on) { home_debug_press_card(card, false); on = false; }
+        else { card = (int)((seed >> 8) % 4); home_debug_press_card(card, true); on = true; }
+        t = millis() + 30 + (seed >> 16) % 300;
+        if (++n % 200 == 0) Serial.printf("[press] stress: %u toggles\n", (unsigned)n); } }
+#endif
 #ifdef GLOW_CARDS   // debug build only: one light in each of the first three rooms is forced on in red, green and blue (not their real state); the home screen at 150 ms and 900 ms
     { static int phase = 0; static uint32_t t = 0;
       static const int kColour[3] = {0xFF1414, 0x20E040, 0x3050FF};

@@ -1062,7 +1062,7 @@ bool home_settings_open() { return g_set != nullptr; }
 void home_open_status() { open_card(nullptr); }
 void home_close_status() { if (g_card && !g_card->closed) sheet_close(g_card); }
 
-#ifdef PRESS_DEMO
+#if defined(PRESS_DEMO) || defined(PRESS_STRESS)
 void home_debug_press_card(int card, bool on) {
   if (card < 0 || card >= (int)g_cards.size()) return;
   lv_obj_t* b = lv_obj_get_parent(g_cards[card].summary);

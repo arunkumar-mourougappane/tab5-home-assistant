@@ -69,7 +69,7 @@ void home_open_settings(const HomeSettings& now, const SettingsHooks& hooks);
 void home_close_settings();
 void home_settings_tab(int i);   // 0 Display, 1 Setup (for tests and screenshots)
 bool home_settings_open();
-#ifdef PRESS_DEMO
+#if defined(PRESS_DEMO) || defined(PRESS_STRESS)
 // Debug builds only: put a room card or the open room's tile into the pressed state without a finger.
 void home_debug_press_card(int card, bool on);
 void home_debug_press_tile(int tile, bool on);
