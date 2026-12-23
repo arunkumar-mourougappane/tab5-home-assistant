@@ -157,10 +157,12 @@ inline void draw_bars(bool force = false) {
   char val[3][20];
   int pct[3];
   uint32_t col[3] = {kCyan, kOk, up ? kOk : kBad};
-  snprintf(val[0], 20, "%u KB", (unsigned)(int_free / 1024));
-  pct[0] = int_all ? (int)(100ull * int_free / int_all) : 0;
-  snprintf(val[1], 20, "%.1f MB", ps_free / 1048576.0);
-  pct[1] = ps_all ? (int)(100ull * ps_free / ps_all) : 0;
+  // What is in use, not what is free: the bar and the figure grow as the app takes memory.
+  const uint32_t int_used = int_all - int_free, ps_used = ps_all - ps_free;
+  snprintf(val[0], 20, "%u KB", (unsigned)(int_used / 1024));
+  pct[0] = int_all ? (int)(100ull * int_used / int_all) : 0;
+  snprintf(val[1], 20, "%.1f MB", ps_used / 1048576.0);
+  pct[1] = ps_all ? (int)(100ull * ps_used / ps_all) : 0;
   if (up) snprintf(val[2], 20, "%d DBM", rssi); else snprintf(val[2], 20, "NONE");
   pct[2] = up ? std::max(4, std::min(100, 2 * (rssi + 100))) : 3;
   M5Canvas& c = *g.bar_cv;
