@@ -321,7 +321,7 @@ that change and the software-rotation figure no longer applies to the app.
 - **Tile motion.** Seen on the panel only in a debug build that forces every tile of a room into motion (screenshots of the moving and the still version,
   cost in [06-performance.md](06-performance.md) 6.2) and the Settings control. A real playing speaker was seen too (2026-12-23, `-DMOTION_LIVE`:
   the room opened, its tile's bars at different heights in two screens 300 ms apart, the other tiles still, the drawing core 4.6% busy over 5 s, nothing
-  sent to the speaker). Not seen: a fan changing speed, a vacuum cleaning; the Reduced setting touched by a finger and kept over a restart; the pause under the clock screen watched by eye (the timings show it); how
+  sent to the speaker). Full motion (the default) was seen working by the owner on 2026-12-23. Not tried by a finger: the Reduced setting and whether it is kept over a restart. Not seen: a fan changing speed, a vacuum cleaning; the pause under the clock screen watched by eye (the timings show it); how
   the bars and the turning icon look at 1 to 2 m. The fan's period comes from `percentage` (a fan that reports only preset modes turns at 1.8 s a turn).
   Nothing stops the motion after a time: it follows the device, and Reduced is how a person turns it off.
 - **Profile save during a real power cut** (host tests cut every step; the board was not unplugged mid-save), and a profile
