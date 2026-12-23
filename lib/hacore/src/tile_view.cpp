@@ -17,6 +17,13 @@ std::string cap(std::string s) {
 
 }  // namespace
 
+int glow_colour(int r, int g, int b) {
+  if (r < 0 || g < 0 || b < 0 || r > 255 || g > 255 || b > 255) return -1;
+  const int hi = std::max({r, g, b}), lo = std::min({r, g, b});
+  if (hi == 0 || (hi - lo) * 100 < hi * 30) return -1;
+  return (r << 16) | (g << 8) | b;
+}
+
 TileState tile_state(Kind kind, const std::string& state, JsonObjectConst a) {
   TileState t;
   if (state == "unavailable" || state == "unknown" || state.empty()) {
@@ -30,6 +37,10 @@ TileState tile_state(Kind kind, const std::string& state, JsonObjectConst a) {
       const int b = whole(a["brightness"]);
       if (t.on && b >= 0) t.level = std::clamp((int)std::lround(b * 100.0 / 255.0), 1, 100);
       t.text = t.on ? with_pct("On", t.level) : "Off";
+      if (t.on && a["rgb_color"].is<JsonArrayConst>() && a["rgb_color"].size() == 3) {
+        JsonArrayConst c = a["rgb_color"].as<JsonArrayConst>();
+        t.glow = glow_colour(whole(c[0]), whole(c[1]), whole(c[2]));
+      }
       break;
     }
     case Kind::Plug:

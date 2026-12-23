@@ -124,6 +124,28 @@ void test_nothing_else_moves() {
     for (const char* s : {"on", "off", "heat", "playing", "cleaning"}) TEST_ASSERT_EQUAL(TileMotion::None, ts(k, s).motion);
 }
 
+void test_a_coloured_light_has_a_glow_colour() {
+  TileState red = ts(Kind::Light, "on", R"({"brightness":200,"rgb_color":[255,20,20]})");
+  TEST_ASSERT_EQUAL_INT(0xFF1414, red.glow);
+  TileState teal = ts(Kind::Light, "on", R"({"rgb_color":[0,200,180]})");
+  TEST_ASSERT_EQUAL_INT(0x00C8B4, teal.glow);
+}
+
+void test_a_white_light_keeps_the_default() {
+  TEST_ASSERT_EQUAL_INT(-1, ts(Kind::Light, "on", R"({"rgb_color":[255,249,253]})").glow);   // near white
+  TEST_ASSERT_EQUAL_INT(-1, glow_colour(255, 200, 190));    // 25% saturated
+  TEST_ASSERT_TRUE(glow_colour(255, 160, 100) >= 0);        // 61%: clearly orange
+  TEST_ASSERT_EQUAL_INT(-1, glow_colour(0, 0, 0));
+  TEST_ASSERT_EQUAL_INT(-1, glow_colour(300, 0, 0));
+}
+
+void test_only_a_lit_light_glows() {
+  TEST_ASSERT_EQUAL_INT(-1, ts(Kind::Light, "off", R"({"rgb_color":[255,20,20]})").glow);
+  TEST_ASSERT_EQUAL_INT(-1, ts(Kind::Light, "on", "{}").glow);
+  TEST_ASSERT_EQUAL_INT(-1, ts(Kind::Light, "on", R"({"rgb_color":[255,20]})").glow);
+  TEST_ASSERT_EQUAL_INT(-1, ts(Kind::Plug, "on", R"({"rgb_color":[255,20,20]})").glow);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_light_on_off_and_brightness);
@@ -137,5 +159,8 @@ int main() {
   RUN_TEST(test_a_fan_turns_faster_at_a_higher_speed);
   RUN_TEST(test_a_vacuum_pulses_only_while_cleaning);
   RUN_TEST(test_nothing_else_moves);
+  RUN_TEST(test_a_coloured_light_has_a_glow_colour);
+  RUN_TEST(test_a_white_light_keeps_the_default);
+  RUN_TEST(test_only_a_lit_light_glows);
   return UNITY_END();
 }

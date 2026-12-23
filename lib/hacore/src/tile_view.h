@@ -24,7 +24,11 @@ struct TileState {
   int level = -1;           // 0 to 100 brightness for the tile's bar, -1 for none
   TileMotion motion = TileMotion::None;
   int period_ms = 0;        // for Spin and Ring
+  int glow = -1;            // 0xRRGGBB of a lit light's own colour; -1 for a white or uncoloured light, or any other kind
 };
+
+// The colour worth showing for a light's rgb_color: it must be clearly coloured (saturation of at least 30%); a white or warm-white light keeps the default amber.
+int glow_colour(int r, int g, int b);
 
 TileState tile_state(Kind kind, const std::string& state, JsonObjectConst attrs);
 
