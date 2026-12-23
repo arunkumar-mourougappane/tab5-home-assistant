@@ -840,7 +840,14 @@ void loop() {
       if (phase == 0 && g_client.status().live && millis() > 12000) {
         for (size_t i = 0; i < g_tiles.size() && which < 0; i++) if (g_tiles[i].motion != hacore::TileMotion::None && home_room_of((int)i) >= 0) which = (int)i;
         Serial.printf("[motion] a real device is moving: %s (kind %d, period %d ms)\n", which >= 0 ? "yes" : "none", which >= 0 ? (int)g_profile.entities[which].kind : -1, which >= 0 ? g_tiles[which].period_ms : 0);
+#ifdef MOTION_HOME   // with this too: stay on the home screen, to see the room cards' marks
+#ifdef MOTION_REDUCED
+        home_set_motion(true);
+#endif
+        if (which >= 0) { phase = 1; t = millis() + 2500; } else phase = 9;
+#else
         if (which >= 0) { home_open_room(home_room_of(which)); phase = 1; t = millis() + 2500; } else phase = 9;
+#endif
       } else if (phase == 1 && millis() > t) { lv_port_stats_reset(); phase = 2; t = millis() + 5000; }
       else if (phase == 2 && millis() > t) {
         const FrameStats& f = lv_port_stats();
