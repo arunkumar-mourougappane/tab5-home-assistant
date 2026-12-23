@@ -14,6 +14,7 @@ namespace {
 constexpr int kMaxTiles = 24;   // per room: a tile is about 7 objects and 2.5 KB of internal heap
 constexpr int kMaxRooms = 18;
 constexpr int kTileW = 396, kTileH = 148, kGap = 14, kGridY = 100;
+constexpr int kPowerW = 100;   // a room card's quick-switch strip, on the left (72 px button, 14 either side)
 constexpr int kPaneH = 720 - 96 - 88;   // the tall sheet's body (sheet_tall)
 
 struct Tile {
@@ -31,6 +32,8 @@ struct Tile {
 struct Card {
   int room;               // index into Profile::rooms
   lv_obj_t *icon, *summary;
+  lv_obj_t* pw_ring = nullptr;   // the round button on the left (a room with a lamp or a plug has one): its outline follows the card's
+  bool power = false;     // the left of the card is the quick switch
   int count = 0;          // entities in the room
   lv_obj_t* eq[3] = {};   // the mark: three bars while something in the room is playing (made when first needed)
   lv_obj_t* ring = nullptr;   // the mark's other forms: a ring while a vacuum in the room is cleaning,
@@ -112,7 +115,7 @@ void update_card(int card) {
   Card& c = g_cards[card];
   const int on = lit_in(card);
   char buf[48];
-  if (on > 0) snprintf(buf, sizeof buf, "%d on · %d devices", on, c.count);
+  if (on > 0) snprintf(buf, sizeof buf, "%d of %d on", on, c.count);   // short: the quick switch narrows the text
   else snprintf(buf, sizeof buf, "%d device%s", c.count, c.count == 1 ? "" : "s");
   lv_label_set_text(c.summary, buf);
   // Lit: amber, or the colour of the brightest lit light that has a colour of its own (the same tint a light's tile takes).
@@ -342,6 +345,7 @@ void card_paint(Card& c, const lv_color_t col[3]) {
   lv_obj_set_style_bg_color(box, col[0], 0);
   lv_obj_set_style_border_color(box, col[1], 0);
   lv_obj_set_style_image_recolor(c.icon, col[2], 0);
+  if (c.pw_ring) lv_obj_set_style_border_color(c.pw_ring, col[1], 0);
   c.painted = true;
 }
 void card_fade_step(Card& c, uint32_t now) {
@@ -641,6 +645,8 @@ void note_done(lv_timer_t*) {
 }
 
 void card_cb(lv_event_t* e) { home_open_room((int)(intptr_t)lv_event_get_user_data(e)); }
+void power_cb(lv_event_t* e) { home_toggle_room((int)(intptr_t)lv_event_get_user_data(e)); }
+
 
 // ---- status ribbon: Home Assistant, Wi-Fi and battery as symbols ------------------------------------------------------------
 // Healthy shows symbols only. A fault changes its symbol's shape and colour and adds a short word, so colour is never the only
@@ -942,8 +948,13 @@ void home_show(lv_obj_t* root, const hacore::Profile& profile, const HomeHooks& 
     Card c;
     c.room = r;
     for (size_t i = 0; i < g_profile.entities.size(); i++)
-      if (g_profile.entities[i].room == g_profile.rooms[r].id) { g_card_of[i] = (int)g_cards.size(); c.count++; }
+      if (g_profile.entities[i].room == g_profile.rooms[r].id) {
+        g_card_of[i] = (int)g_cards.size();
+        c.count++;
+        c.power = c.power || hacore::power_kind(g_profile.entities[i].kind);
+      }
     if (!c.count) continue;
+    c.power = c.power && g_hk.power;
     const int idx = (int)g_cards.size();
     lv_obj_t* box = lv_obj_create(grid);
     lv_obj_remove_style_all(box);
@@ -959,14 +970,36 @@ void home_show(lv_obj_t* root, const hacore::Profile& profile, const HomeHooks& 
     ui_press_scale(box);
     lv_obj_add_flag(box, LV_OBJ_FLAG_EVENT_BUBBLE);
     lv_obj_add_event_cb(box, card_cb, LV_EVENT_CLICKED, (void*)(intptr_t)idx);
-    c.icon = ui_icon(box, room_icon(g_profile.rooms[r]), 40, K_TEXT, 20, 10);
+    int tx = 20;   // where the name and the summary start
+    if (c.power) {
+      // The left of the card is the quick switch (all the room's lamps and plugs): a round button with the room's icon, in a strip of its own
+      // that lights when pressed, and a thin line between it and the rest of the card, which opens the room.
+      tx = kPowerW + 16;
+      lv_obj_t* z = lv_obj_create(box);
+      lv_obj_remove_style_all(z);
+      lv_obj_set_pos(z, 0, 0);
+      lv_obj_set_size(z, kPowerW, kTileH);
+      lv_obj_set_style_radius(z, 24, 0);
+      lv_obj_set_style_bg_color(z, lv_color_white(), LV_STATE_PRESSED);
+      lv_obj_set_style_bg_opa(z, 40, LV_STATE_PRESSED);
+      lv_obj_remove_flag(z, LV_OBJ_FLAG_SCROLLABLE);
+      lv_obj_add_flag(z, LV_OBJ_FLAG_CLICKABLE);
+      lv_obj_add_event_cb(z, power_cb, LV_EVENT_CLICKED, (void*)(intptr_t)idx);
+      c.pw_ring = ui_box(z, (kPowerW - 72) / 2, (kTileH - 72) / 2, 72, 72, K_RAISE, 36);
+      lv_obj_set_style_border_width(c.pw_ring, 2, 0);
+      lv_obj_set_style_border_color(c.pw_ring, K_EDGE, 0);
+      c.icon = ui_icon(c.pw_ring, room_icon(g_profile.rooms[r]), 40, K_TEXT, 14, 14);   // 72 less 2 + 2 of outline, 40 wide: 14 each side
+      ui_box(box, kPowerW, 22, 2, kTileH - 44, K_EDGE, 0);
+    } else {
+      c.icon = ui_icon(box, room_icon(g_profile.rooms[r]), 40, K_TEXT, 20, 10);
+    }
     const std::string name = room_name(g_profile.rooms[r]);
-    lv_obj_t* nm = ui_label(box, name.c_str(), &tab5_inter_b_32, K_TEXT, 20, 54);
-    lv_obj_set_size(nm, kTileW - 80, 40);
+    lv_obj_t* nm = ui_label(box, name.c_str(), &tab5_inter_b_32, K_TEXT, tx, 54);
+    lv_obj_set_size(nm, kTileW - tx - 60, 40);
     lv_label_set_long_mode(nm, LV_LABEL_LONG_DOT);
     ui_icon(box, "chevron", 32, K_DIM, kTileW - 56, 14);
-    c.summary = ui_label(box, "", &tab5_inter_m_32, K_DIM, 20, 96);
-    lv_obj_set_size(c.summary, kTileW - 40, 40);
+    c.summary = ui_label(box, "", &tab5_inter_m_32, K_DIM, tx, 96);
+    lv_obj_set_size(c.summary, kTileW - tx - 16, 40);
     lv_label_set_long_mode(c.summary, LV_LABEL_LONG_DOT);
     g_cards.push_back(c);
     update_card(idx);
@@ -983,6 +1016,30 @@ void home_show(lv_obj_t* root, const hacore::Profile& profile, const HomeHooks& 
   g_veil = make_veil(root, 0, kGridY, 1280, 720 - kGridY, K_BG);
   ribbon_build(root);
   ribbon_update();
+}
+
+void home_toggle_room(int card) {
+  if (g_modal || card < 0 || card >= (int)g_cards.size() || !g_hk.power) return;
+  std::vector<int> ids;
+  std::vector<hacore::Kind> kinds;
+  std::vector<hacore::TileState> sts;
+  for (size_t i = 0; i < g_card_of.size(); i++) {
+    if (g_card_of[i] != card || !hacore::power_kind(g_profile.entities[i].kind)) continue;
+    ids.push_back((int)i);
+    kinds.push_back(g_profile.entities[i].kind);
+    sts.push_back(g_states[i]);
+  }
+  const hacore::RoomPower p = hacore::room_power(kinds.data(), sts.data(), ids.size());
+  if (p == hacore::RoomPower::None) { home_note("Nothing to switch: they are offline"); return; }
+  if (!g_online) { home_note("Not sent: no connection"); return; }
+  const bool target = p == hacore::RoomPower::TurnOn;
+  int sent = 0, failed = 0;
+  for (size_t k = 0; k < ids.size(); k++) {
+    if (!sts[k].available || sts[k].on == target) continue;   // offline ones are left alone, the ones already right are not touched
+    if (g_hk.power(ids[k], target)) sent++; else failed++;
+  }
+  Serial.printf("[home] room switch: %d sent, %d failed, %s\n", sent, failed, target ? "on" : "off");
+  if (failed) home_note(sent ? "Some devices did not switch" : "Not sent: try again");
 }
 
 void home_open_room(int card) {

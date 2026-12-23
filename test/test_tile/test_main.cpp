@@ -146,6 +146,51 @@ void test_only_a_lit_light_glows() {
   TEST_ASSERT_EQUAL_INT(-1, ts(Kind::Plug, "on", R"({"rgb_color":[255,20,20]})").glow);
 }
 
+static TileState st(bool available, bool on) {
+  TileState s;
+  s.available = available;
+  s.on = on;
+  return s;
+}
+
+void test_room_switch_turns_all_off_when_any_is_on() {
+  const Kind k[3] = {Kind::Light, Kind::Light, Kind::Plug};
+  const TileState s[3] = {st(true, true), st(true, false), st(true, false)};
+  TEST_ASSERT_EQUAL((int)RoomPower::TurnOff, (int)room_power(k, s, 3));
+}
+
+void test_room_switch_turns_all_on_when_none_is_on() {
+  const Kind k[2] = {Kind::Light, Kind::Plug};
+  const TileState s[2] = {st(true, false), st(true, false)};
+  TEST_ASSERT_EQUAL((int)RoomPower::TurnOn, (int)room_power(k, s, 2));
+}
+
+void test_room_switch_moves_only_lamps_and_plugs() {
+  // a playing speaker, a running fan and an open door do not count as "on"
+  const Kind k[4] = {Kind::Media, Kind::Fan, Kind::Door, Kind::Light};
+  const TileState s[4] = {st(true, true), st(true, true), st(true, true), st(true, false)};
+  TEST_ASSERT_EQUAL((int)RoomPower::TurnOn, (int)room_power(k, s, 4));
+  TEST_ASSERT_FALSE(power_kind(Kind::Fan));
+  TEST_ASSERT_TRUE(power_kind(Kind::Plug));
+}
+
+void test_room_switch_ignores_offline_devices() {
+  // the only lamp that is on is offline: it is not counted, so the reachable ones are turned on
+  const Kind k[2] = {Kind::Light, Kind::Light};
+  const TileState s[2] = {st(false, true), st(true, false)};
+  TEST_ASSERT_EQUAL((int)RoomPower::TurnOn, (int)room_power(k, s, 2));
+  const TileState gone[2] = {st(false, true), st(false, false)};
+  TEST_ASSERT_EQUAL((int)RoomPower::None, (int)room_power(k, gone, 2));
+}
+
+void test_a_room_without_lamps_or_plugs_has_no_switch() {
+  const Kind none[2] = {Kind::Media, Kind::Climate};
+  TEST_ASSERT_FALSE(room_has_power(none, 2));
+  const Kind some[2] = {Kind::Media, Kind::Plug};
+  TEST_ASSERT_TRUE(room_has_power(some, 2));
+  TEST_ASSERT_EQUAL((int)RoomPower::None, (int)room_power(none, nullptr, 0));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_light_on_off_and_brightness);
@@ -162,5 +207,10 @@ int main() {
   RUN_TEST(test_a_coloured_light_has_a_glow_colour);
   RUN_TEST(test_a_white_light_keeps_the_default);
   RUN_TEST(test_only_a_lit_light_glows);
+  RUN_TEST(test_room_switch_turns_all_off_when_any_is_on);
+  RUN_TEST(test_room_switch_turns_all_on_when_none_is_on);
+  RUN_TEST(test_room_switch_moves_only_lamps_and_plugs);
+  RUN_TEST(test_room_switch_ignores_offline_devices);
+  RUN_TEST(test_a_room_without_lamps_or_plugs_has_no_switch);
   return UNITY_END();
 }

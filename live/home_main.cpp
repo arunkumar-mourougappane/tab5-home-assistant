@@ -366,6 +366,21 @@ void on_tap(int i) {
   Serial.printf("[live] tap kind=%s -> %s.%s queued=%d\n", kind_name(pe.kind), t.domain.c_str(), t.service.c_str(), g_client.call_service(t.domain, t.service, pe.id));
 }
 void on_more(int i) { open_sheet(i); }
+// The quick switch on a room card: one lamp or plug on or off. A debug build with -DPOWER_DEMO changes only what the panel shows and sends nothing.
+bool on_power(int i, bool on) {
+  const ProfileEntity& pe = g_profile.entities[i];
+#ifdef POWER_DEMO
+  g_tiles[i].on = on;
+  home_set_tile(i, g_tiles[i]);
+  Serial.printf("[live] power demo kind=%s -> %s (nothing sent)\n", kind_name(pe.kind), on ? "on" : "off");
+  return true;
+#else
+  const TileTap t = tile_tap(pe.kind, pe.id, !on);   // the tap that turns it the other way round from now
+  const bool queued = !t.service.empty() && g_client.call_service(t.domain, t.service, pe.id);
+  Serial.printf("[live] power kind=%s -> %s.%s queued=%d\n", kind_name(pe.kind), t.domain.c_str(), t.service.c_str(), queued);
+  return queued;
+#endif
+}
 
 // ---- settings ---------------------------------------------------------------------------------------------------
 void set_backlight(bool dim);
@@ -423,7 +438,7 @@ void open_setup_from_alert() {
   on_settings();
   home_settings_tab(1);
 }
-const HomeHooks kHome = {on_tap, on_more, on_settings, on_ambient};
+const HomeHooks kHome = {on_tap, on_more, on_settings, on_ambient, on_power};
 
 #ifdef LIVE_SELFTEST
 // Opens each kind of sheet three times and walks every room, logging heap, to catch a leak in the teardown. Sends nothing.
@@ -1044,6 +1059,12 @@ void loop() {
         if (due) raise_alert(a);
         phase = 1; t = millis() + 900; }
       else if (phase == 1 && millis() > t) { live::dump_screen(); phase = 2; } }
+#endif
+#ifdef POWER_SHOTS   // debug build only (with POWER_DEMO, which sends nothing): the home screen, then the first room's quick switch pressed twice, a screen 0.7 s after each
+    { static int phase = 0; static uint32_t t = 0;
+      if (phase == 0 && g_client.status().live && millis() > 12000) { live::dump_screen(); home_toggle_room(0); phase = 1; t = millis() + 700; }
+      else if (phase == 1 && millis() > t) { live::dump_screen(); home_toggle_room(0); phase = 2; t = millis() + 700; }
+      else if (phase == 2 && millis() > t) { live::dump_screen(); phase = 3; } }
 #endif
 #ifdef CARD_DEMO   // debug build only: the first three room cards are forced to show marks (ring and fan; ring, bars and fan; fan) (not those devices' real state); two screens 300 ms apart
     { static int phase = 0; static uint32_t t = 0;

@@ -43,4 +43,13 @@ TileTap tile_tap(Kind kind, const std::string& entity_id, bool on);
 // True for kinds that have a control sheet in the firmware.
 bool kind_has_sheet(Kind kind);
 
+// The quick switch on a room card (the left side of it): it moves the lamps and plugs of the room, and nothing else. A device that is offline
+// is left alone. Like the lamp-and-plug button in Google Home: if any of them is on, it turns them all off, else it turns them all on.
+bool power_kind(Kind kind);   // Light and Plug
+enum class RoomPower { None, TurnOn, TurnOff };   // None: no lamp or plug in the room is reachable
+// The room's members as (kind, state); other kinds are skipped.
+RoomPower room_power(const Kind* kinds, const TileState* states, size_t n);
+// Does the room have anything for the switch to move at all (reachable or not)? A card with none has no switch.
+bool room_has_power(const Kind* kinds, size_t n);
+
 }  // namespace hacore

@@ -109,4 +109,21 @@ bool kind_has_sheet(Kind kind) {
   return kind == Kind::Climate || kind == Kind::Light || kind == Kind::Media || kind == Kind::Humidifier || kind == Kind::Fan || kind == Kind::Vacuum;
 }
 
+bool power_kind(Kind kind) { return kind == Kind::Light || kind == Kind::Plug; }
+
+RoomPower room_power(const Kind* kinds, const TileState* states, size_t n) {
+  bool any = false, any_on = false;
+  for (size_t i = 0; i < n; i++) {
+    if (!power_kind(kinds[i]) || !states[i].available) continue;
+    any = true;
+    any_on = any_on || states[i].on;
+  }
+  return !any ? RoomPower::None : any_on ? RoomPower::TurnOff : RoomPower::TurnOn;
+}
+
+bool room_has_power(const Kind* kinds, size_t n) {
+  for (size_t i = 0; i < n; i++) if (power_kind(kinds[i])) return true;
+  return false;
+}
+
 }  // namespace hacore

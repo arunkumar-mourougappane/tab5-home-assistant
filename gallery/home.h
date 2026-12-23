@@ -12,6 +12,7 @@ struct HomeHooks {
   void (*more)(int entity);   // the "⋯" button, shown for kinds that have a sheet
   void (*settings)();         // the Settings button on the status card: the owner calls home_open_settings()
   void (*ambient)();          // the Clock screen button on the status card: the owner shows the clock screen and dims
+  bool (*power)(int entity, bool on);   // the quick switch on a room card: turn one lamp or plug on or off; false when it could not be sent. May be null (no switch)
 };
 
 void home_show(lv_obj_t* root, const hacore::Profile& profile, const HomeHooks& hooks);
@@ -33,7 +34,8 @@ void home_link(const HomeLink& link);   // cheap to call every second: it redraw
 void home_note(const char* text);
 
 int home_rooms();                     // room cards on screen
-void home_open_room(int card);        // as a tap on the card does
+void home_open_room(int card);        // as a tap on the right of the card does
+void home_toggle_room(int card);      // as a tap on the left of the card does: the room's lamps and plugs all off if any is on, else all on
 void home_close_room();               // as the close button does; a no-op when none is open
 bool home_room_open();
 int home_room_of(int entity);         // card index of an entity's room, -1 when it has none on screen
