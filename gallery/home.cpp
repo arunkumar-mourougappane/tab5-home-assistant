@@ -24,6 +24,9 @@ struct Tile {
   int period;
   bool still;                // the still version (reduced motion, or the clock screen is over it)
   float angle;               // a fan icon's turn, in tenths of a degree
+  lv_color_t cur[3], from[3], to[3];   // fill, border and icon colour: as drawn, where a change started, where it is going (350 ms between)
+  uint32_t fade_t0;
+  bool fading, painted;
 };
 struct Card {
   int room;               // index into Profile::rooms
@@ -284,9 +287,42 @@ void card_mark(int card) {
 }
 
 bool anything_moves() {
-  for (const Tile& t : g_tiles) if (t.mo != hacore::TileMotion::None) return true;
+  for (const Tile& t : g_tiles) if (t.mo != hacore::TileMotion::None || t.fading) return true;
   for (const Card& c : g_cards) if (c.playing || c.cleaning || c.spinning) return true;
   return false;
+}
+
+// ---- tile colour change: the fill, border and icon cross-fade in 350 ms (03-ux-spec.md section 5) ----------------------------------------
+// A flat tint, not a blurred shadow: shadows halve the frame rate on this panel (06-performance.md). A coloured light tints its tile with its own
+// colour, and a brighter light tints it more.
+constexpr uint32_t kFadeMs = 350;
+
+void tile_paint(Tile& t, const lv_color_t c[3]) {
+  for (int i = 0; i < 3; i++) t.cur[i] = c[i];
+  lv_obj_set_style_bg_color(t.box, c[0], 0);
+  lv_obj_set_style_border_color(t.box, c[1], 0);
+  lv_obj_set_style_image_recolor(t.icon, c[2], 0);
+  t.painted = true;
+}
+void fade_step(Tile& t, uint32_t now) {
+  if (!t.fading) return;
+  const uint32_t el = now - t.fade_t0;
+  if (el >= kFadeMs || g_reduced || g_paused) { t.fading = false; tile_paint(t, t.to); return; }
+  const float p = (float)el / kFadeMs;
+  const lv_opa_t m = (lv_opa_t)(255 * (p * p * (3 - 2 * p)));   // how far towards the new colour
+  lv_color_t c[3];
+  for (int i = 0; i < 3; i++) c[i] = lv_color_mix(t.to[i], t.from[i], m);
+  tile_paint(t, c);
+}
+// Called from style(): paint at once the first time and when motion is off, otherwise fade from what is drawn to the new colours.
+void tile_colours(Tile& t, const lv_color_t to[3]) {
+  if (t.painted && !t.fading && lv_color_eq(to[0], t.cur[0]) && lv_color_eq(to[1], t.cur[1]) && lv_color_eq(to[2], t.cur[2])) return;
+  if (t.painted && t.fading && lv_color_eq(to[0], t.to[0]) && lv_color_eq(to[1], t.to[1]) && lv_color_eq(to[2], t.to[2])) return;
+  if (!t.painted || g_reduced || g_paused) { t.fading = false; tile_paint(t, to); return; }
+  for (int i = 0; i < 3; i++) { t.from[i] = t.cur[i]; t.to[i] = to[i]; }
+  t.fade_t0 = lv_tick_get();
+  t.fading = true;
+  motion_wake();
 }
 
 // Every 33 ms: move what is moving. The clock screen over the tiles pauses everything (nothing under it needs drawing). With nothing
@@ -300,6 +336,7 @@ void motion_tick(lv_timer_t* self) {
     for (Tile& t : g_tiles) motion_apply(t);
     for (int i = 0; i < (int)g_cards.size(); i++) card_mark(i);
   }
+  for (Tile& t : g_tiles) fade_step(t, now);
   if (!anything_moves()) { lv_timer_delete(self); g_motion_timer = nullptr; return; }
   if (g_paused || g_reduced) return;
   for (Card& c : g_cards) {
@@ -347,18 +384,25 @@ void style(Tile& t) {
   const hacore::TileState& s = g_states[t.entity];
   const lv_color_t a = accent(e.kind);
   const bool lit = s.available && s.on;
-  const lv_color_t fill = lit ? lv_color_mix(a, K_SURF, 64) : K_SURF;
-  lv_obj_set_style_bg_color(t.box, fill, 0);
+  // A lit light tints its tile with its own colour (an uncoloured one keeps amber), more strongly the brighter it is; the border and icon
+  // are that colour lightened a little so they read on the tint. Everything else lit: the kind's accent at one strength.
+  lv_color_t glow = a, edge = a;
+  int strength = 64;
+  if (lit && e.kind == hacore::Kind::Light) {
+    if (s.glow >= 0) { glow = lv_color_hex((uint32_t)s.glow); edge = lv_color_mix(lv_color_white(), glow, 70); }
+    if (s.level > 0) strength = 40 + 60 * s.level / 100;
+  }
+  const lv_color_t fill = lit ? lv_color_mix(glow, K_SURF, (lv_opa_t)strength) : K_SURF;
+  const lv_color_t to[3] = {fill, lit ? edge : K_EDGE, lit ? edge : (s.available ? K_TEXT : K_DIM)};
+  tile_colours(t, to);
   lv_obj_set_style_bg_color(t.box, lv_color_lighten(fill, 30), LV_STATE_PRESSED);
-  lv_obj_set_style_border_color(t.box, lit ? a : K_EDGE, 0);
-  lv_obj_set_style_image_recolor(t.icon, lit ? a : (s.available ? K_TEXT : K_DIM), 0);
   lv_obj_set_style_text_color(t.name, s.available ? K_TEXT : K_DIM, 0);
   lv_obj_set_style_text_color(t.state, lit ? K_TEXT : K_DIM, 0);
   lv_label_set_text(t.state, s.text.c_str());
   if (t.bar) {
     if (s.level > 0) { lv_obj_remove_flag(t.bar, LV_OBJ_FLAG_HIDDEN); lv_obj_set_width(t.bar, (kTileW - 40) * s.level / 100); }
     else lv_obj_add_flag(t.bar, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_set_style_bg_color(t.bar, a, 0);
+    lv_obj_set_style_bg_color(t.bar, edge, 0);
   }
   motion_apply(t);
 }
