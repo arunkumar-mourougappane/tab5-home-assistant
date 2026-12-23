@@ -77,6 +77,22 @@ same.)
 | Border | 2 px at 55 % of the device colour when on |
 | Extras | Brightness bar for lights, equaliser for playing media, pulsing ring for cleaning, spinning icon for fans |
 
+### Room card: two buttons in one (2026-12-23)
+
+A room card has two tap zones, as in Google Home:
+
+- **Left strip (100 px, a 72 px round button with the room's icon):** the quick switch. It moves the room's **lamps and plugs** and nothing
+  else (not media, fans, doors or climate): if any of them is on, all go off; otherwise all go on. An offline device is skipped, and one
+  already in the target state is not touched. The strip lights while pressed; the round button's outline takes the card's lit colour.
+- **Rest of the card (name, "N of M on", the arrow):** opens the room, as before.
+- A thin line separates the two, so the split can be seen before touching. A room with no lamp or plug has no strip and the whole card opens
+  the room.
+- Offline: "Not sent: no connection" (the same note a tile gives). If some commands could not be queued (16 at a time): "Some devices did not
+  switch". If every lamp and plug in the room is offline: "Nothing to switch: they are offline".
+- The card text is "4 of 10 on" when something is on, else "10 devices" (it was "4 on · 10 devices"; the strip leaves 264 px).
+- Risk to know: a plug counts. A plug that feeds a router, a freezer or a NAS goes off with the room. Room-level choice of which devices
+  the switch moves is not built.
+
 ### Control sheet (bottom sheet, 480 px)
 
 Dimmed scrim; tap outside or ✕ to close.

@@ -386,6 +386,13 @@ that change and the software-rotation figure no longer applies to the app.
   in screenshots from `-DALERT_FINGER -DALERT_SHOTS` (a door with a long name keeps the verb, "Back online" in mint, the refused sign-in in amber with "Tap to set up") and by the owner on the panel ("looks great"; the owner's words, not itemised).
   By finger on the demo build (`-DALERT_FINGER`, made-up banners, nothing sent): the owner tapped all four and "all of them work", including the refused-sign-in banner opening Settings on the Setup tab (not itemised further; Set up again was not pressed).
   Not checked: the notice after a real outage, a real door at 1 to 2 m, other languages.
+- **Quick switch on the room card** (2026-12-23). The left 100 px of a room card (a 72 px round button with the room icon, a thin line after it)
+  switches the room's lamps and plugs: all off if any is on, else all on (`hacore::room_power`, five host tests, 298 in the whole suite); the rest of
+  the card opens the room. `HomeHooks::power(entity, on)` sends one call per device (`tile_tap`), false when the 16-call queue is full; the owner
+  hook is `on_power`. `-DPOWER_DEMO` changes only the display and sends nothing; `-DPOWER_SHOTS` toggles room 0 twice and dumps three screens.
+  Card text is now "N of M on" (no change to any font size). Seen on the panel on the demo build, by screenshot and by finger (the owner: "this is
+  what I am looking for"); the normal build was then flashed, so its first real switching is the owner's. Not checked: the pressed look of the strip
+  (coded, not captured), a room with more than 16 lamps and plugs, the note texts on a real outage.
 - **Picture behind the start-up screen** (2026-12-23). `tools/make_boot_art.py` turns a line-art PNG into `live/boot_art.h` (920 x 655, 117 KB run-length
   coded, one byte per pixel: tint in the top two bits, ink in the low six; the header is in `.gitignore`, the code builds without it). `boot::begin()` draws
   the frame, fades the picture in alone over 1 s (12 steps: 30 ms painting straight into the canvas buffer, about 60 ms pushing it) at 40% strength with
