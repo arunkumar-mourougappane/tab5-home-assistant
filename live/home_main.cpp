@@ -193,6 +193,7 @@ void apply_sheet(const hows::HaClient::Status& st) {
 }
 
 void set_backlight(bool dim);
+hacore::LinkWatch g_link_watch;   // the panel's link: one alert for an outage that lasts
 void raise_alert(const hacore::Alert& a) {
   banner_show(a.text.c_str(), a.tone == hacore::AlertTone::Coral, a.icon, g_profile.panel.motion != "reduced");
   if (g_dimmed) set_backlight(false);   // a banner on a dimmed clock screen is no use
@@ -261,6 +262,8 @@ void push_link() {
   last = millis();
   const HomeLink l = read_link();
   home_link(l);
+  hacore::Alert a;
+  if (g_link_watch.update(millis(), l.wifi_up, l.ha == HomeLink::Ok, l.ha == HomeLink::Rejected, a)) raise_alert(a);
   if (!logged) { logged = true; Serial.printf("[live] ribbon: ha=%d wifi=%d rssi=%d battery=%d charging=%d\n", (int)l.ha, l.wifi_up, l.rssi, l.battery, l.charging); }
 }
 
@@ -884,6 +887,18 @@ void loop() {
       else if (phase == 4 && millis() > t) { live::dump_screen(); phase = 5; t = millis() + 8500; }
 #endif
       else if (phase == 5 && millis() > t) { Serial.printf("[alert] banner gone=%d dimmed=%d\n", (int)!banner_visible(), (int)g_dimmed); phase = 6; } }
+#endif
+#ifdef ALERT_LINK_DEMO   // debug build only: the link watch is fed a made-up outage (up, then 11 s of Home Assistant down) and its alert is shown; the real link is untouched
+    { static int phase = 0; static uint32_t t = 0;
+      if (phase == 0 && g_client.status().live && millis() > 12000) {
+        hacore::LinkWatch w; hacore::Alert a;
+        w.update(0, true, true, false, a);
+        w.update(1000, true, false, false, a);
+        const bool due = w.update(11000, true, false, false, a);
+        Serial.printf("[alert] link outage alert due=%d\n", (int)due);
+        if (due) raise_alert(a);
+        phase = 1; t = millis() + 900; }
+      else if (phase == 1 && millis() > t) { live::dump_screen(); phase = 2; } }
 #endif
 #ifdef CARD_DEMO   // debug build only: the first three room cards are forced to show marks (ring and fan; ring, bars and fan; fan) (not those devices' real state); two screens 300 ms apart
     { static int phase = 0; static uint32_t t = 0;
