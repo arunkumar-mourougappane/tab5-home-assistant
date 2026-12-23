@@ -1069,7 +1069,7 @@ void home_open_settings(const HomeSettings& now, const SettingsHooks& hooks) {
   a.x = 32; a.y = 60; a.w = 600; a.cols = 2; a.bh = 80; a.gx = 12; a.accent = K_SKY; a.radius = 16; a.font = &tab5_inter_b_26;
   ui_group(p, start, 2, now.start_clock ? 1 : 0, a, start_cb, nullptr);
 
-  ui_label(p, "Dim the screen after", &tab5_inter_b_32, K_DIM, 32, 164);
+  ui_label(p, "Show the clock after", &tab5_inter_b_32, K_DIM, 32, 164);
   static const Item dim[5] = {{"30 s", nullptr, nullptr}, {"1 min", nullptr, nullptr}, {"2 min", nullptr, nullptr}, {"5 min", nullptr, nullptr}, {"10 min", nullptr, nullptr}};
   int sel = -1;
   for (int i = 0; i < 5; i++) if (kDimChoices[i] == now.dim_after_s) sel = i;

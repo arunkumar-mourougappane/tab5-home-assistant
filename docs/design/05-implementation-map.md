@@ -386,6 +386,14 @@ that change and the software-rotation figure no longer applies to the app.
   in screenshots from `-DALERT_FINGER -DALERT_SHOTS` (a door with a long name keeps the verb, "Back online" in mint, the refused sign-in in amber with "Tap to set up") and by the owner on the panel ("looks great"; the owner's words, not itemised).
   By finger on the demo build (`-DALERT_FINGER`, made-up banners, nothing sent): the owner tapped all four and "all of them work", including the refused-sign-in banner opening Settings on the Setup tab (not itemised further; Set up again was not pressed).
   Not checked: the notice after a real outage, a real door at 1 to 2 m, other languages.
+- **Setup page wording after the UX-copy review** (2026-12-23). Eight changes in `assets/web/setup.html`: the lockout warning names
+  its subject ("Computer setup turns off in 1 minute"); the PIN lockout says "turn it on again ... That gives a new PIN"; step 3 says
+  "Home Assistant found these. All are ticked"; the left-out note reads "3 more were left out: hidden in Home Assistant, technical sensors
+  or duplicates"; the changed-list error is one step ("Reload this page"); step 4 is "Name your panel and finish" and the name hint says
+  where it shows; the dim setting is now "Show the clock after" because the panel shows the clock first, then dims. `setup_page.h` was
+  regenerated (`tools/embed_page.py`), 293 host tests pass, the page script passes `node --check`, `env:panel` builds. Not flashed, not
+  seen on a phone. The panel's Display tab label changed to match ("Show the clock after", was "Dim the screen after"). The top-left
+  title being the panel name is assumed, not confirmed.
 - **Light glow and tile cross-fade** (2026-12-23). A tile's fill, border and icon colour now change over 350 ms (smoothstep, driven by the same 33 ms timer as the
   other motion, which starts for the fade and stops when nothing moves; at once in Reduced motion and under the clock screen). A lit light tints its tile with its own
   colour when it is clearly coloured (`hacore::glow_colour`: rgb_color with saturation of at least 30%; a white or warm-white light keeps amber), the tint strengthens with the
