@@ -855,6 +855,31 @@ void loop() {
         live::dump_screen(); phase = 3; t = millis() + 300; }
       else if (phase == 3 && millis() > t) { live::dump_screen(); phase = 4; } }
 #endif
+#ifdef CARD_DEMO   // debug build only: the first three room cards are forced to show a ring, ring and bars, and bars (not those devices' real state); two screens 300 ms apart
+    { static int phase = 0; static uint32_t t = 0;
+      if (phase == 0 && g_client.status().live && millis() > 12000) {
+        for (int r = 0; r < 3; r++) {
+          int n = 0;
+          for (size_t i = 0; i < g_profile.entities.size() && n < 2; i++) {
+            if (home_room_of((int)i) != r) continue;
+            hacore::TileState ts;
+            ts.available = true; ts.on = true; ts.text = "Demo";
+            ts.motion = (r == 0 || (r == 1 && n == 0)) ? hacore::TileMotion::Ring : hacore::TileMotion::Equaliser;
+            if (r == 0 && n == 1) break;
+            home_set_tile((int)i, ts);
+            n++;
+          }
+        }
+#ifdef MOTION_REDUCED
+        home_set_motion(true);
+#endif
+        lv_port_stats_reset(); phase = 1; t = millis() + 3000;
+      } else if (phase == 1 && millis() > t) {
+        const FrameStats& f = lv_port_stats();
+        Serial.printf("[card] 3 s: %u refreshes, busy %.0f ms\n", (unsigned)f.frames, f.refresh_us / 1000.0);
+        live::dump_screen(); phase = 2; t = millis() + 300; }
+      else if (phase == 2 && millis() > t) { live::dump_screen(); phase = 3; } }
+#endif
 #ifdef MOTION_DEMO   // debug build only: every tile of the busiest room is forced into some motion (it is not that device's real state), and the cost is logged
     { static int phase = 0, room = -1; static uint32_t t = 0, force_at = 0;
       auto force = [&] {
