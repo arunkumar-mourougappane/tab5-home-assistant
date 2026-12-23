@@ -49,7 +49,7 @@ inline constexpr int kInitialX = 520;
 // Layout (px). Text is 24 px or more (the project's floor is 22): the longest row, HOME ASSISTANT then CONNECTING, is 400 px wide.
 inline constexpr int kRowX = 56, kRowW = 440, kRowH = 36, kRowPitch = 40, kRowTop = 118;
 inline constexpr int kBarX = 930, kBarW = 290, kBarTrack = 280;
-inline constexpr int kCardX = 506, kCardW = 412;
+inline constexpr int kCardX = 506, kCardW = 412, kBtnH = 72;   // 72 px is the project's touch floor (6.2 mm)
 
 struct Ui {
   std::string label[kRows], detail[kRows];
@@ -419,7 +419,7 @@ inline Action wait_card(Card kind, const std::string& name_in, bool (*done_now)(
     const auto tl = wrap(title, tw, &fonts::DejaVu24);
     const auto bl = wrap(body, tw, &fonts::DejaVu24);
     const auto nl = wrap(note, tw, &fonts::DejaVu24);
-    const int h = 26 + (int)tl.size() * 31 + 10 + (int)bl.size() * 31 + (retry_ms ? 44 : 6) + 70 + (int)nl.size() * 31 + 23;
+    const int h = 26 + (int)tl.size() * 31 + 10 + (int)bl.size() * 31 + (retry_ms ? 44 : 6) + (kBtnH + 6) + (int)nl.size() * 31 + 23;
     const int y = std::max(104, 360 - h / 2 - 20);
     d.fillRect(x, y, w, h, kCard);
     text_bg = kCard;
@@ -452,16 +452,16 @@ inline Action wait_card(Card kind, const std::string& name_in, bool (*done_now)(
       d.setFont(&fonts::DejaVu24);
       const int bw = d.textWidth(labels[i].c_str()) + 36;
       const bool primary = (kind == Card::TokenRefused) || i == 0;
-      d.fillRect(bx, cy, bw, 64, primary ? kCyan : kCard);
-      if (!primary) d.drawRect(bx, cy, bw, 64, kBtnEdge);
+      d.fillRect(bx, cy, bw, kBtnH, primary ? kCyan : kCard);
+      if (!primary) d.drawRect(bx, cy, bw, kBtnH, kBtnEdge);
       d.setTextDatum(lgfx::middle_center);
       d.setTextColor(primary ? kBtnInk : kBtnText, primary ? kCyan : kCard);
-      d.drawString(labels[i].c_str(), bx + bw / 2, cy + 32);
+      d.drawString(labels[i].c_str(), bx + bw / 2, cy + kBtnH / 2);
       d.setTextDatum(lgfx::top_left);
-      g.btn[g.nbtn++] = {bx, cy, bw, 64, (kind == Card::TokenRefused || i == 1) ? Action::SetUp : Action::TryNow};
+      g.btn[g.nbtn++] = {bx, cy, bw, kBtnH, (kind == Card::TokenRefused || i == 1) ? Action::SetUp : Action::TryNow};
       bx += bw + 12;
     }
-    cy += 64 + 14;
+    cy += kBtnH + 14;
     for (const std::string& l : nl) { text(x + pad, cy, l.c_str(), &fonts::DejaVu24, kMuted); cy += 31; }
     g.card_up = true;
     text_bg = kBg;
