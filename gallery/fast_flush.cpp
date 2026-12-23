@@ -7,6 +7,9 @@
 #include <lgfx/v1/platforms/esp32p4/Panel_DSI.hpp>
 #ifdef FAST_PPA
 #include <driver/ppa.h>
+#include <esp_attr.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 #endif
 
 static constexpr int PW = 720, PH = 1280, STRIDE = PW * 2, LINE = 128;   // the cache line of the PSRAM cache
@@ -22,6 +25,16 @@ static int g_dmin = 0x7fffffff, g_dmax = -1;   // frame buffer rows written sinc
 // counter-clockwise.
 static ppa_client_handle_t g_ppa = nullptr;
 static bool g_use_ppa = false;
+static bool g_ppa_timed_out = false;
+static SemaphoreHandle_t g_ppa_sem = nullptr;
+// How long a strip may take before the engine is given up on. A strip takes a few milliseconds; the driver's own blocking mode
+// waits for ever, and on the panel it was seen to never return (the display froze, see 05-implementation-map.md).
+static constexpr uint32_t kPpaTimeoutMs = 200;
+static bool IRAM_ATTR ppa_done(ppa_client_handle_t, ppa_event_data_t*, void*) {
+  BaseType_t woken = pdFALSE;
+  xSemaphoreGiveFromISR(g_ppa_sem, &woken);
+  return woken == pdTRUE;
+}
 static bool ppa_blit(const lv_area_t* a, const uint16_t* src) {
   const int w = a->x2 - a->x1 + 1, h = a->y2 - a->y1 + 1;
   ppa_srm_oper_config_t c = {};
@@ -38,8 +51,16 @@ static bool ppa_blit(const lv_area_t* a, const uint16_t* src) {
   c.out.srm_cm = PPA_SRM_COLOR_MODE_RGB565;
   c.rotation_angle = PPA_SRM_ROTATION_ANGLE_270;
   c.scale_x = c.scale_y = 1.0f;
-  c.mode = PPA_TRANS_MODE_BLOCKING;
-  return ppa_do_scale_rotate_mirror(g_ppa, &c) == ESP_OK;
+  c.mode = PPA_TRANS_MODE_NON_BLOCKING;
+  xSemaphoreTake(g_ppa_sem, 0);   // forget a completion that came after an earlier wait was given up
+#ifdef PPA_FAULT   // debug build only: strip 500 is never handed to the engine, as if it had never answered
+  static int n = 0;
+  if (++n != 500)
+#endif
+  if (ppa_do_scale_rotate_mirror(g_ppa, &c) != ESP_OK) return false;
+  if (xSemaphoreTake(g_ppa_sem, pdMS_TO_TICKS(kPpaTimeoutMs)) == pdTRUE) return true;
+  g_ppa_timed_out = true;
+  return false;
 }
 #endif
 
@@ -48,8 +69,9 @@ void ff_blit(const lv_area_t* a, const uint16_t* src) {
 #ifdef FAST_PPA
   if (g_use_ppa) {
     if (ppa_blit(a, src)) { g_ff_copy_us += micros() - t0; return; }
-    g_use_ppa = false;   // the engine refused: copy by CPU from now on
-    Serial.println("[port] PPA refused a strip; copying by CPU from now on");
+    g_use_ppa = false;   // the engine refused or did not answer: copy by CPU from now on (this strip too)
+    Serial.println(g_ppa_timed_out ? "[port] PPA did not finish a strip in time; copying by CPU from now on"
+                                   : "[port] PPA refused a strip; copying by CPU from now on");
   }
 #endif
   const int w = a->x2 - a->x1 + 1, h = a->y2 - a->y1 + 1;
@@ -129,7 +151,10 @@ bool ff_init() {
     ppa_client_config_t cc = {};
     cc.oper_type = PPA_OPERATION_SRM;
     cc.max_pending_trans_num = 1;
-    if (ppa_register_client(&cc, &g_ppa) == ESP_OK) {
+    g_ppa_sem = xSemaphoreCreateBinary();
+    ppa_event_callbacks_t cbs = {};
+    cbs.on_trans_done = ppa_done;
+    if (g_ppa_sem && ppa_register_client(&cc, &g_ppa) == ESP_OK && ppa_client_register_event_callbacks(g_ppa, &cbs) == ESP_OK) {
       g_use_ppa = true;
       if (check("PPA") != 0) { g_use_ppa = false; ppa_unregister_client(g_ppa); g_ppa = nullptr; }
     } else {
