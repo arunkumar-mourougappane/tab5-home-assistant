@@ -326,17 +326,18 @@ that change and the software-rotation figure no longer applies to the app.
 Checked: contrast ratios computed from the colour values in the code (not measured on a screen); the page in Chrome against a local mock of the panel
 (every control has a name, tap sizes, no horizontal scroll at 320 CSS px on all four steps); the rest by reading the code. **Not checked:** a screen
 reader (VoiceOver, TalkBack), a phone keyboard or text-size setting, colour-blind simulation, the panel at 1 to 2 m. The panel has no accessibility tree,
-so 4.1.2 cannot be met there (same as the thermostat). Nothing below has been fixed yet.
+so 4.1.2 cannot be met there (same as the thermostat). Findings 2 to 7 (the page) were fixed the same day and re-checked in Chrome against the mock; the
+panel findings 1, 8, 9 and 10 are open.
 
 | # | Where | Finding | WCAG | Severity |
 |---|---|---|---|---|
 | 1 | Start-up screen | Check-row labels, their status words (NOT FOUND, NO ANSWER, REFUSED) and "NEXT TRY" are 18 px; the project's floor is 22 px and the screen is read from 1 to 2 m | 1.4.4, project rule | Major |
-| 2 | Page, LAN | The 10-minute limit gives no warning: the time shows in the header pill (not announced) and the page jumps to the PIN card when it ends, losing the unsaved choices. It is a security limit, so the "essential" exception probably applies, but a slow typist or screen-reader user can lose work | 2.2.1 | Major |
-| 3 | Page | Show / Hide changes its label and also sets `aria-pressed`, so it is read as "Hide, pressed"; the two buttons (password, token) do not say what they show | 4.1.2, 2.4.6 | Minor |
-| 4 | Page | Network buttons run their parts together ("Home-WiFiStrong"): no space or comma between the name and the signal | 1.3.1 | Minor |
-| 5 | Page | The chosen network differs only by border colour (1.5:1 against an unchosen one) and a pale fill; `aria-pressed` covers screen readers, but low vision gets a weak cue | 1.4.1, 1.4.11 | Minor |
-| 6 | Page | "Step n of 4" is not announced (focus moves to the heading); `aria-labelledby` on the network list's `div` has no role, so it is ignored; error messages are in live regions but not tied to their field (`aria-invalid`, `aria-describedby`) | 1.3.1, 3.3.1 | Minor |
-| 7 | Page | A disabled Continue or Save is dimmed and leaves the tab order with no reason beside it; the device count (`aria-live`) speaks on every tick of a box | 3.3.2 | Minor |
+| 2 | Page, LAN | **Fixed** (a message a minute before the end, the clock stops after a save). The 10-minute limit gave no warning: the time shows in the header pill (not announced) and the page jumps to the PIN card when it ends, losing the unsaved choices. It is a security limit, so the "essential" exception probably applies, but a slow typist or screen-reader user can lose work | 2.2.1 | Major |
+| 3 | Page | **Fixed.** Show / Hide changes its label and also sets `aria-pressed`, so it is read as "Hide, pressed"; the two buttons (password, token) do not say what they show | 4.1.2, 2.4.6 | Minor |
+| 4 | Page | **Fixed.** Network buttons run their parts together ("Home-WiFiStrong"): no space or comma between the name and the signal | 1.3.1 | Minor |
+| 5 | Page | **Fixed.** The chosen network differs only by border colour (1.5:1 against an unchosen one) and a pale fill; `aria-pressed` covers screen readers, but low vision gets a weak cue | 1.4.1, 1.4.11 | Minor |
+| 6 | Page | **Fixed.** "Step n of 4" is not announced (focus moves to the heading); `aria-labelledby` on the network list's `div` has no role, so it is ignored; error messages are in live regions but not tied to their field (`aria-invalid`, `aria-describedby`) | 1.3.1, 3.3.1 | Minor |
+| 7 | Page | **Fixed.** A disabled Continue or Save is dimmed and leaves the tab order with no reason beside it; the device count (`aria-live`) speaks on every tick of a box | 3.3.2 | Minor |
 | 8 | Start-up cards | Buttons are 64 px high; the project's floor is 72 px | 2.5.5 (AAA), project rule | Minor |
 | 9 | Start-up screen | The retry bar says when the next try is only by its length; its track is 1.33:1 on the background. The working status pulses between two colours twice a second for as long as a stage runs (5.3:1 and 13:1, well under three flashes a second, and the words say the same) | 1.4.11, 2.2.2 | Minor |
 | 10 | Settings, Setup tab | The switch's white knob on its ON track is 1.90:1 and there is no "On" or "Off" word; the track colour and the knob position still tell the states apart. The same switch row is used elsewhere | 1.4.11 | Minor |
@@ -346,7 +347,7 @@ label; focus goes to the step's heading; Enter signs in; no keyboard trap; messa
 tall; the page reflows at 320 CSS px and does not block zoom; `lang` is set; the PIN field opens a numeric keyboard. Settings Setup tab: text 7.1 to 14.4:1, PIN
 at 56 px, address at 40 px, buttons 80 px, and the restart confirmation names both actions (Cancel, Restart). Start-up screen: text 5.3 to 16:1 on its backgrounds,
 every state has a word as well as a colour, the card's meaning is in its title (the border colour only repeats it), the secondary button's border is 3.8:1.
-Fix order: 1, 2, then 3 to 5 together (a few lines in `setup.html`), then 8 to 10.
+How the page fixes work: Show / Hide keeps no pressed state and its name says what it will do ("Hide password"); a network button's name is the network, a comma and the signal, and the chosen one has a tick; the step is the heading's description; fields point at their message and are marked invalid when it is an error; a disabled Continue has its reason beside it; the device count is no longer a live region. In LAN mode the steps read "Step 1 of 2" (the Wi-Fi and Home Assistant steps are not there). Left to do: 1, then 8 to 10.
 
 ### Accessibility review of the live thermostat (2026-12-21, WCAG 2.1 AA, by reading the code)
 
