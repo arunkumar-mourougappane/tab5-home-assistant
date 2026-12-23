@@ -18,6 +18,8 @@
 #include <string>
 #include <vector>
 
+#include "alert.h"
+#include "banner.h"
 #include "boot_screen.h"
 #include "clock.h"
 #include "climate_view.h"
@@ -190,9 +192,19 @@ void apply_sheet(const hows::HaClient::Status& st) {
   }
 }
 
+void set_backlight(bool dim);
+void raise_alert(const hacore::Alert& a) {
+  banner_show(a.text.c_str(), a.tone == hacore::AlertTone::Coral, a.icon, g_profile.panel.motion != "reduced");
+  if (g_dimmed) set_backlight(false);   // a banner on a dimmed clock screen is no use
+  Serial.println("[live] alert shown");   // never the words: they carry a device's name
+}
+
 void set_tile(int i, const EntityState& e) {
+  const hacore::TileState before = g_tiles[i];
   g_tiles[i] = tile_state(g_profile.entities[i].kind, e.state, e.attrs.as<JsonObjectConst>());
   home_set_tile(i, g_tiles[i]);
+  hacore::Alert a;
+  if (hacore::alert_for(g_profile.entities[i].kind, g_profile.entities[i].name, before, g_tiles[i], a)) raise_alert(a);
 }
 
 void apply(bool force) {
@@ -285,6 +297,7 @@ void go_idle() {
   Serial.println("[live] idle: clock screen");
 }
 void idle_check() {
+  if (banner_visible()) return;   // the banner has its seven seconds
   const uint32_t limit = (uint32_t)std::max(kMinIdleS, g_profile.panel.dim_after_s) * 1000u;
   const uint32_t idle = lv_display_get_inactive_time(nullptr);
   if (!clock_visible() && idle >= limit) go_idle();
@@ -854,6 +867,23 @@ void loop() {
         Serial.printf("[motion] real: %u refreshes in 5 s, busy %.0f ms, internal free %u KB\n", (unsigned)f.frames, f.refresh_us / 1000.0, (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
         live::dump_screen(); phase = 3; t = millis() + 300; }
       else if (phase == 3 && millis() > t) { live::dump_screen(); phase = 4; } }
+#endif
+#ifdef ALERT_DEMO   // debug build only: a made-up door banner on the home screen, then another over a dimmed clock screen; each is sent as a screen dump
+    { static int phase = 0; static uint32_t t = 0;
+      hacore::Alert demo; demo.text = "Demo door opened";
+#ifdef ALERT_STILL
+      g_profile.panel.motion = "reduced";
+#endif
+      if (phase == 0 && g_client.status().live && millis() > 12000) { raise_alert(demo); phase = 1; t = millis() + 900; }
+      else if (phase == 1 && millis() > t) { live::dump_screen(); phase = 2; t = millis() + 8000; }
+      else if (phase == 2 && millis() > t) { clock_show(); set_backlight(true); Serial.printf("[alert] dimmed=%d before\n", (int)g_dimmed); t = millis() + 1500; phase = 3; }
+      else if (phase == 3 && millis() > t) { raise_alert(demo); Serial.printf("[alert] dimmed=%d after\n", (int)g_dimmed); phase = 4; t = millis() + 900; }
+#ifdef ALERT_NO_DUMP
+      else if (phase == 4 && millis() > t) { Serial.printf("[alert] alive, banner=%d clock=%d\n", (int)banner_visible(), (int)clock_visible()); t = millis() + 1000; if (!banner_visible()) phase = 5; }
+#else
+      else if (phase == 4 && millis() > t) { live::dump_screen(); phase = 5; t = millis() + 8500; }
+#endif
+      else if (phase == 5 && millis() > t) { Serial.printf("[alert] banner gone=%d dimmed=%d\n", (int)!banner_visible(), (int)g_dimmed); phase = 6; } }
 #endif
 #ifdef CARD_DEMO   // debug build only: the first three room cards are forced to show marks (ring and fan; ring, bars and fan; fan) (not those devices' real state); two screens 300 ms apart
     { static int phase = 0; static uint32_t t = 0;
