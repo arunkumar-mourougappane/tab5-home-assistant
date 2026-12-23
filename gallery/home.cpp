@@ -38,6 +38,9 @@ struct Card {
   bool playing = false, cleaning = false, spinning = false, still = false;
   int ring_cx = 0, fan_period = 0;   // where the ring sits; ms a turn of the fastest fan on (0: speed unknown)
   float fan_angle = 0;
+  lv_color_t cur[3] = {}, from[3] = {}, to[3] = {};   // fill, border and icon colour, as for a tile: drawn now, where a change started, where it goes
+  uint32_t fade_t0 = 0;
+  bool fading = false, painted = false;
 };
 
 hacore::Profile g_profile;
@@ -104,6 +107,7 @@ int lit_in(int card) {
 }
 
 void card_mark(int card);
+void card_colours(Card& c, const lv_color_t to[3]);
 void update_card(int card) {
   Card& c = g_cards[card];
   const int on = lit_in(card);
@@ -111,10 +115,16 @@ void update_card(int card) {
   if (on > 0) snprintf(buf, sizeof buf, "%d on · %d devices", on, c.count);
   else snprintf(buf, sizeof buf, "%d device%s", c.count, c.count == 1 ? "" : "s");
   lv_label_set_text(c.summary, buf);
-  lv_obj_t* box = lv_obj_get_parent(c.summary);
-  lv_obj_set_style_bg_color(box, on > 0 ? lv_color_mix(K_AMBER, K_SURF, 48) : K_SURF, 0);
-  lv_obj_set_style_border_color(box, on > 0 ? K_AMBER : K_EDGE, 0);
-  lv_obj_set_style_image_recolor(c.icon, on > 0 ? K_AMBER : K_TEXT, 0);
+  // Lit: amber, or the colour of the brightest lit light that has a colour of its own (the same tint a light's tile takes).
+  lv_color_t glow = K_AMBER, edge = K_AMBER;
+  int best = -1;
+  for (size_t i = 0; i < g_card_of.size(); i++) {
+    const hacore::TileState& s = g_states[i];
+    if (g_card_of[i] != card || g_profile.entities[i].kind != hacore::Kind::Light || !s.available || !s.on || s.glow < 0) continue;
+    if (s.level > best) { best = s.level; glow = lv_color_hex((uint32_t)s.glow); edge = lv_color_mix(lv_color_white(), glow, 70); }
+  }
+  const lv_color_t to[3] = {on > 0 ? lv_color_mix(glow, K_SURF, 48) : K_SURF, on > 0 ? edge : K_EDGE, on > 0 ? edge : K_TEXT};
+  card_colours(c, to);
   lv_obj_set_style_text_color(c.summary, on > 0 ? K_TEXT : K_DIM, 0);
   card_mark(card);
 }
@@ -288,7 +298,7 @@ void card_mark(int card) {
 
 bool anything_moves() {
   for (const Tile& t : g_tiles) if (t.mo != hacore::TileMotion::None || t.fading) return true;
-  for (const Card& c : g_cards) if (c.playing || c.cleaning || c.spinning) return true;
+  for (const Card& c : g_cards) if (c.playing || c.cleaning || c.spinning || c.fading) return true;
   return false;
 }
 
@@ -325,6 +335,35 @@ void tile_colours(Tile& t, const lv_color_t to[3]) {
   motion_wake();
 }
 
+// The same fade for a room card.
+void card_paint(Card& c, const lv_color_t col[3]) {
+  for (int i = 0; i < 3; i++) c.cur[i] = col[i];
+  lv_obj_t* box = lv_obj_get_parent(c.summary);
+  lv_obj_set_style_bg_color(box, col[0], 0);
+  lv_obj_set_style_border_color(box, col[1], 0);
+  lv_obj_set_style_image_recolor(c.icon, col[2], 0);
+  c.painted = true;
+}
+void card_fade_step(Card& c, uint32_t now) {
+  if (!c.fading) return;
+  const uint32_t el = now - c.fade_t0;
+  if (el >= kFadeMs || g_reduced || g_paused) { c.fading = false; card_paint(c, c.to); return; }
+  const float p = (float)el / kFadeMs;
+  const lv_opa_t m = (lv_opa_t)(255 * (p * p * (3 - 2 * p)));
+  lv_color_t col[3];
+  for (int i = 0; i < 3; i++) col[i] = lv_color_mix(c.to[i], c.from[i], m);
+  card_paint(c, col);
+}
+void card_colours(Card& c, const lv_color_t to[3]) {
+  const lv_color_t* ref = c.fading ? c.to : c.cur;
+  if (c.painted && lv_color_eq(to[0], ref[0]) && lv_color_eq(to[1], ref[1]) && lv_color_eq(to[2], ref[2])) return;
+  if (!c.painted || g_reduced || g_paused) { c.fading = false; card_paint(c, to); return; }
+  for (int i = 0; i < 3; i++) { c.from[i] = c.cur[i]; c.to[i] = to[i]; }
+  c.fade_t0 = lv_tick_get();
+  c.fading = true;
+  motion_wake();
+}
+
 // Every 33 ms: move what is moving. The clock screen over the tiles pauses everything (nothing under it needs drawing). With nothing
 // to move the timer deletes itself; the next state that moves starts it again.
 void motion_tick(lv_timer_t* self) {
@@ -337,6 +376,7 @@ void motion_tick(lv_timer_t* self) {
     for (int i = 0; i < (int)g_cards.size(); i++) card_mark(i);
   }
   for (Tile& t : g_tiles) fade_step(t, now);
+  for (Card& c : g_cards) card_fade_step(c, now);
   if (!anything_moves()) { lv_timer_delete(self); g_motion_timer = nullptr; return; }
   if (g_paused || g_reduced) return;
   for (Card& c : g_cards) {
