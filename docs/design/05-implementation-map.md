@@ -373,6 +373,10 @@ that change and the software-rotation figure no longer applies to the app.
   for a strip inside it once it is open, checked with `lv_refr_get_top_obj`). A first run of that test was wrong (the animation was not switched over, the sheet never came on screen, and it showed 1.8): the lesson is to look at a screen before
   trusting a frame count. A first version of the loop opened rooms outside the handler and missed the stutter entirely; the loop now goes through `lv_async_call`. **Not done:** a cheaper slide itself (a snapshot of the sheet moved as
   one image, a fade, fewer or shorter steps); the close slide's 3.2 slow frames. Not checked: the tiles appearing a row at a time, by eye.
+- **Sheet slide shortened to 200 px** (2026-12-23). A sheet no longer travels its whole height (520 or 640 px) on open and close: it appears 200 px below its place and settles up, and closes by settling down 200 px
+  (`kSheetSlide` in gallery/ui.cpp; the scrim still goes on and off at once). A frame takes 40 to 85 ms, so the slide is 3 to 4 frames and the first jump was about 280 px; now about 110 px. Same loop as above, 69 opens and closes:
+  refreshes over 40 ms per open and close 5.0 against 5.3 (the frames cost the same), but handler passes over 100 ms are back at 0.55 per open (worst 126 ms): the first frame now shows the sheet and the dim layer together. Judged by the owner by finger: "good enough" (opening and closing), not itemised further.
+  Other values to try if it is not right: 320 px, or a longer slide. Still not done: the close slide's frames cost the same as before (about 3 slow frames).
 - **Light glow and tile cross-fade** (2026-12-23). A tile's fill, border and icon colour now change over 350 ms (smoothstep, driven by the same 33 ms timer as the
   other motion, which starts for the fade and stops when nothing moves; at once in Reduced motion and under the clock screen). A lit light tints its tile with its own
   colour when it is clearly coloured (`hacore::glow_colour`: rgb_color with saturation of at least 30%; a white or warm-white light keeps amber), the tint strengthens with the
