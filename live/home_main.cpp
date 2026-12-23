@@ -928,6 +928,17 @@ void loop() {
       else if (phase == 2 && millis() > t) { live::dump_screen(); phase = 3; t = millis() + 900; }
       else if (phase == 3 && millis() > t) { live::dump_screen(); phase = 4; } }
 #endif
+#ifdef PRESS_DEMO   // debug build only: a room card, then a tile, put into the pressed state without a finger; screens during and after the 120 ms scale, and the drawing cost
+    { static int phase = 0; static uint32_t t = 0;
+      auto heap_kb = [] { return (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024); };
+      if (phase == 0 && g_client.status().live && millis() > 12000) { Serial.printf("[press] heap before: %u KB\n", heap_kb()); lv_port_stats_reset(); home_debug_press_card(0, true); phase = 1; t = millis() + 70; }
+      else if (phase == 1 && millis() > t) { live::dump_screen(); phase = 2; t = millis() + 500; }
+      else if (phase == 2 && millis() > t) { const FrameStats& f = lv_port_stats(); Serial.printf("[press] card, pressed 0.6 s: %u refreshes, busy %.0f ms, heap %u KB\n", (unsigned)f.frames, f.refresh_us / 1000.0, heap_kb()); live::dump_screen(); home_debug_press_card(0, false); phase = 3; t = millis() + 600; }
+      else if (phase == 3 && millis() > t) { live::dump_screen(); home_open_room(0); phase = 4; t = millis() + 1500; }
+      else if (phase == 4 && millis() > t) { lv_port_stats_reset(); home_debug_press_tile(0, true); phase = 5; t = millis() + 600; }
+      else if (phase == 5 && millis() > t) { const FrameStats& f = lv_port_stats(); Serial.printf("[press] tile, pressed 0.6 s: %u refreshes, busy %.0f ms, heap %u KB\n", (unsigned)f.frames, f.refresh_us / 1000.0, heap_kb()); live::dump_screen(); home_debug_press_tile(0, false); phase = 6; t = millis() + 600; }
+      else if (phase == 6 && millis() > t) { Serial.printf("[press] done, heap %u KB\n", heap_kb()); phase = 7; } }
+#endif
 #ifdef GLOW_CARDS   // debug build only: one light in each of the first three rooms is forced on in red, green and blue (not their real state); the home screen at 150 ms and 900 ms
     { static int phase = 0; static uint32_t t = 0;
       static const int kColour[3] = {0xFF1414, 0x20E040, 0x3050FF};
