@@ -344,7 +344,7 @@ void settings_changed(const HomeSettings& s) {
 }
 void settings_closed() {
   StoreInfo saved;
-  Serial.printf("[live] settings saved: %d (start=%s dim=%d s brightness=%d%%)\n", profile_save(g_store, g_profile, &saved), g_profile.panel.start.c_str(), g_profile.panel.dim_after_s, g_profile.panel.brightness);
+  Serial.printf("[live] settings saved: %d (start=%s dim=%d s brightness=%d%% motion=%s)\n", profile_save(g_store, g_profile, &saved), g_profile.panel.start.c_str(), g_profile.panel.dim_after_s, g_profile.panel.brightness, g_profile.panel.motion.c_str());
 }
 // Set up again, from the Settings sheet: the setup mode draws with M5GFX and cannot run beside LVGL, so the panel restarts into it. The request
 // lives in RAM that survives a restart and not a power cut: unplugging the panel is always a way back to normal.
@@ -735,6 +735,7 @@ void setup() {
   Serial.printf("[live] client begin: %s\n", g_client.begin(live::creds().url, live::creds().token, ids) ? "ok" : "FAIL");
   Serial.printf("[live] home built, %u entities, %d objects, %u ms\n", (unsigned)ids.size(), ui_count(lv_screen_active()), (unsigned)(millis() - t0));
   heap("home shown");
+  Serial.printf("[live] motion setting: %s\n", g_profile.panel.motion.c_str());
   if (g_profile.panel.start == "clock") { clock_show(); Serial.println("[live] start screen: clock"); }
 }
 
