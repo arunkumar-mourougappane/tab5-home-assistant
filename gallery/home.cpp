@@ -29,6 +29,8 @@ struct Card {
   int room;               // index into Profile::rooms
   lv_obj_t *icon, *summary;
   int count = 0;          // entities in the room
+  lv_obj_t* eq[3] = {};   // the mark: three bars while something in the room is playing (made when first needed)
+  bool playing = false, still = false;
 };
 
 hacore::Profile g_profile;
@@ -94,6 +96,7 @@ int lit_in(int card) {
   return n;
 }
 
+void card_mark(int card);
 void update_card(int card) {
   Card& c = g_cards[card];
   const int on = lit_in(card);
@@ -106,6 +109,7 @@ void update_card(int card) {
   lv_obj_set_style_border_color(box, on > 0 ? K_AMBER : K_EDGE, 0);
   lv_obj_set_style_image_recolor(c.icon, on > 0 ? K_AMBER : K_TEXT, 0);
   lv_obj_set_style_text_color(c.summary, on > 0 ? K_TEXT : K_DIM, 0);
+  card_mark(card);
 }
 
 // ---- tile motion (03-ux-spec.md section 5) --------------------------------------------------------------------------------------
@@ -121,10 +125,23 @@ constexpr int kEqX = 76, kEqBottom = 50, kEqW = 8, kEqGap = 6, kEqMin = 8, kEqMa
 constexpr int kRingCx = 40, kRingCy = 30, kRingMin = 44, kRingMax = 60;
 constexpr uint32_t kEqMs[3] = {700, 500, 900};   // 0.5 to 0.9 s a beat
 
-void eq_set(lv_obj_t* b, int h) {
+constexpr int kMarkX = kTileW - 56 - 12 - (3 * kEqW + 2 * kEqGap), kMarkBottom = 48;   // a room card's mark: left of its arrow
+constexpr int kEqStill[3] = {16, 32, 22};
+void motion_wake();
+
+void eq_set(lv_obj_t* b, int h, int bottom = kEqBottom) {
   if (lv_obj_get_height(b) == h) return;
   lv_obj_set_height(b, h);
-  lv_obj_set_y(b, kEqBottom - h);
+  lv_obj_set_y(b, bottom - h);
+}
+// The three bars at one moment: up for one beat, down for one; the middle bar is half a cycle behind.
+void eq_move(lv_obj_t* const* bars, uint32_t now, int bottom) {
+  for (int i = 0; i < 3; i++) {
+    const uint32_t d = kEqMs[i];
+    float p = (float)((now + (i == 1 ? d : 0)) % (2 * d)) / d;
+    if (p > 1) p = 2 - p;
+    eq_set(bars[i], kEqMin + (int)((kEqMax - kEqMin) * (p * p * (3 - 2 * p))), bottom);
+  }
 }
 void ring_set(lv_obj_t* r, int d) {
   if (lv_obj_get_width(r) != d) {
@@ -154,14 +171,13 @@ void motion_apply(Tile& t) {
   const lv_color_t c = accent(g_profile.entities[t.entity].kind);
   switch (want) {
     case hacore::TileMotion::Equaliser: {
-      static const int kStill[3] = {16, 32, 22};
       for (int i = 0; i < 3; i++) {
         if (!t.eq[i]) {
           t.eq[i] = ui_box(t.box, kEqX + i * (kEqW + kEqGap), kEqBottom - kEqMin, kEqW, kEqMin, c, 3);
           lv_obj_remove_flag(t.eq[i], LV_OBJ_FLAG_CLICKABLE);
         }
         lv_obj_remove_flag(t.eq[i], LV_OBJ_FLAG_HIDDEN);
-        eq_set(t.eq[i], kStill[i]);
+        eq_set(t.eq[i], kEqStill[i]);
       }
       break;
     }
@@ -180,29 +196,57 @@ void motion_apply(Tile& t) {
     case hacore::TileMotion::Spin:   // the turning is the timer's; still, the icon stays upright
     case hacore::TileMotion::None: break;
   }
+  if (want != hacore::TileMotion::None) motion_wake();
 }
 
-float smooth(float x) { return x * x * (3 - 2 * x); }
+// A room card's mark: three bars while any device in the room is playing media. Same bars as the tile's, still when Reduced or under the clock.
+void card_mark(int card) {
+  Card& c = g_cards[card];
+  bool playing = false;
+  for (size_t i = 0; i < g_card_of.size() && !playing; i++)
+    playing = g_card_of[i] == card && g_states[i].available && g_states[i].motion == hacore::TileMotion::Equaliser;
+  const bool still = g_reduced || g_paused;
+  if (playing == c.playing && still == c.still) return;
+  c.playing = playing;
+  c.still = still;
+  lv_obj_t* box = lv_obj_get_parent(c.summary);
+  for (int i = 0; i < 3; i++) {
+    if (playing && !c.eq[i]) {
+      c.eq[i] = ui_box(box, kMarkX + i * (kEqW + kEqGap), kMarkBottom - kEqMin, kEqW, kEqMin, K_TEXT, 3);
+      lv_obj_remove_flag(c.eq[i], LV_OBJ_FLAG_CLICKABLE);
+    }
+    if (!c.eq[i]) continue;
+    if (playing) lv_obj_remove_flag(c.eq[i], LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(c.eq[i], LV_OBJ_FLAG_HIDDEN);
+    if (playing && still) eq_set(c.eq[i], kEqStill[i], kMarkBottom);
+  }
+  if (playing) motion_wake();
+}
 
-// Every 33 ms: move what is moving. The clock screen over the tiles pauses everything (nothing under it needs drawing).
-void motion_tick(lv_timer_t*) {
+bool anything_moves() {
+  for (const Tile& t : g_tiles) if (t.mo != hacore::TileMotion::None) return true;
+  for (const Card& c : g_cards) if (c.playing) return true;
+  return false;
+}
+
+// Every 33 ms: move what is moving. The clock screen over the tiles pauses everything (nothing under it needs drawing). With nothing
+// to move the timer deletes itself; the next state that moves starts it again.
+void motion_tick(lv_timer_t* self) {
   const bool covered = clock_visible();
   const uint32_t now = lv_tick_get(), dt = now - g_motion_last;
   g_motion_last = now;
   if (covered != g_paused) {
     g_paused = covered;
     for (Tile& t : g_tiles) motion_apply(t);
+    for (int i = 0; i < (int)g_cards.size(); i++) card_mark(i);
   }
+  if (!anything_moves()) { lv_timer_delete(self); g_motion_timer = nullptr; return; }
   if (g_paused || g_reduced) return;
+  for (Card& c : g_cards) if (c.playing) eq_move(c.eq, now, kMarkBottom);
   for (Tile& t : g_tiles) {
     switch (t.mo) {
       case hacore::TileMotion::Equaliser:
-        for (int i = 0; i < 3; i++) {
-          const uint32_t d = kEqMs[i];
-          float p = (float)((now + (i == 1 ? d : 0)) % (2 * d)) / d;   // up for one beat, down for one; the middle bar is half a cycle behind
-          if (p > 1) p = 2 - p;
-          eq_set(t.eq[i], kEqMin + (int)((kEqMax - kEqMin) * smooth(p)));
-        }
+        eq_move(t.eq, now, kEqBottom);
         break;
       case hacore::TileMotion::Spin:
         t.angle += 3600.0f * dt / (t.period > 0 ? t.period : hacore::kSpinUnknownMs);
@@ -218,6 +262,12 @@ void motion_tick(lv_timer_t*) {
       case hacore::TileMotion::None: break;
     }
   }
+}
+
+void motion_wake() {
+  if (g_motion_timer) return;
+  g_motion_last = lv_tick_get();
+  g_motion_timer = lv_timer_create(motion_tick, kMotionMs, nullptr);
 }
 
 // ---- tiles ------------------------------------------------------------------------------------------------------------
@@ -308,7 +358,6 @@ void build_tiles(lv_obj_t* parent, int card) {
     style(g_tiles.back());
    }
   }
-  if (!g_motion_timer) { g_motion_last = lv_tick_get(); g_motion_timer = lv_timer_create(motion_tick, kMotionMs, nullptr); }
 }
 
 // ---- page arrow for a scrolling grid: a 72 px button that pages down, and back to the top at the end ------------------------
@@ -356,7 +405,6 @@ lv_obj_t* make_veil(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t c) 
 void modal_destroy(void*) {
   if (!g_modal) return;
   g_tiles.clear();
-  if (g_motion_timer) { lv_timer_delete(g_motion_timer); g_motion_timer = nullptr; }
   g_room_veil = nullptr;
   sheet_destroy(g_modal);
   g_modal = nullptr;
@@ -760,6 +808,7 @@ int home_room_of(int entity) { return entity >= 0 && entity < (int)g_card_of.siz
 void home_set_motion(bool reduced) {
   g_reduced = reduced;
   for (Tile& t : g_tiles) motion_apply(t);
+  for (int i = 0; i < (int)g_cards.size(); i++) card_mark(i);
 }
 
 void home_set_tile(int entity, const hacore::TileState& state) {
