@@ -105,7 +105,8 @@ struct Sheet {
   lv_obj_t* tabs; lv_obj_t* panes[4]; int ntabs; int cur; lv_obj_t* dot;
   void (*on_tab)(int);
   bool closed;
-  int travel;                  // how far it slides: its height
+  int travel;                  // its closed position: its height below its place, off the screen
+  int slide;                   // how far it moves on open and close (see kSheetSlide)
   void (*on_closed)(Sheet*);   // called when the close animation ends (not for sheet_pin'd sheets)
 };
 Sheet* sheet_new(lv_obj_t* root, const char* icon, lv_color_t icolor, const char* name, const char* const* tabs, int ntabs,

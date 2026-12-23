@@ -552,12 +552,17 @@ static void tab_cb(int idx, bool, void* ud) {
   if (s->on_tab) s->on_tab(idx);
 }
 
+// A sheet opens by appearing this far below its place and settling up, and closes by settling down this far (its scrim is on or off at
+// once). It does not travel its whole height: a frame takes 40 to 85 ms, so the slide is only 3 to 4 frames, and over 520 to 640 px the first
+// jump was about 280 px. Over 200 px it is about 110 px, then smaller.
+static constexpr int kSheetSlide = 200;
 Sheet* sheet_new(lv_obj_t* root, const char* icon, lv_color_t icolor, const char* name, const char* const* tabs, int ntabs,
                  void (*on_tab)(int)) {
   Sheet* s = (Sheet*)lv_malloc(sizeof(Sheet));
   memset(s, 0, sizeof(Sheet));
   s->ntabs = ntabs;
   s->travel = 520;
+  s->slide = kSheetSlide;
   s->on_tab = on_tab;
   s->scrim = ui_box(root, 0, 0, 1280, 720, lv_color_hex(0x05070B), 0);
   lv_obj_set_style_opa(s->scrim, 0, 0);
@@ -621,7 +626,7 @@ void sheet_open(Sheet* s) {
   lv_anim_init(&a);
   lv_anim_set_var(&a, s->sheet);
   lv_anim_set_exec_cb(&a, a_ty);
-  lv_anim_set_values(&a, s->travel, 0);
+  lv_anim_set_values(&a, s->slide, 0);
   lv_anim_set_duration(&a, ms);
   lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
   lv_anim_start(&a);
@@ -645,7 +650,7 @@ void sheet_close(Sheet* s) {
   lv_anim_init(&a);
   lv_anim_set_var(&a, s->sheet);
   lv_anim_set_exec_cb(&a, a_ty);
-  lv_anim_set_values(&a, 0, s->travel);
+  lv_anim_set_values(&a, 0, s->slide);
   lv_anim_set_duration(&a, 200);
   lv_anim_set_path_cb(&a, lv_anim_path_ease_in);
   lv_anim_set_user_data(&a, s);
