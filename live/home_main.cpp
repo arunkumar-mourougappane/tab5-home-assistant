@@ -928,6 +928,21 @@ void loop() {
       else if (phase == 2 && millis() > t) { live::dump_screen(); phase = 3; t = millis() + 900; }
       else if (phase == 3 && millis() > t) { live::dump_screen(); phase = 4; } }
 #endif
+#ifdef GLOW_CARDS   // debug build only: one light in each of the first three rooms is forced on in red, green and blue (not their real state); the home screen at 150 ms and 900 ms
+    { static int phase = 0; static uint32_t t = 0;
+      static const int kColour[3] = {0xFF1414, 0x20E040, 0x3050FF};
+      if (phase == 0 && g_client.status().live && millis() > 12000) {
+        bool done[3] = {false, false, false};
+        for (size_t i = 0; i < g_profile.entities.size(); i++) {
+          const int r = home_room_of((int)i);
+          if (g_profile.entities[i].kind != Kind::Light || r < 0 || r > 2 || done[r]) continue;
+          hacore::TileState ts; ts.available = true; ts.on = true; ts.level = 90; ts.glow = kColour[r]; ts.text = "On · 90%";
+          home_set_tile((int)i, ts); done[r] = true;
+        }
+        phase = 1; t = millis() + 150; }
+      else if (phase == 1 && millis() > t) { live::dump_screen(); phase = 2; t = millis() + 900; }
+      else if (phase == 2 && millis() > t) { live::dump_screen(); phase = 3; } }
+#endif
 #ifdef AMBIENT_DEMO   // debug build only: open the status card, send the screen, press its Clock screen button's action, send the clock screen (real state, nothing sent to devices)
     { static int phase = 0; static uint32_t t = 0;
       if (phase == 0 && g_client.status().live && millis() > 12000) { home_open_status(); phase = 1; t = millis() + 900; }
