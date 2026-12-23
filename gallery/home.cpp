@@ -30,8 +30,11 @@ struct Card {
   lv_obj_t *icon, *summary;
   int count = 0;          // entities in the room
   lv_obj_t* eq[3] = {};   // the mark: three bars while something in the room is playing (made when first needed)
-  lv_obj_t* ring = nullptr;   // the mark's other form: a ring, while a vacuum in the room is cleaning
-  bool playing = false, cleaning = false, still = false;
+  lv_obj_t* ring = nullptr;   // the mark's other forms: a ring while a vacuum in the room is cleaning,
+  lv_obj_t* fan = nullptr;    // and a turning fan while a fan there is on
+  bool playing = false, cleaning = false, spinning = false, still = false;
+  int ring_cx = 0, fan_period = 0;   // where the ring sits; ms a turn of the fastest fan on (0: speed unknown)
+  float fan_angle = 0;
 };
 
 hacore::Profile g_profile;
@@ -128,7 +131,8 @@ constexpr uint32_t kEqMs[3] = {700, 500, 900};   // 0.5 to 0.9 s a beat
 
 constexpr int kMarkX = kTileW - 56 - 12 - (3 * kEqW + 2 * kEqGap), kMarkBottom = 48;   // a room card's mark: left of its arrow
 constexpr int kEqStill[3] = {16, 32, 22};
-constexpr int kCardRingMin = 24, kCardRingMax = 40, kCardRingStill = 34, kMarkMidX = kMarkX + (3 * kEqW + 2 * kEqGap) / 2, kMarkMidY = 30;
+constexpr int kFanMark = 32, kMarkRight = kMarkX + 3 * kEqW + 2 * kEqGap, kMarkSlot = 44;
+constexpr int kCardRingMin = 24, kCardRingMax = 40, kCardRingStill = 34, kMarkMidY = 30;
 void motion_wake();
 
 void eq_set(lv_obj_t* b, int h, int bottom = kEqBottom) {
@@ -201,29 +205,39 @@ void motion_apply(Tile& t) {
   if (want != hacore::TileMotion::None) motion_wake();
 }
 
-// A room card's mark: three bars while any device in the room is playing media, a ring while a vacuum there is cleaning (both: the ring moves left
-// of the bars). The same shapes as on the tiles; still when Reduced or under the clock screen.
+// A room card's mark, from the arrow leftwards: three bars while any device in the room is playing media, a turning fan icon while a fan is on,
+// a ring while a vacuum is cleaning. Only the ones that apply show, packed to the right. The same shapes as on the tiles; still when Reduced or
+// under the clock screen.
 void card_ring_set(Card& c, int d) {
-  const int cx = c.playing ? kMarkX - 28 : kMarkMidX;
   lv_obj_set_size(c.ring, d, d);
-  lv_obj_set_pos(c.ring, cx - d / 2, kMarkMidY - d / 2);
+  lv_obj_set_pos(c.ring, c.ring_cx - d / 2, kMarkMidY - d / 2);
   lv_obj_set_style_border_opa(c.ring, (lv_opa_t)(230 * (kCardRingMax - d) / (kCardRingMax - kCardRingMin)), 0);   // fades as it grows
 }
 
 void card_mark(int card) {
   Card& c = g_cards[card];
-  bool playing = false, cleaning = false;
+  bool playing = false, cleaning = false, spinning = false;
+  int period = 0;
   for (size_t i = 0; i < g_card_of.size(); i++) {
     if (g_card_of[i] != card || !g_states[i].available) continue;
-    playing = playing || g_states[i].motion == hacore::TileMotion::Equaliser;
-    cleaning = cleaning || g_states[i].motion == hacore::TileMotion::Ring;
+    const hacore::TileState& s = g_states[i];
+    playing = playing || s.motion == hacore::TileMotion::Equaliser;
+    cleaning = cleaning || s.motion == hacore::TileMotion::Ring;
+    if (s.motion == hacore::TileMotion::Spin) {
+      const int p = s.period_ms > 0 ? s.period_ms : hacore::kSpinUnknownMs;
+      period = spinning ? (p < period ? p : period) : p;   // the fastest fan sets the turn
+      spinning = true;
+    }
   }
   const bool still = g_reduced || g_paused;
-  if (playing == c.playing && cleaning == c.cleaning && still == c.still) return;
+  c.fan_period = period;
+  if (playing == c.playing && cleaning == c.cleaning && spinning == c.spinning && still == c.still) return;
   c.playing = playing;
   c.cleaning = cleaning;
+  c.spinning = spinning;
   c.still = still;
   lv_obj_t* box = lv_obj_get_parent(c.summary);
+  int right = kMarkRight;   // the right edge of the next mark
   for (int i = 0; i < 3; i++) {
     if (playing && !c.eq[i]) {
       c.eq[i] = ui_box(box, kMarkX + i * (kEqW + kEqGap), kMarkBottom - kEqMin, kEqW, kEqMin, K_TEXT, 3);
@@ -234,6 +248,23 @@ void card_mark(int card) {
     else lv_obj_add_flag(c.eq[i], LV_OBJ_FLAG_HIDDEN);
     if (playing && still) eq_set(c.eq[i], kEqStill[i], kMarkBottom);
   }
+  if (playing) right = kMarkX - 12;
+  if (spinning && !c.fan) {
+    c.fan = ui_icon(box, "fan", kFanMark, K_TEXT, 0, 0);
+    lv_obj_remove_flag(c.fan, LV_OBJ_FLAG_CLICKABLE);
+  }
+  if (c.fan) {
+    if (spinning) {
+      lv_obj_remove_flag(c.fan, LV_OBJ_FLAG_HIDDEN);
+      lv_obj_set_pos(c.fan, right - kMarkSlot / 2 - kFanMark / 2, kMarkMidY - kFanMark / 2);
+      right -= kMarkSlot;
+      if (still) { c.fan_angle = 0; lv_obj_set_style_transform_rotation(c.fan, 0, 0); }
+    } else {
+      lv_obj_add_flag(c.fan, LV_OBJ_FLAG_HIDDEN);
+      c.fan_angle = 0;
+      lv_obj_set_style_transform_rotation(c.fan, 0, 0);
+    }
+  }
   if (cleaning && !c.ring) {
     c.ring = ui_box(box, 0, 0, kCardRingMin, kCardRingMin, K_SURF, LV_RADIUS_CIRCLE);
     lv_obj_set_style_bg_opa(c.ring, LV_OPA_TRANSP, 0);
@@ -243,17 +274,18 @@ void card_mark(int card) {
   }
   if (c.ring) {
     if (cleaning) {
+      c.ring_cx = right - kMarkSlot / 2;
       lv_obj_remove_flag(c.ring, LV_OBJ_FLAG_HIDDEN);
       card_ring_set(c, kCardRingStill);
       if (still) lv_obj_set_style_border_opa(c.ring, 150, 0);
     } else lv_obj_add_flag(c.ring, LV_OBJ_FLAG_HIDDEN);
   }
-  if (playing || cleaning) motion_wake();
+  if (playing || cleaning || spinning) motion_wake();
 }
 
 bool anything_moves() {
   for (const Tile& t : g_tiles) if (t.mo != hacore::TileMotion::None) return true;
-  for (const Card& c : g_cards) if (c.playing || c.cleaning) return true;
+  for (const Card& c : g_cards) if (c.playing || c.cleaning || c.spinning) return true;
   return false;
 }
 
@@ -272,6 +304,11 @@ void motion_tick(lv_timer_t* self) {
   if (g_paused || g_reduced) return;
   for (Card& c : g_cards) {
     if (c.playing) eq_move(c.eq, now, kMarkBottom);
+    if (c.spinning) {
+      c.fan_angle += 3600.0f * dt / c.fan_period;
+      if (c.fan_angle >= 3600) c.fan_angle -= 3600 * (int)(c.fan_angle / 3600);
+      lv_obj_set_style_transform_rotation(c.fan, (int)c.fan_angle, 0);
+    }
     if (c.cleaning) {
       const float p = (float)(now % (uint32_t)hacore::kRingMs) / hacore::kRingMs;
       card_ring_set(c, kCardRingMin + (int)((kCardRingMax - kCardRingMin) * (1 - (1 - p) * (1 - p))));
