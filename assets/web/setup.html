@@ -54,7 +54,15 @@ dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 16px}dt{font-wei
 <main>
 <header><h1 id="prod">Gundam Tab setup</h1><div class="pill" id="who">Panel</div></header>
 <div id="gate" aria-live="polite"></div>
-<div><div class="bar" aria-hidden="true"><i id="b1"></i><i id="b2"></i><i id="b3"></i><i id="b4"></i></div><div class="hint" id="stepname" style="margin-top:8px"></div></div>
+<section class="card" id="sl" hidden>
+<h2 tabindex="-1">Sign in with the PIN</h2>
+<p class="hint" style="margin:0;font-size:16px">The panel shows a 6-digit PIN: open Settings, then the Setup tab, and turn on Set up from a computer.</p>
+<div class="f"><label for="pin">PIN</label><input id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="6 digits" style="font-size:28px;letter-spacing:.2em"></div>
+<div aria-live="polite" id="lmsg"></div>
+<div class="nav"><button class="go" id="signin" type="button">Sign in</button></div>
+</section>
+
+<div id="stepbox"><div class="bar" aria-hidden="true"><i id="b1"></i><i id="b2"></i><i id="b3"></i><i id="b4"></i></div><div class="hint" id="stepname" style="margin-top:8px"></div></div>
 
 <section class="card" id="s1">
 <h2 tabindex="-1">Join your home Wi-Fi</h2>
@@ -148,6 +156,12 @@ var T={
  dim_invalid:["That dim time isn't valid","Pick one of the times in the list."],
  no_ha:["Test Home Assistant first","Go back to step 2 and test the connection."],
  changed_elsewhere:["Setup changed on another phone","The panel was set up from somewhere else while you worked. Reload this page to start from what is saved."],
+ wrong_pin:["That PIN isn't right","Check the PIN on the panel and try again."],
+ too_many_tries:["Set up from a computer turned itself off","Five wrong PINs turn it off. To try again, turn it on in the panel's Settings, on the Setup tab. It gives a new PIN."],
+ lan_off:["Set up from a computer is off","Turn it on in the panel's Settings, on the Setup tab, then enter the new PIN."],
+ pin_format:["The PIN is six digits","Type the six digits shown on the panel."],
+ login:["Your session ended","Sign in again with the PIN on the panel."],
+ lan_wifi:["The Wi-Fi can't be changed from here","Use Set up again on the panel for that."],
  no_profile:["There is no saved layout to keep","Choose your devices below instead."],
  save_failed:["The panel couldn't save","Try again. If it keeps happening, restart the panel."],
  newer_firmware:["The saved layout is from newer software","The panel leaves it alone. Update the panel's firmware, then run setup again."],
@@ -162,7 +176,9 @@ function err(el,code,h){var t=T[code]||T.other;var title=t[0];if(h&&code==="unre
 function api(method,path,body){
  var o={method:method,headers:{},cache:"no-store"};
  if(body!==undefined){o.body=JSON.stringify(body);o.headers["Content-Type"]="application/json"}
- return fetch(path,o).then(function(r){return r.json().then(function(j){return{status:r.status,json:j}})});
+ return fetch(path,o).then(function(r){return r.json().then(function(j){
+  if(st.lan&&r.status===401&&j.error==="login"&&path!=="/api/login")showLogin("login");   // the session ended: back to the PIN
+  return{status:r.status,json:j}})});
 }
 function show(n){
  st.step=n;
@@ -307,7 +323,7 @@ function save(){
  api("POST","/api/commit",body).then(function(r){
   if(r.json.ok){
    $("s4nav").hidden=true;
-   box($("fmsg"),"ok","Saved","The panel is restarting and starts in about 20 seconds. You can close this page and switch your phone back to its usual Wi-Fi.");return}
+   box($("fmsg"),"ok","Saved",st.lan?"The panel is restarting and starts in about 20 seconds. You can close this page.":"The panel is restarting and starts in about 20 seconds. You can close this page and switch your phone back to its usual Wi-Fi.");return}
   $("save").disabled=false;err($("fmsg"),r.json.error);
  }).catch(function(){$("save").disabled=false;err($("fmsg"),"unsure")});
 }
@@ -358,13 +374,51 @@ $("join").onclick=join;$("test").onclick=test;$("rescan").onclick=loadNets;
 $("n1").onclick=function(){show(2)};$("n2").onclick=function(){show(3);if(!st.listed)loadDevices()};
 $("n3").onclick=function(){summary();box($("fmsg"));$("save").disabled=false;show(4)};$("save").onclick=save;
 $("b_1").onclick=function(){show(1)};$("b_2").onclick=function(){show(2)};$("b_3").onclick=function(){show(3)};
+// ---- from a computer (LAN mode): the panel is already on the Wi-Fi, so the page asks for the PIN and goes straight to the devices ----
+var tick=null;
+function mmss(n){n=Math.max(0,n);return Math.floor(n/60)+":"+("0"+(n%60)).slice(-2)}
+function showLogin(code,detail){
+ if(tick){clearInterval(tick);tick=null}
+ for(var i=1;i<=4;i++)$("s"+i).hidden=true;
+ $("stepbox").hidden=true;$("sl").hidden=false;$("who").textContent="From a computer";
+ $("pin").disabled=false;$("signin").disabled=false;$("pin").value="";
+ if(code==="wrong_pin"){box($("lmsg"),"bad","That PIN isn't right",detail+" before it turns itself off.")}
+ else if(code)err($("lmsg"),code);else box($("lmsg"));
+ if(code==="too_many_tries"||code==="lan_off"){$("pin").disabled=true;$("signin").disabled=true}
+ else $("pin").focus();
+}
+function lanIn(secs){
+ $("sl").hidden=true;$("stepbox").hidden=false;
+ st.wifi=true;st.ha=true;
+ $("b_2").hidden=true;$("keep").style.display="none";   // no Wi-Fi or Home Assistant step here, and keeping the layout would change nothing
+ var left=secs;$("who").textContent="From a computer · "+mmss(left);
+ tick=setInterval(function(){left--;$("who").textContent="From a computer · "+mmss(left);if(left<=0)showLogin("lan_off")},1000);
+ st.listed=false;show(3);loadDevices();
+}
+function signIn(){
+ var p=$("pin").value.trim();
+ if(!/^[0-9]{6}$/.test(p)){err($("lmsg"),"pin_format");$("pin").focus();return}
+ $("signin").disabled=true;box($("lmsg"),"wait","Checking…");
+ api("POST","/api/login",{pin:p}).then(function(r){
+  var j=r.json;
+  if(j.ok)return api("GET","/api/state").then(function(s){lanIn(s.json.seconds_left||600)});
+  $("signin").disabled=false;
+  if(j.error==="wrong_pin")showLogin("wrong_pin",j.tries_left+(j.tries_left===1?" try is left":" tries are left"));
+  else showLogin(j.error);
+ }).catch(function(){$("signin").disabled=false;err($("lmsg"),"other")});
+}
+$("signin").onclick=signIn;
+$("pin").onkeydown=function(e){if(e.key==="Enter")signIn()};
+function start(){loadNets();show(1)}
 api("GET","/api/state").then(function(r){var j=r.json;if(j.product){$("prod").textContent=j.product+" setup";document.title=j.product+" setup"}
+ if(j.mode==="lan"){st.lan=true;if(j.signed_in)lanIn(j.seconds_left);else showLogin();return}
  $("who").textContent=j.name?"Panel "+j.name:"Panel";
  if(j.steps&&j.steps.wifi){   // opened again (another browser, a reload): the panel is already on the home network
   st.wifi=true;st.wname=j.wifi_name||"";$("n1").disabled=false;
   if(j.wifi_name){$("ssid").value=j.wifi_name;box($("jmsg"),"ok","Joined "+nm(j.wifi_name),"Continue, or join a different network.")}
- }}).catch(function(){});
-loadNets();show(1);
+ }
+ start();
+}).catch(function(){start()});
 </script>
 </body>
 </html>

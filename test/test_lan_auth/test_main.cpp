@@ -212,6 +212,19 @@ void test_the_state_says_whether_to_ask_for_the_pin_in_lan_mode_only() {
   TEST_ASSERT_TRUE(ap.find("signed_in") == std::string::npos);
 }
 
+void test_every_sign_in_code_has_wording_in_the_page() {
+  FILE* f = fopen("assets/web/setup.html", "rb");
+  TEST_ASSERT_NOT_NULL_MESSAGE(f, "run the tests from the project root");
+  std::string page;
+  char buf[4096];
+  size_t n;
+  while ((n = fread(buf, 1, sizeof buf, f)) > 0) page.append(buf, n);
+  fclose(f);
+  // what /api/login and the session check can answer, and the one the page has no step for
+  for (const char* code : {"wrong_pin", "too_many_tries", "lan_off", "pin_format", "login", "lan_wifi"})
+    TEST_ASSERT_TRUE_MESSAGE(page.find(std::string("\n ") + code + ":[") != std::string::npos, code);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_it_is_off_until_enabled);
@@ -229,5 +242,6 @@ int main() {
   RUN_TEST(test_which_calls_need_a_session);
   RUN_TEST(test_login_answers);
   RUN_TEST(test_the_state_says_whether_to_ask_for_the_pin_in_lan_mode_only);
+  RUN_TEST(test_every_sign_in_code_has_wording_in_the_page);
   return UNITY_END();
 }
