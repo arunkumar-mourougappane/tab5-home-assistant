@@ -235,6 +235,7 @@ into some motion; it is not those devices' real state), six seconds each, intern
 
 A room card with a playing speaker, home screen shown (`-DMOTION_LIVE -DMOTION_HOME`, real state): 217 ms busy in 5 s (4.3%); 12 ms (0.2%) with Reduced.
 Five card marks moving (`-DCARD_DEMO`, forced states: three rings and two sets of bars): 554 ms busy in 3 s (18%); 22 ms (0.7%) with Reduced.
+Seven card marks moving (forced states: two rings, three turning fans, two sets of bars): 868 ms busy in 3 s (29%); 22 ms (0.7%) with Reduced.
 
 The busy time is the refresh count times the average refresh time; the count includes empty refreshes that LVGL makes at 100 a second, so the
 average alone understates it. 16 moving tiles is the worst case, not a normal room: with three tiles moving the cost should be about a tenth of a core (scaled from the 16-tile figure, not measured).
