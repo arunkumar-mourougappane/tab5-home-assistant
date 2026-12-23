@@ -907,6 +907,27 @@ void loop() {
 #endif
       else if (phase == 5 && millis() > t) { Serial.printf("[alert] banner gone=%d dimmed=%d\n", (int)!banner_visible(), (int)g_dimmed); phase = 6; } }
 #endif
+#ifdef GLOW_DEMO   // debug build only: the first four lights of one room are forced on in four colours and brightnesses (not their real state); screens at 150 ms and 900 ms
+    { static int phase = 0, room = -1; static uint32_t t = 0;
+      static const int kColour[4] = {0xFF1414, 0x20E040, 0x3050FF, -1};
+      static const int kLevel[4] = {100, 40, 80, 60};
+      if (phase == 0 && g_client.status().live && millis() > 12000) {
+        for (size_t i = 0; i < g_profile.entities.size() && room < 0; i++) if (g_profile.entities[i].kind == Kind::Light && home_room_of((int)i) >= 0) room = home_room_of((int)i);
+        home_open_room(room);
+        phase = 1; t = millis() + 1500; }
+      else if (phase == 1 && millis() > t) {
+        int n = 0;
+        for (size_t i = 0; i < g_profile.entities.size() && n < 4; i++) {
+          if (g_profile.entities[i].kind != Kind::Light || home_room_of((int)i) != room) continue;
+          hacore::TileState ts; ts.available = true; ts.on = true; ts.level = kLevel[n]; ts.glow = kColour[n];
+          ts.text = "On · " + std::to_string(ts.level) + "%";
+          home_set_tile((int)i, ts); n++;
+        }
+        Serial.printf("[glow] forced %d lights\n", n);
+        phase = 2; t = millis() + 150; }
+      else if (phase == 2 && millis() > t) { live::dump_screen(); phase = 3; t = millis() + 900; }
+      else if (phase == 3 && millis() > t) { live::dump_screen(); phase = 4; } }
+#endif
 #ifdef AMBIENT_DEMO   // debug build only: open the status card, send the screen, press its Clock screen button's action, send the clock screen (real state, nothing sent to devices)
     { static int phase = 0; static uint32_t t = 0;
       if (phase == 0 && g_client.status().live && millis() > 12000) { home_open_status(); phase = 1; t = millis() + 900; }
