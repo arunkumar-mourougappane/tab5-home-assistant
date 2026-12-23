@@ -386,6 +386,16 @@ that change and the software-rotation figure no longer applies to the app.
   in screenshots from `-DALERT_FINGER -DALERT_SHOTS` (a door with a long name keeps the verb, "Back online" in mint, the refused sign-in in amber with "Tap to set up") and by the owner on the panel ("looks great"; the owner's words, not itemised).
   By finger on the demo build (`-DALERT_FINGER`, made-up banners, nothing sent): the owner tapped all four and "all of them work", including the refused-sign-in banner opening Settings on the Setup tab (not itemised further; Set up again was not pressed).
   Not checked: the notice after a real outage, a real door at 1 to 2 m, other languages.
+- **Picture behind the start-up screen** (2026-12-23). `tools/make_boot_art.py` turns a line-art PNG into `live/boot_art.h` (920 x 655, 117 KB run-length
+  coded, one byte per pixel: tint in the top two bits, ink in the low six; the header is in `.gitignore`, the code builds without it). `boot::begin()` draws
+  the frame, fades the picture in alone over 1 s (12 steps: 30 ms painting straight into the canvas buffer, about 60 ms pushing it) at 40% strength with
+  three tints, then draws the rest and starts the animation's clock. The picture is kept in a PSRAM canvas (the "plate", 1.2 MB, freed by `end()`), so
+  every place that cleared a rectangle to the flat colour now calls `bg_fill`, which puts the picture back, and text is drawn with no background box. The
+  expansion words type in regular, and when the animation is done `finish_words` sweeps them to white, drawn twice a pixel apart and ringed in 2 px of the
+  background colour (`animation_done` waits for it). Seen on the panel by screenshot (finished state, and the "No answer" card over the picture) and by
+  eye: the owner said it worked. The PSRAM gauge reads about 1.3 MB higher during boot (3.2 MB). Not checked: the sweep itself (a letter may flicker for a
+  frame), the card being dismissed and the words coming back, a failed plate allocation (it logs and draws flat), contrast of the thin lines
+  under the small grey text measured only by eye.
 - **Setup page wording after the UX-copy review** (2026-12-23). Eight changes in `assets/web/setup.html`: the lockout warning names
   its subject ("Computer setup turns off in 1 minute"); the PIN lockout says "turn it on again ... That gives a new PIN"; step 3 says
   "Home Assistant found these. All are ticked"; the left-out note reads "3 more were left out: hidden in Home Assistant, technical sensors

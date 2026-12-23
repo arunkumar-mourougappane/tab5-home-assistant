@@ -72,6 +72,11 @@ nothing useful when something fails. Mockup: the five start-up boards of the art
 
 - **The same HUD as the About easter egg** (section 9a): checks on the left, G, U, N, D, A and M in the centre, bars on the right, a progress
   bar and a status line at the bottom. Plain M5GFX drawing before LVGL starts, as the setup screens are, so it costs no LVGL memory.
+- **A picture behind it** (2026-12-23): a line-art Gundam head fades in alone for about a second, in dim gold (the V-fin and antennae), pale
+  blue (the face) and blue (the lower half), then the screen is drawn over it and the animation's clock starts. The words are typed in
+  regular; when the whole animation is done they sweep to white, heavier, with a ring of the background colour so the picture's lines pass
+  behind the letters. The picture lives in `live/boot_art.h`, made by `tools/make_boot_art.py`, and is **not in git** (the artwork is not
+  ours to publish): without the header the screen is flat, as before. Fonts and sizes are unchanged.
 - **Every row is a real stage and ticks when that stage finishes**: display, settings (the saved configuration), radio, Wi-Fi, Home
   Assistant, profile, devices. The stage in progress shows JOINING or CONNECTING (pulsing, not blinking). The animation does not depend on
   the stages: G, U, N, D, A and M (large, bold, saturated cyan) appear in the first second and the rest of each word types in on a fixed
