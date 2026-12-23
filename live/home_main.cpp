@@ -338,6 +338,7 @@ void settings_changed(const HomeSettings& s) {
 #endif
   g_profile.panel.dim_after_s = s.dim_after_s;
   g_profile.panel.brightness = s.brightness;
+  g_profile.panel.motion = s.reduced_motion ? "reduced" : "full";
   g_bright = s.brightness * 255 / 100;
   if (!g_dimmed) M5.Display.setBrightness(g_bright);   // the slider shows the change as it moves
 }
@@ -373,6 +374,7 @@ void on_settings() {
   now.start_clock = g_profile.panel.start == "clock";
   now.dim_after_s = g_profile.panel.dim_after_s;
   now.brightness = g_profile.panel.brightness;
+  now.reduced_motion = g_profile.panel.motion == "reduced";
   home_open_settings(now, SettingsHooks{settings_changed, settings_closed, on_lan_set, on_lan_get, on_setup_again});
 }
 const HomeHooks kHome = {on_tap, on_more, on_settings};
@@ -831,6 +833,39 @@ void loop() {
       else if (phase == 1 && millis() > t) { on_settings(); phase = 2; t = millis() + 1500; }
       else if (phase == 2 && millis() > t) { live::dump_screen(); home_settings_tab(1); live::lan::start(g_store); phase = 3; t = millis() + 2500; }
       else if (phase == 3 && millis() > t) { live::dump_screen(); phase = 4; } }
+#endif
+#ifdef MOTION_DEMO   // debug build only: every tile of the busiest room is forced into some motion (it is not that device's real state), and the cost is logged
+    { static int phase = 0, room = -1; static uint32_t t = 0, force_at = 0;
+      auto force = [&] {
+        int n = 0;
+        for (size_t i = 0; i < g_profile.entities.size(); i++) {
+          if (home_room_of((int)i) != room) continue;
+          hacore::TileState ts;
+          ts.available = true; ts.on = true; ts.text = "Demo";
+          const int k = n++ % 3;
+          ts.motion = k == 0 ? hacore::TileMotion::Equaliser : k == 1 ? hacore::TileMotion::Spin : hacore::TileMotion::Ring;
+          ts.period_ms = k == 1 ? 700 + 450 * (n % 5) : 1600;
+          home_set_tile((int)i, ts);
+        }
+      };
+      auto report = [](const char* what) {
+        const FrameStats& f = lv_port_stats();
+        const double n = f.frames ? (double)f.frames : 1.0;
+        Serial.printf("[motion] %-22s frames %4u  refresh avg %5.1f max %5.1f ms  render avg %5.1f ms  px/frame %6u  internal free %u KB\n", what, (unsigned)f.frames,
+                      f.refresh_us / n / 1000.0, f.max_refresh_us / 1000.0, (f.refresh_us - f.flush_us) / n / 1000.0, (unsigned)(f.pixels / (f.frames ? f.frames : 1)),
+                      (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+      };
+      if (phase == 0 && g_client.status().live) {
+        int count = 0;
+        for (int c = 0; c < home_rooms(); c++) { int n = 0; for (size_t i = 0; i < g_profile.entities.size(); i++) if (home_room_of((int)i) == c) n++; if (n > count) { count = n; room = c; } }
+        Serial.printf("[motion] room %d has %d tiles\n", room, count);
+        phase = 1; t = millis() + 4000;
+      } else if (phase == 1 && millis() > t) { home_open_room(room); phase = 2; t = millis() + 1500; force_at = 0; }
+      else if (phase == 2 && millis() > t) { force(); lv_port_stats_reset(); phase = 3; t = millis() + 6000; }
+      else if (phase == 3) { if (millis() > force_at) { force(); force_at = millis() + 700; } if (millis() > t) { report("full motion"); live::dump_screen(); home_set_motion(true); lv_port_stats_reset(); phase = 4; t = millis() + 3000; } }
+      else if (phase == 4 && millis() > t) { report("reduced (still)"); live::dump_screen(); home_set_motion(false); lv_port_stats_reset(); phase = 5; t = millis() + 4000; }
+      else if (phase == 5 && millis() > t) { report("full again"); clock_show(); lv_port_stats_reset(); phase = 6; t = millis() + 4000; }
+      else if (phase == 6 && millis() > t) { report("under the clock"); clock_hide(); phase = 7; } }
 #endif
     if (live::lan::poll()) { Serial.println("[lan] committed from a computer: restarting"); ESP.restart(); }
     apply(false);

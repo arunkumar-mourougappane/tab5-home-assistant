@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "clock.h"
 #include "ui.h"
 
 namespace {
@@ -18,6 +19,11 @@ constexpr int kPaneH = 720 - 96 - 88;   // the tall sheet's body (sheet_tall)
 struct Tile {
   lv_obj_t *box, *icon, *name, *state, *bar, *more;
   int entity;
+  lv_obj_t *eq[3], *ring;   // the equaliser's bars and the vacuum's ring, made the first time they are needed
+  hacore::TileMotion mo;     // what is showing now
+  int period;
+  bool still;                // the still version (reduced motion, or the clock screen is over it)
+  float angle;               // a fan icon's turn, in tenths of a degree
 };
 struct Card {
   int room;               // index into Profile::rooms
@@ -102,6 +108,118 @@ void update_card(int card) {
   lv_obj_set_style_text_color(c.summary, on > 0 ? K_TEXT : K_DIM, 0);
 }
 
+// ---- tile motion (03-ux-spec.md section 5) --------------------------------------------------------------------------------------
+// Media playing: three bars. A fan that is on: the icon turns, faster at a higher speed. A vacuum cleaning: a ring grows from the icon.
+// One 30 fps timer moves all of it (LVGL's own animation timer runs at the display's 100 fps: with 16 tiles moving that kept the
+// drawing core about 75% busy; this is about a third of that). Reduced motion (Settings) and the clock screen over the tiles show the
+// same things standing still, so the state is never lost.
+bool g_reduced = false, g_paused = false;
+lv_timer_t* g_motion_timer;
+uint32_t g_motion_last;
+constexpr uint32_t kMotionMs = 33;
+constexpr int kEqX = 76, kEqBottom = 50, kEqW = 8, kEqGap = 6, kEqMin = 8, kEqMax = 36;
+constexpr int kRingCx = 40, kRingCy = 30, kRingMin = 44, kRingMax = 60;
+constexpr uint32_t kEqMs[3] = {700, 500, 900};   // 0.5 to 0.9 s a beat
+
+void eq_set(lv_obj_t* b, int h) {
+  if (lv_obj_get_height(b) == h) return;
+  lv_obj_set_height(b, h);
+  lv_obj_set_y(b, kEqBottom - h);
+}
+void ring_set(lv_obj_t* r, int d) {
+  if (lv_obj_get_width(r) != d) {
+    lv_obj_set_size(r, d, d);
+    lv_obj_set_pos(r, kRingCx - d / 2, kRingCy - d / 2);
+  }
+  lv_obj_set_style_border_opa(r, (lv_opa_t)(230 * (kRingMax - d) / (kRingMax - kRingMin)), 0);   // fades as it grows
+}
+
+void motion_hide(Tile& t) {
+  for (lv_obj_t* b : t.eq) if (b) lv_obj_add_flag(b, LV_OBJ_FLAG_HIDDEN);
+  if (t.ring) lv_obj_add_flag(t.ring, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_set_style_transform_rotation(t.icon, 0, 0);
+  t.angle = 0;
+}
+
+// What a tile should be doing has changed (or the setting or the clock screen did): show the right objects and, for the still version, their poses.
+void motion_apply(Tile& t) {
+  const hacore::TileState& s = g_states[t.entity];
+  const hacore::TileMotion want = s.available ? s.motion : hacore::TileMotion::None;
+  const bool still = g_reduced || g_paused;
+  if (want == t.mo && s.period_ms == t.period && still == t.still) return;
+  if (want != t.mo || still != t.still) motion_hide(t);
+  t.mo = want;
+  t.period = s.period_ms;
+  t.still = still;
+  const lv_color_t c = accent(g_profile.entities[t.entity].kind);
+  switch (want) {
+    case hacore::TileMotion::Equaliser: {
+      static const int kStill[3] = {16, 32, 22};
+      for (int i = 0; i < 3; i++) {
+        if (!t.eq[i]) {
+          t.eq[i] = ui_box(t.box, kEqX + i * (kEqW + kEqGap), kEqBottom - kEqMin, kEqW, kEqMin, c, 3);
+          lv_obj_remove_flag(t.eq[i], LV_OBJ_FLAG_CLICKABLE);
+        }
+        lv_obj_remove_flag(t.eq[i], LV_OBJ_FLAG_HIDDEN);
+        eq_set(t.eq[i], kStill[i]);
+      }
+      break;
+    }
+    case hacore::TileMotion::Ring:
+      if (!t.ring) {
+        t.ring = ui_box(t.box, 0, 0, kRingMin, kRingMin, K_SURF, LV_RADIUS_CIRCLE);
+        lv_obj_set_style_bg_opa(t.ring, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_border_width(t.ring, 3, 0);
+        lv_obj_set_style_border_color(t.ring, c, 0);
+        lv_obj_remove_flag(t.ring, LV_OBJ_FLAG_CLICKABLE);
+      }
+      lv_obj_remove_flag(t.ring, LV_OBJ_FLAG_HIDDEN);
+      ring_set(t.ring, 54);
+      if (still) lv_obj_set_style_border_opa(t.ring, 150, 0);
+      break;
+    case hacore::TileMotion::Spin:   // the turning is the timer's; still, the icon stays upright
+    case hacore::TileMotion::None: break;
+  }
+}
+
+float smooth(float x) { return x * x * (3 - 2 * x); }
+
+// Every 33 ms: move what is moving. The clock screen over the tiles pauses everything (nothing under it needs drawing).
+void motion_tick(lv_timer_t*) {
+  const bool covered = clock_visible();
+  const uint32_t now = lv_tick_get(), dt = now - g_motion_last;
+  g_motion_last = now;
+  if (covered != g_paused) {
+    g_paused = covered;
+    for (Tile& t : g_tiles) motion_apply(t);
+  }
+  if (g_paused || g_reduced) return;
+  for (Tile& t : g_tiles) {
+    switch (t.mo) {
+      case hacore::TileMotion::Equaliser:
+        for (int i = 0; i < 3; i++) {
+          const uint32_t d = kEqMs[i];
+          float p = (float)((now + (i == 1 ? d : 0)) % (2 * d)) / d;   // up for one beat, down for one; the middle bar is half a cycle behind
+          if (p > 1) p = 2 - p;
+          eq_set(t.eq[i], kEqMin + (int)((kEqMax - kEqMin) * smooth(p)));
+        }
+        break;
+      case hacore::TileMotion::Spin:
+        t.angle += 3600.0f * dt / (t.period > 0 ? t.period : hacore::kSpinUnknownMs);
+        if (t.angle >= 3600) t.angle -= 3600 * (int)(t.angle / 3600);
+        lv_obj_set_style_transform_rotation(t.icon, (int)t.angle, 0);
+        break;
+      case hacore::TileMotion::Ring: {
+        const uint32_t per = t.period > 0 ? (uint32_t)t.period : (uint32_t)hacore::kRingMs;
+        const float p = (float)(now % per) / per;
+        ring_set(t.ring, kRingMin + (int)((kRingMax - kRingMin) * (1 - (1 - p) * (1 - p))));   // eases out: fast at first, then slows as it fades
+        break;
+      }
+      case hacore::TileMotion::None: break;
+    }
+  }
+}
+
 // ---- tiles ------------------------------------------------------------------------------------------------------------
 void style(Tile& t) {
   const hacore::ProfileEntity& e = g_profile.entities[t.entity];
@@ -121,6 +239,7 @@ void style(Tile& t) {
     else lv_obj_add_flag(t.bar, LV_OBJ_FLAG_HIDDEN);
     lv_obj_set_style_bg_color(t.bar, a, 0);
   }
+  motion_apply(t);
 }
 
 // A tap that would send a command says so when offline; a tap that opens a sheet is allowed (the sheet shows the last known state).
@@ -136,6 +255,7 @@ int section_of(const hacore::ProfileEntity& e) { return e.kind == hacore::Kind::
 
 void build_tiles(lv_obj_t* parent, int card) {
   g_tiles.clear();
+  g_paused = clock_visible();
   const std::string& rid = g_profile.rooms[g_cards[card].room].id;
   // Three sections, in this order: the room's own group (all its lights at once), its devices, its scenes.
   static const char* const kSection[] = {"Room", "Devices", "Scenes"};
@@ -188,6 +308,7 @@ void build_tiles(lv_obj_t* parent, int card) {
     style(g_tiles.back());
    }
   }
+  if (!g_motion_timer) { g_motion_last = lv_tick_get(); g_motion_timer = lv_timer_create(motion_tick, kMotionMs, nullptr); }
 }
 
 // ---- page arrow for a scrolling grid: a 72 px button that pages down, and back to the top at the end ------------------------
@@ -235,6 +356,7 @@ lv_obj_t* make_veil(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t c) 
 void modal_destroy(void*) {
   if (!g_modal) return;
   g_tiles.clear();
+  if (g_motion_timer) { lv_timer_delete(g_motion_timer); g_motion_timer = nullptr; }
   g_room_veil = nullptr;
   sheet_destroy(g_modal);
   g_modal = nullptr;
@@ -346,6 +468,7 @@ void settings_destroy(void*) {
 void settings_closed(Sheet*) { lv_async_call(settings_destroy, nullptr); }
 void settings_changed() { if (g_shk.changed) g_shk.changed(g_sv); }
 void start_cb(int idx, bool, void*) { g_sv.start_clock = idx == 1; settings_changed(); }
+void motion_cb(int idx, bool, void*) { g_sv.reduced_motion = idx == 1; home_set_motion(g_sv.reduced_motion); settings_changed(); }
 void dim_cb(int idx, bool, void*) { if (idx >= 0 && idx < 5) { g_sv.dim_after_s = kDimChoices[idx]; settings_changed(); } }
 void bright_cb(lv_event_t* e) {
   lv_obj_t* s = lv_event_get_target_obj(e);
@@ -527,6 +650,7 @@ void home_show(lv_obj_t* root, const hacore::Profile& profile, const HomeHooks& 
   g_root = root;
   g_profile = profile;
   g_hk = hooks;
+  g_reduced = g_profile.panel.motion == "reduced";
   g_states.assign(g_profile.entities.size(), hacore::TileState{});
   for (hacore::TileState& s : g_states) s.text = "Waiting for data";
   g_card_of.assign(g_profile.entities.size(), -1);
@@ -633,6 +757,11 @@ bool home_room_open() { return g_modal != nullptr; }
 int home_rooms() { return (int)g_cards.size(); }
 int home_room_of(int entity) { return entity >= 0 && entity < (int)g_card_of.size() ? g_card_of[entity] : -1; }
 
+void home_set_motion(bool reduced) {
+  g_reduced = reduced;
+  for (Tile& t : g_tiles) motion_apply(t);
+}
+
 void home_set_tile(int entity, const hacore::TileState& state) {
   if (entity < 0 || entity >= (int)g_states.size()) return;
   g_states[entity] = state;
@@ -676,6 +805,13 @@ void home_open_settings(const HomeSettings& now, const SettingsHooks& hooks) {
   GroupSpec b;
   b.x = 32; b.y = 212; b.w = 1216; b.cols = 5; b.bh = 80; b.gx = 12; b.accent = K_SKY; b.radius = 16; b.font = &tab5_inter_b_26;
   ui_group(p, dim, 5, sel, b, dim_cb, nullptr);
+
+  ui_label(p, "Motion", &tab5_inter_b_32, K_DIM, 648, 12);
+  static const Item mot[2] = {{"Full", nullptr, nullptr}, {"Reduced", nullptr, nullptr}};
+  GroupSpec m;
+  m.x = 648; m.y = 60; m.w = 600; m.cols = 2; m.bh = 80; m.gx = 12; m.accent = K_SKY; m.radius = 16; m.font = &tab5_inter_b_26;
+  ui_group(p, mot, 2, now.reduced_motion ? 1 : 0, m, motion_cb, nullptr);
+  ui_label(p, "Reduced: playing media, fans and vacuums stay still", &tab5_inter_m_22, K_DIM, 648, 146);
 
   g_bright_slider = ui_lslider(p, 32, 328, 1216, "Brightness", 10, 100, std::clamp(now.brightness, 10, 100), K_SKY, nullptr, bright_cb, nullptr);
   lv_obj_send_event(g_bright_slider, LV_EVENT_VALUE_CHANGED, nullptr);

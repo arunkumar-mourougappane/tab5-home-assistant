@@ -38,6 +38,7 @@ bool home_room_open();
 int home_room_of(int entity);         // card index of an entity's room, -1 when it has none on screen
 void home_open_status();                // as a tap on the ribbon's symbols does
 void home_close_status();
+void home_set_motion(bool reduced);   // tile motion on or off; open tiles follow at once
 
 // The settings sheet: which screen the panel starts on, when it dims, and how bright it is. Every change goes to `changed` at
 // once (so the brightness can follow the slider); `closed` runs after the sheet is gone, which is when to save.
@@ -45,6 +46,7 @@ struct HomeSettings {
   bool start_clock = false;   // start on the clock screen instead of the home screen
   int dim_after_s = 60;       // 30, 60, 120, 300 or 600 are the choices; another saved value shows no choice selected
   int brightness = 80;        // percent, 10 to 100
+  bool reduced_motion = false;   // playing media, fans and vacuums stay still on their tiles
 };
 // What the "Set up from a computer" card shows. The owner fills it; this file knows nothing of the server behind it.
 struct LanInfo {
