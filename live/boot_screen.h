@@ -9,6 +9,11 @@
 // Every drawing call takes one lock, so the two never draw at the same time. Rows, bars and the bottom line are drawn into an off-screen
 // canvas and pushed in one piece, and the typed words are only ever added to, so nothing flickers.
 //
+// Behind everything there can be a picture (live/boot_art.h, made by tools/make_boot_art.py; not in git). begin() fades it in alone over a
+// second, then the rest is drawn over it and the animation's clock starts. The picture is kept in a canvas (the "plate") so that anything
+// that clears a rectangle puts the picture back (bg_fill) instead of a flat colour, and text is drawn without a background box. With no
+// boot_art.h the screen is as it was: flat.
+//
 // begin() starts the task and end() stops it; end() must be called before anything else draws (LVGL, the setup mode). Serial lines start
 // with [boot]; no name, address or token is printed.
 #include <Arduino.h>
@@ -25,6 +30,12 @@
 #include <vector>
 
 #include "screen_dump.h"
+#if defined(__has_include)
+#if __has_include("boot_art.h")
+#include "boot_art.h"
+#define BOOT_ART 1
+#endif
+#endif
 
 namespace live {
 namespace boot {
@@ -47,10 +58,19 @@ inline constexpr const char* kInitials = "GUNDAM";
 inline constexpr uint32_t kInitialAt = 300, kInitialGap = 140, kLettersAt = 1300, kLetterGap = 45;
 inline constexpr int kInitialX = 520;
 // Layout (px). Text is 24 px or more (the project's floor is 22): the longest row, HOME ASSISTANT then CONNECTING, is 400 px wide.
+inline constexpr uint32_t kWord = 0xFFFFFF;   // the expansion words: white
+inline constexpr int kRing = 2;               // px of background colour around each of their letters
 inline constexpr int kRowX = 56, kRowW = 440, kRowH = 36, kRowPitch = 40, kRowTop = 118;
 inline constexpr uint32_t kPulseMs = 5000;   // a pulse that runs longer than 5 s needs a way to stop it (WCAG 2.2.2); the row just stays lit
 inline constexpr int kBarX = 930, kBarW = 290, kBarTrack = 280;
 inline constexpr int kCardX = 506, kCardW = 412, kBtnH = 72;   // 72 px is the project's touch floor (6.2 mm)
+#ifdef BOOT_ART
+// The picture: centred, fades in over kArtFadeMs (nothing else on the screen but the frame), at kArtPeak percent of each tint's strength.
+inline constexpr int kArtW = boot_art::kW, kArtH = boot_art::kH, kArtX = (1280 - kArtW) / 2, kArtY = (720 - kArtH) / 2;
+inline constexpr uint32_t kArtFadeMs = 1000;
+inline constexpr int kArtPeak = 40;
+inline constexpr uint32_t kArtTint[3] = {0x8FB8E8, 0xE0A830, 0x3A78D0};   // face, V-fin and antennae, lower half (made by the converter)
+#endif
 
 struct Ui {
   std::string label[kRows], detail[kRows];
@@ -62,6 +82,7 @@ struct Ui {
   int letters[6] = {};       // letters of each word drawn after its initial
   int letters_total = 0;
   bool dimmed = false;
+  bool finished = false;     // the words have been made white and heavy
   std::string line, hint;
   uint32_t line_color = kCyan;
   // bars on the right: what is drawn, to push only what changed
@@ -81,6 +102,7 @@ struct Ui {
   SemaphoreHandle_t lock = nullptr;
   TaskHandle_t task = nullptr;
   volatile bool stop = false, stopped = true;
+  M5Canvas *plate = nullptr;   // the picture, when there is one
   M5Canvas *row_cv = nullptr, *bar_cv = nullptr, *bot_cv = nullptr;   // each exactly the size of what it draws: pushSprite sends all of it
   bool ready() const { return row_cv && bar_cv && bot_cv; }
 };
@@ -96,11 +118,23 @@ inline uint32_t text_bg = kBg;   // behind the letters; the card sets its own
 inline void text(lgfx::LGFXBase& d, int x, int y, const char* s, const lgfx::IFont* f, uint32_t c, lgfx::textdatum_t datum = lgfx::top_left) {
   d.setFont(f);
   d.setTextDatum(datum);
-  d.setTextColor(c, text_bg);
+  if (text_bg == kBg) d.setTextColor(c); else d.setTextColor(c, text_bg);   // on the background: no box, the picture shows through
   d.drawString(s, x, y);
   d.setTextDatum(lgfx::top_left);
 }
 inline void text(int x, int y, const char* s, const lgfx::IFont* f, uint32_t c, lgfx::textdatum_t datum = lgfx::top_left) { text(M5.Display, x, y, s, f, c, datum); }
+
+// Paints the background over (x, y, w, h) of d, whose own (0, 0) is the screen's (ox, oy): flat, then the picture's part of it.
+inline void bg_fill(lgfx::LovyanGFX& d, int ox, int oy, int x, int y, int w, int h) {
+  d.fillRect(x, y, w, h, kBg);
+#ifdef BOOT_ART
+  if (!g.plate) return;
+  if (ox + x + w <= kArtX || ox + x >= kArtX + kArtW || oy + y + h <= kArtY || oy + y >= kArtY + kArtH) return;
+  d.setClipRect(x, y, w, h);
+  g.plate->pushSprite(&d, kArtX - ox, kArtY - oy);
+  d.clearClipRect();
+#endif
+}
 
 inline std::string cut(const std::string& s, size_t n = 24) { return s.size() > n ? s.substr(0, n - 1) + "..." : s; }
 
@@ -121,6 +155,9 @@ inline void draw_frame() {
     d.fillRect(vx, y, 4, 46, kCyan);
     d.fillRect(x, hy, 46, 4, kCyan);
   }
+}
+
+inline void draw_header() {
   text(64, 46, "GUNDAM TAB OS   /   START-UP", &fonts::DejaVu24, kMuted);
   text(1216, 46, "v0.3.0", &fonts::DejaVu24, kMuted, lgfx::top_right);
 }
@@ -129,7 +166,7 @@ inline void draw_frame() {
 inline void draw_row(int i) {
   const State s = g.state[i];
   M5Canvas& c = *g.row_cv;
-  c.fillRect(0, 0, kRowW, kRowH, kBg);
+  bg_fill(c, kRowX, row_y(i) - 4, 0, 0, kRowW, kRowH);
   if (s != State::Hidden) {
     text(c, 8, 4, g.label[i].c_str(), &fonts::DejaVu24, kDim);
     uint32_t col = kOk;
@@ -170,7 +207,7 @@ inline void draw_bars(bool force = false) {
     if (!force && pct[i] == g.bar_pct[i] && !strcmp(val[i], g.bar_val[i])) continue;
     g.bar_pct[i] = pct[i];
     strcpy(g.bar_val[i], val[i]);
-    c.fillRect(0, 0, kBarW, 56, kBg);
+    bg_fill(c, kBarX, 114 + i * 70, 0, 0, kBarW, 56);
     text(c, 6, 4, names[i], &fonts::DejaVu24, kDim);
     text(c, kBarW - 4, 4, val[i], &fonts::DejaVu24, kDim, lgfx::top_right);
     c.fillRect(6, 36, kBarTrack, 12, kTrack);
@@ -183,7 +220,7 @@ inline void draw_bottom() {
   int done = 0;
   for (int i = 0; i < kRows; i++) if (g.state[i] == State::Ok || g.state[i] == State::Skipped) done++;
   M5Canvas& c = *g.bot_cv;
-  c.fillRect(0, 0, 1168, 90, kBg);
+  bg_fill(c, 56, 606, 0, 0, 1168, 90);
   c.fillRect(8, 16, 1152, 10, kTrack);
   c.fillRect(8, 16, 1152 * done / kRows, 10, kCyan);
   text(c, 8, 42, g.line.c_str(), &fonts::DejaVu24, g.line_color);
@@ -214,30 +251,52 @@ inline void draw_initial(int r) {
   d.setTextDatum(lgfx::top_left);
 }
 
-// Letters [from, to) of word r (after its initial), each at the width of what precedes it.
-inline void draw_letters(int r, int from, int to) {
+// Letters [from, to) of word r (after its initial), each at the width of what precedes it. They are typed in regular. Once the animation is
+// done (`final`, see finish_words) they are white and heavier, like the initials (the same glyph a pixel apart), and ringed in the background
+// colour, so the picture's lines pass behind the letters instead of through them. A ring can nick the letter before it, so that one is
+// drawn again.
+inline void draw_letters(int r, int from, int to, bool final = false) {
   auto& d = M5.Display;
   const char* w = kWords[r] + 1;
   const int x0 = word_x(r);
   d.setFont(&fonts::DejaVu40);
   d.setTextDatum(lgfx::baseline_left);
-  d.setTextColor(g.dimmed ? kLetterDim : kText, kBg);
-  for (int k = from; k < to; k++) {
+  auto put = [&](int k, uint32_t col, int dx, int dy) {
     const std::string pre(w, (size_t)k);
     const char ch[2] = {w[k], 0};
-    d.drawString(ch, x0 + d.textWidth(pre.c_str()), baseline(r));
+    d.setTextColor(col);   // no background box
+    d.drawString(ch, x0 + d.textWidth(pre.c_str()) + dx, baseline(r) + dy);
+  };
+  if (!final) {
+    for (int k = from; k < to; k++) put(k, g.dimmed ? kLetterDim : kText, 0, 0);
+  } else {
+    const uint32_t fg = g.dimmed ? kLetterDim : kWord;
+    auto heavy = [&](int k) { for (int dy = 0; dy < 2; dy++) for (int dx = 0; dx < 2; dx++) put(k, fg, dx, dy); };
+    for (int k = from; k < to; k++) {
+      for (int dy = -kRing; dy <= 1 + kRing; dy++)
+        for (int dx = -kRing; dx <= 1 + kRing; dx++)
+          if (dx < 0 || dx > 1 || dy < 0 || dy > 1) put(k, kBg, dx, dy);
+      if (k > 0) heavy(k - 1);
+      heavy(k);
+    }
   }
   d.setTextDatum(lgfx::top_left);
 }
 
 // Everything drawn so far, again (the colours changed: a card is up, or gone).
 inline void redraw_words() {
-  M5.Display.fillRect(kInitialX - 10, 96, 390, 500, kBg);
+  bg_fill(M5.Display, 0, 0, kInitialX - 10, 96, 390, 500);
   for (int r = 0; r < g.initials; r++) draw_initial(r);
-  for (int r = 0; r < 6; r++) draw_letters(r, 0, g.letters[r]);
+  for (int r = 0; r < 6; r++) draw_letters(r, 0, g.letters[r], g.finished);
 }
 
-inline bool animation_done() { return g.initials >= 6 && g.letters_total >= 42; }
+// The last step of the animation: every word, in order, becomes white and heavy (a quick sweep down the list).
+inline void finish_words() {
+  for (int r = 0; r < 6; r++) draw_letters(r, 0, (int)strlen(kWords[r]) - 1, true);
+  g.finished = true;
+}
+
+inline bool animation_done() { return g.initials >= 6 && g.letters_total >= 42 && g.finished; }
 
 #ifdef BOOT_SHOT_MS
 inline void shot() {
@@ -269,6 +328,7 @@ inline void tick() {
       g.letters_total++;
     }
   }
+  if (!g.finished && g.initials >= 6 && g.letters_total >= 42) finish_words();
   if (now - g.last_pulse >= 500) {
     g.last_pulse = now;
     g.pulse_on = !g.pulse_on;
@@ -294,6 +354,67 @@ inline void task_main(void*) {
   vTaskDelete(nullptr);
 }
 
+// ---- the picture ---------------------------------------------------------------------------------------------------------------------
+#ifdef BOOT_ART
+inline uint32_t mix(uint32_t bg, uint32_t fg, int pct256) {   // fg over bg, pct256 of 256
+  uint32_t out = 0;
+  for (int sh = 16; sh >= 0; sh -= 8) {
+    const int b = (bg >> sh) & 255, f = (fg >> sh) & 255;
+    out |= (uint32_t)(b + (f - b) * pct256 / 256) << sh;
+  }
+  return out;
+}
+
+// The picture into the plate at `level` (0 to 255 of its peak strength), straight from the run-length coded bytes into the canvas's own
+// memory (16-bit canvases keep each pixel byte-swapped, so the table does too).
+inline void art_paint(int level) {
+  static uint16_t lut[256];
+  for (int v = 0; v < 256; v++) {
+    uint32_t c = kBg;
+    if (v) {
+      const int ink = v & 63;   // 1 to 63
+      c = mix(kBg, kArtTint[(v >> 6) % 3], ink * 256 / 63 * kArtPeak / 100 * level / 255);
+    }
+    const uint16_t p = (uint16_t)(((c >> 8) & 0xF800) | ((c >> 5) & 0x07E0) | ((c >> 3) & 0x001F));
+    lut[v] = (uint16_t)((p >> 8) | (p << 8));
+  }
+  uint16_t* out = (uint16_t*)g.plate->getBuffer();
+  uint16_t* const end = out + (size_t)kArtW * kArtH;
+  for (size_t i = 0; i < sizeof(boot_art::kRle) && out < end; i++) {
+    const uint8_t v = boot_art::kRle[i];
+    if (v == 0) {
+      size_t n = boot_art::kRle[++i];
+      while (n-- && out < end) *out++ = lut[0];
+    } else {
+      *out++ = lut[v];
+    }
+  }
+}
+
+// Fades the picture in with nothing else on the screen. Ends with a pass at full strength, so the plate holds the finished picture.
+inline void art_fade_in() {
+  static M5Canvas plate(&M5.Display);
+  plate.setColorDepth(16);
+  plate.setPsram(true);
+  if (!plate.createSprite(kArtW, kArtH)) { Serial.println("[boot] no memory for the picture; start-up is drawn flat"); return; }
+  g.plate = &plate;
+  const uint32_t t0 = millis();
+  int steps = 0;
+  uint32_t paint_ms = 0;
+  for (;;) {
+    const uint32_t el = millis() - t0;
+    const float a = std::min(1.0f, (float)el / kArtFadeMs), e = 1.0f - (1.0f - a) * (1.0f - a) * (1.0f - a);   // ease out
+    const uint32_t p0 = millis();
+    art_paint(el >= kArtFadeMs ? 255 : (int)(255 * e));
+    paint_ms += millis() - p0;
+    plate.pushSprite(&M5.Display, kArtX, kArtY);
+    steps++;
+    if (el >= kArtFadeMs) break;
+  }
+  Serial.printf("[boot] picture faded in over %u ms, %d steps, %u ms of it painting\n", (unsigned)(millis() - t0), steps, (unsigned)paint_ms);
+}
+#endif
+
 // ---- the interface ---------------------------------------------------------------------------------------------------------------------
 inline void begin() {
   g = Ui();
@@ -306,9 +427,13 @@ inline void begin() {
   g.row_cv = &row; g.bar_cv = &bar; g.bot_cv = &bot;
   static const char* labels[kRows] = {"DISPLAY 1280x720", "STORAGE", "SETTINGS", "RADIO 2.4 GHZ", "WI-FI", "HOME ASSISTANT", "PROFILE", "DEVICES"};
   for (int i = 0; i < kRows; i++) g.label[i] = labels[i];
-  g.t0 = millis();
   g.line = "STARTING";
   draw_frame();
+#ifdef BOOT_ART
+  art_fade_in();
+#endif
+  draw_header();
+  g.t0 = millis();   // the animation's clock starts when the picture is in
   { Lock lk; draw_bars(true); draw_bottom(); }
   g.stop = false;
   g.stopped = false;
@@ -322,7 +447,7 @@ inline void end() {
   for (int i = 0; i < 100 && !g.stopped; i++) delay(10);
   g.task = nullptr;
   Lock lk;
-  for (M5Canvas** c : {&g.row_cv, &g.bar_cv, &g.bot_cv}) if (*c) { (*c)->deleteSprite(); *c = nullptr; }
+  for (M5Canvas** c : {&g.row_cv, &g.bar_cv, &g.bot_cv, &g.plate}) if (*c) { (*c)->deleteSprite(); *c = nullptr; }
 }
 
 inline void set(Row r, State s, const std::string& detail = "", const std::string& label = "") {
@@ -432,8 +557,8 @@ inline Action wait_card(Card kind, const std::string& name_in, bool (*done_now)(
     d.drawRect(x + 1, y + 1, w - 2, h - 2, color);
     for (int r = 0; r < 6; r++) {   // a word behind the card that the card's top or bottom edge would cut is cleared: half a word looks like a fault
       const int top = baseline(r) - 58, bot = baseline(r) + 8;
-      if (y > top && y < bot) d.fillRect(kInitialX - 10, top, 390, y - top, kBg);
-      if (y + h > top && y + h < bot) d.fillRect(kInitialX - 10, y + h, 390, bot - (y + h), kBg);
+      if (y > top && y < bot) bg_fill(d, 0, 0, kInitialX - 10, top, 390, y - top);
+      if (y + h > top && y + h < bot) bg_fill(d, 0, 0, kInitialX - 10, y + h, 390, bot - (y + h));
     }
     int cy = y + 26;
     for (const std::string& l : tl) { text(x + pad, cy, l.c_str(), &fonts::DejaVu24, color); text(x + pad + 1, cy, l.c_str(), &fonts::DejaVu24, color); cy += 31; }
@@ -492,7 +617,7 @@ inline Action wait_card(Card kind, const std::string& name_in, bool (*done_now)(
   Lock lk;
   g.card_up = false;
   g.dimmed = false;
-  d.fillRect(g.card_box[0], g.card_box[1], g.card_box[2], g.card_box[3], kBg);   // the card goes; the words come back in their colours
+  bg_fill(d, 0, 0, g.card_box[0], g.card_box[1], g.card_box[2], g.card_box[3]);   // the card goes; the words come back in their colours
   redraw_words();
   return result;
 }

@@ -3,8 +3,9 @@
    tools/make_boot_art.py picture.png [--width 920] [--preview out.png]
 
 The picture is read as ink: alpha for an image with alpha, else how dark it is. It is cropped to the ink, scaled to --width (area
-average, so thin lines stay even) and stored as one byte per pixel (0 none, 255 full ink), run-length coded: a 0 byte is followed by
-the number of zeros (1 to 255), any other byte stands for itself. The firmware tints it, so the file holds no colour.
+average, so thin lines stay even) and stored as one byte per pixel, run-length coded: a 0 byte is followed by the number of zeros
+(1 to 255), any other byte stands for itself. A byte is (tint << 6) | ink, ink 1 to 63 (0 is no ink). The tint (0 face, 1 V-fin and
+antennae, 2 lower half) is a guess from where the pixel is on this particular head; the firmware owns the colours.
 Pure Python, no packages. Neither the picture nor live/boot_art.h is kept in git (the artwork is not ours); without the header the start-up
 screen has no picture."""
 import argparse, struct, sys, zlib
@@ -84,6 +85,23 @@ def scale(w, h, ink, nw):
     return nw, nh, out
 
 
+def tint_of(x, y, w, h):
+    """0 face, 1 the V-fin blades and the two tall antennae, 2 the lower half. Geometry of the 1024-wide original."""
+    X, Y = x * 1024 / w, y * 1024 / w
+    for cx in (X, 1024 - X):
+        if cx < 500 and abs(Y - (75 + 0.755 * cx)) < 70: return 1
+        if 330 < cx < 450 and Y < 400 and abs(cx - (355 + 0.19 * Y)) < 22: return 1
+    return 2 if y > h * 0.62 else 0
+
+
+def pack(ink, w, h):
+    out = []
+    for y, r in enumerate(ink):
+        for x, v in enumerate(r):
+            out.append(0 if v == 0 else (tint_of(x, y, w, h) << 6) | max(1, (v * 63 + 127) // 255))
+    return out
+
+
 def rle(flat):
     out, z = bytearray(), 0
     for v in flat:
@@ -111,7 +129,7 @@ def main():
     w, h, ink = read_png(a.png)
     w, h, ink = crop(w, h, ink)
     w, h, ink = scale(w, h, ink, a.width)
-    flat = [v for r in ink for v in r]
+    flat = pack(ink, w, h)
     z = rle(flat)
     rows = []
     for i in range(0, len(z), 20):
