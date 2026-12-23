@@ -834,6 +834,19 @@ void loop() {
       else if (phase == 2 && millis() > t) { live::dump_screen(); home_settings_tab(1); live::lan::start(g_store); phase = 3; t = millis() + 2500; }
       else if (phase == 3 && millis() > t) { live::dump_screen(); phase = 4; } }
 #endif
+#ifdef MOTION_LIVE   // debug build only: open the room of a device that really is moving (nothing is sent) and send the screen twice, 300 ms apart
+    { static int phase = 0, which = -1; static uint32_t t = 0;
+      if (phase == 0 && g_client.status().live && millis() > 12000) {
+        for (size_t i = 0; i < g_tiles.size() && which < 0; i++) if (g_tiles[i].motion != hacore::TileMotion::None && home_room_of((int)i) >= 0) which = (int)i;
+        Serial.printf("[motion] a real device is moving: %s (kind %d, period %d ms)\n", which >= 0 ? "yes" : "none", which >= 0 ? (int)g_profile.entities[which].kind : -1, which >= 0 ? g_tiles[which].period_ms : 0);
+        if (which >= 0) { home_open_room(home_room_of(which)); phase = 1; t = millis() + 2500; } else phase = 9;
+      } else if (phase == 1 && millis() > t) { lv_port_stats_reset(); phase = 2; t = millis() + 5000; }
+      else if (phase == 2 && millis() > t) {
+        const FrameStats& f = lv_port_stats();
+        Serial.printf("[motion] real: %u refreshes in 5 s, busy %.0f ms, internal free %u KB\n", (unsigned)f.frames, f.refresh_us / 1000.0, (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+        live::dump_screen(); phase = 3; t = millis() + 300; }
+      else if (phase == 3 && millis() > t) { live::dump_screen(); phase = 4; } }
+#endif
 #ifdef MOTION_DEMO   // debug build only: every tile of the busiest room is forced into some motion (it is not that device's real state), and the cost is logged
     { static int phase = 0, room = -1; static uint32_t t = 0, force_at = 0;
       auto force = [&] {
