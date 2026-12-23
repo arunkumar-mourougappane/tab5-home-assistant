@@ -97,7 +97,7 @@ dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 16px}dt{font-wei
 
 <section class="card" id="s3" hidden>
 <h2 tabindex="-1">Choose what the panel shows</h2>
-<p class="hint" style="margin:0;font-size:16px">Everything Home Assistant reports as usable is ticked. Untick what you don't want on the panel.</p>
+<p class="hint" style="margin:0;font-size:16px">Home Assistant found these. All are ticked: untick anything you don't want on the panel.</p>
 <div aria-live="polite" id="dmsg"></div>
 <div id="keep" hidden>
 <h3 style="margin:14px 0 4px;font-size:19px">This panel already has a layout</h3>
@@ -113,10 +113,10 @@ dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 16px}dt{font-wei
 </section>
 
 <section class="card" id="s4" hidden>
-<h2 tabindex="-1">Name it and finish</h2>
-<div class="f"><label for="pname">Panel name</label><input id="pname" autocomplete="off" maxlength="40" placeholder="Tab5"><div class="hint">Shown on the panel. Optional, 40 characters at most.</div></div>
+<h2 tabindex="-1">Name your panel and finish</h2>
+<div class="f"><label for="pname">Panel name</label><input id="pname" autocomplete="off" maxlength="40" placeholder="Tab5"><div class="hint">Shown at the top left of the panel. Optional, up to 40 characters.</div></div>
 <div class="f"><label for="start">Start screen</label><select id="start"><option value="home">Home</option><option value="clock">Clock</option></select><div class="hint">What the panel shows when it starts.</div></div>
-<div class="f"><label for="dim">Dim the screen</label><select id="dim"><option value="0">Never</option><option value="60">After 1 minute</option><option value="300" selected>After 5 minutes</option><option value="900">After 15 minutes</option></select><div class="hint">When nobody touches it. A touch wakes it.</div></div>
+<div class="f"><label for="dim">Show the clock after</label><select id="dim"><option value="0">Never</option><option value="60">After 1 minute</option><option value="300" selected>After 5 minutes</option><option value="900">After 15 minutes</option></select><div class="hint">When nobody touches the panel it shows the clock and dims. A touch wakes it.</div></div>
 <dl id="sum"></dl>
 <div aria-live="polite" id="fmsg"></div>
 <div class="nav" id="s4nav"><button id="b_3" type="button">Back</button><button class="go" id="save" type="button">Save and start</button></div>
@@ -153,14 +153,14 @@ var T={
  qr_image:["Couldn't open that photo","Choose a screenshot or a photo (JPEG or PNG)."],
  qr_script:["The scanner didn't load","Try again, or paste the token instead."],
  selection_empty:["Choose at least one device","The panel needs something to show. Tick a device to continue."],
- selection_unknown:["The device list changed","Go back, then reload this page to get the current list."],
+ selection_unknown:["The device list changed","Reload this page to get the current list."],
  name_too_long:["That name is too long","Use 40 characters or fewer."],
  start_invalid:["That start screen isn't valid","Pick Home or Clock."],
  dim_invalid:["That dim time isn't valid","Pick one of the times in the list."],
  no_ha:["Test Home Assistant first","Go back to step 2 and test the connection."],
  changed_elsewhere:["Setup changed on another phone","The panel was set up from somewhere else while you worked. Reload this page to start from what is saved."],
  wrong_pin:["That PIN isn't right","Check the PIN on the panel and try again."],
- too_many_tries:["Set up from a computer turned itself off","Five wrong PINs turn it off. To try again, turn it on in the panel's Settings, on the Setup tab. It gives a new PIN."],
+ too_many_tries:["Set up from a computer turned itself off","Five wrong PINs turn it off. To try again, turn it on again in the panel's Settings, on the Setup tab. That gives a new PIN."],
  lan_off:["Set up from a computer is off","Turn it on in the panel's Settings, on the Setup tab, then enter the new PIN."],
  pin_format:["The PIN is six digits","Type the six digits shown on the panel."],
  login:["Your session ended","Sign in again with the PIN on the panel."],
@@ -303,7 +303,7 @@ function drawDevices(){
   dev.groups.push(g);out.appendChild(sec);
  });
  var l=dev.left;
- $("dleft").textContent=l?l+(l===1?" other item was":" other items were")+" left out: hidden in Home Assistant, diagnostic or duplicate.":"";
+ $("dleft").textContent=l?l+(l===1?" more was":" more were")+" left out: hidden in Home Assistant, technical sensors or duplicates.":"";
  tally();
 }
 function loadDevices(){
@@ -383,7 +383,7 @@ $("b_1").onclick=function(){show(1)};$("b_2").onclick=function(){show(2)};$("b_3
 // ---- from a computer (LAN mode): the panel is already on the Wi-Fi, so the page asks for the PIN and goes straight to the devices ----
 var tick=null,warned=false;
 function stopTick(){if(tick){clearInterval(tick);tick=null}box($("lwarn"))}
-function warnEnd(){if(warned)return;warned=true;box($("lwarn"),"wait","Turns off in 1 minute","Save your changes now. Turning it on again on the panel gives a new PIN and ends this session.")}
+function warnEnd(){if(warned)return;warned=true;box($("lwarn"),"wait","Computer setup turns off in 1 minute","Save your changes now. Turning it on again on the panel gives a new PIN and ends this session.")}
 function mmss(n){n=Math.max(0,n);return Math.floor(n/60)+":"+("0"+(n%60)).slice(-2)}
 function showLogin(code,detail){
  stopTick();
