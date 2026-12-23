@@ -15,7 +15,7 @@
 
 namespace {
 
-lv_obj_t *g_layer, *g_group, *g_time, *g_ampm, *g_date, *g_wicon, *g_wtemp, *g_wcond, *g_wrange;
+lv_obj_t *g_layer, *g_group, *g_time, *g_ampm, *g_date, *g_wicon, *g_wtemp, *g_wcond, *g_wrange, *g_licon, *g_ltext;
 bool g_fc_valid = false, g_fc_has_low = false;
 int g_fc_high = 0, g_fc_low = 0;
 char g_fc_unit = 0;
@@ -162,6 +162,10 @@ void clock_init() {
   g_wtemp = ui_label(g_group, "", &tab5_inter_b_56, K_TEXT, 0, 478);
   g_wcond = ui_label(g_group, "", &tab5_inter_m_32, K_DIM, 0, 478);
   g_wrange = ui_label(g_group, "", &tab5_inter_m_32, K_DIM, 0, 572);
+  g_licon = ui_icon(g_group, "light", 40, K_DIM, 0, 646);
+  g_ltext = ui_label(g_group, "", &tab5_inter_m_32, K_DIM, 0, 646);
+  lv_obj_add_flag(g_licon, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_add_flag(g_ltext, LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_flag(g_wrange, LV_OBJ_FLAG_HIDDEN);
   layout_weather();
   draw_time(nullptr);
@@ -187,6 +191,22 @@ void clock_set_weather(const hacore::WeatherView& w) {
 void clock_set_forecast(bool valid, int high, bool has_low, int low, char unit) {
   g_fc_valid = valid; g_fc_high = high; g_fc_has_low = has_low; g_fc_low = low; g_fc_unit = unit;
   layout_weather();
+}
+void clock_set_lights(const char* text, bool any_on) {
+  if (!g_ltext) return;
+  if (!text || !*text) {
+    lv_obj_add_flag(g_licon, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(g_ltext, LV_OBJ_FLAG_HIDDEN);
+    return;
+  }
+  lv_label_set_text(g_ltext, text);
+  lv_obj_set_style_image_recolor(g_licon, any_on ? K_AMBER : K_DIM, 0);
+  lv_obj_remove_flag(g_licon, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_remove_flag(g_ltext, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_t* items[] = {g_licon, g_ltext};
+  const int gaps[] = {14};
+  centre_row(items, gaps, 2, 646);
+  lv_obj_set_y(g_ltext, 646 + 20 - lv_obj_get_height(g_ltext) / 2 + 2);   // the text's middle on the icon's
 }
 void clock_set_weather_missing() { g_have_weather = false; layout_weather(); }
 

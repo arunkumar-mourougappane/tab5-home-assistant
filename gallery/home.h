@@ -11,6 +11,7 @@ struct HomeHooks {
   void (*tap)(int entity);    // the tile itself; `entity` indexes Profile::entities
   void (*more)(int entity);   // the "⋯" button, shown for kinds that have a sheet
   void (*settings)();         // the Settings button on the status card: the owner calls home_open_settings()
+  void (*ambient)();          // the Clock screen button on the status card: the owner shows the clock screen and dims
 };
 
 void home_show(lv_obj_t* root, const hacore::Profile& profile, const HomeHooks& hooks);

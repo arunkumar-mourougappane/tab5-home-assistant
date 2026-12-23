@@ -547,12 +547,14 @@ void card_destroy(void*) {
 void card_closed(Sheet*) { lv_async_call(card_destroy, nullptr); }
 
 void settings_btn(lv_event_t*) { if (g_hk.settings) g_hk.settings(); }
+void ambient_btn(lv_event_t*) { if (g_hk.ambient) g_hk.ambient(); }
 
 void open_card(lv_event_t*) {
   if (g_card) return;
   g_card = sheet_new(g_root, "home", K_SKY, "Status", nullptr, 0, nullptr);
   g_card->on_closed = card_closed;
   ui_button(g_card->sheet, 920, 8, 240, 72, "Settings", "sliders", false, K_SKY, settings_btn, nullptr);   // left of the close button
+  if (g_hk.ambient) ui_button(g_card->sheet, 640, 8, 260, 72, "Clock screen", "moon", false, K_SKY, ambient_btn, nullptr);
   lv_obj_add_flag(g_card->status, LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_flag(g_card->dot, LV_OBJ_FLAG_HIDDEN);
   static const char* const names[4] = {"Home Assistant", "Wi-Fi", "Battery", "Screen"};
