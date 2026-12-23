@@ -220,6 +220,23 @@ against burn-in (the image is a child of the same group as the label, so it shou
 Verdict: not enabled. 8 ms off a frame nobody sees, once a minute, for 157 KB of PSRAM and a second code path. It stays in the
 tree behind the flag so the numbers can be reproduced.
 
+### 6.2 Tile motion
+
+Media playing (three bars), a fan that is on (the icon turns) and a vacuum cleaning (a ring grows from the icon) move on their tiles in the
+room modal ([03-ux-spec.md](03-ux-spec.md) section 5). Measured with `-DMOTION_DEMO` (a debug build that forces every tile of the busiest room, 16 tiles,
+into some motion; it is not those devices' real state), six seconds each, internal heap 240 KB throughout:
+
+| | busy time of the drawing core | note |
+|---|---|---|
+| LVGL animations (`lv_anim`), 16 tiles moving | about 71% (451 refreshes at 9.5 ms in 6 s) | LVGL's animation timer follows the display's 10 ms refresh period, so the tiles were redrawn at up to 100 fps |
+| one 30 fps timer drives all of it (now) | about 45% (428 at 6.3 ms in 6 s) | the spec asks for 30 fps; this is what is built |
+| reduced motion, 16 tiles | under 1% | the still poses; nothing runs |
+| clock screen over the room | under 1% | the timer notices the clock and stops moving things |
+
+The busy time is the refresh count times the average refresh time; the count includes empty refreshes that LVGL makes at 100 a second, so the
+average alone understates it. 16 moving tiles is the worst case, not a normal room: with three tiles moving the cost should be about a tenth of a core (scaled from the 16-tile figure, not measured).
+Not measured: the frame rate under a finger while tiles move, and a run longer than a few minutes.
+
 ## 7. Not measured
 
 - The frame rate in use (a finger on a slider, a scrolling list) as opposed to forced full redraws.
