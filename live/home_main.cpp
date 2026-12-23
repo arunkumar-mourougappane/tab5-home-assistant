@@ -888,6 +888,16 @@ void loop() {
 #endif
       else if (phase == 5 && millis() > t) { Serial.printf("[alert] banner gone=%d dimmed=%d\n", (int)!banner_visible(), (int)g_dimmed); phase = 6; } }
 #endif
+#ifdef ALERT_FINGER   // debug build only, for a test by finger: three made-up banners are queued 15 s after start-up (two doors, then a lost link); tap each to close it
+    { static bool done = false;
+      if (!done && g_client.status().live && millis() > 15000) {
+        done = true;
+        hacore::Alert a;
+        a.text = "Demo door one opened"; raise_alert(a);
+        a.text = "Demo door two opened"; raise_alert(a);
+        a.text = "Lost connection to Home Assistant"; a.tone = hacore::AlertTone::Amber; a.icon = "alert"; raise_alert(a);
+        Serial.println("[alert] finger test: three banners queued"); } }
+#endif
 #ifdef ALERT_LINK_DEMO   // debug build only: the link watch is fed a made-up outage (up, then 11 s of Home Assistant down) and its alert is shown; the real link is untouched
     { static int phase = 0; static uint32_t t = 0;
       if (phase == 0 && g_client.status().live && millis() > 12000) {
