@@ -48,6 +48,7 @@ inline constexpr uint32_t kInitialAt = 300, kInitialGap = 140, kLettersAt = 1300
 inline constexpr int kInitialX = 520;
 // Layout (px). Text is 24 px or more (the project's floor is 22): the longest row, HOME ASSISTANT then CONNECTING, is 400 px wide.
 inline constexpr int kRowX = 56, kRowW = 440, kRowH = 36, kRowPitch = 40, kRowTop = 118;
+inline constexpr uint32_t kPulseMs = 5000;   // a pulse that runs longer than 5 s needs a way to stop it (WCAG 2.2.2); the row just stays lit
 inline constexpr int kBarX = 930, kBarW = 290, kBarTrack = 280;
 inline constexpr int kCardX = 506, kCardW = 412, kBtnH = 72;   // 72 px is the project's touch floor (6.2 mm)
 
@@ -55,6 +56,7 @@ struct Ui {
   std::string label[kRows], detail[kRows];
   State state[kRows] = {};
   uint32_t t0 = 0, last_pulse = 0, last_bars = 0;
+  uint32_t since[kRows] = {};   // when each row started working: it pulses for 5 s, then stays lit
   bool pulse_on = true;
   int initials = 0;          // 0 to 6 drawn
   int letters[6] = {};       // letters of each word drawn after its initial
@@ -138,7 +140,7 @@ inline void draw_row(int i) {
       case State::Warn: col = kWarn; break;
       case State::Skipped: col = kDim; if (t.empty()) t = "SKIPPED"; break;
       case State::Waiting: col = kDim; if (t.empty()) t = "-"; break;
-      case State::Working: col = g.pulse_on ? kCyan : kPulse; break;
+      case State::Working: col = (g.pulse_on || millis() - g.since[i] >= kPulseMs) ? kCyan : kPulse; break;
       default: break;
     }
     text(c, kRowW - 8, 4, t.c_str(), &fonts::DejaVu24, col, lgfx::top_right);
@@ -325,6 +327,7 @@ inline void set(Row r, State s, const std::string& detail = "", const std::strin
   Lock lk;
   if (!g.ready()) return;
   const int i = (int)r;
+  if (s == State::Working && g.state[i] != State::Working) g.since[i] = millis();
   g.state[i] = s;
   g.detail[i] = detail;
   if (!label.empty()) g.label[i] = label;
@@ -439,6 +442,8 @@ inline Action wait_card(Card kind, const std::string& name_in, bool (*done_now)(
       g.bar_x = x + pad + 148;
       g.bar_y = cy + 12;
       g.bar_w = x + w - pad - g.bar_x;
+      d.drawRect(g.bar_x - 2, g.bar_y - 2, g.bar_w + 4, 12, kBtnEdge);   // the outline gives the full length (3.8:1); the fill grows inside it
+      d.drawRect(g.bar_x - 1, g.bar_y - 1, g.bar_w + 2, 10, kBtnEdge);
       d.fillRect(g.bar_x, g.bar_y, g.bar_w, 8, kTrack);
       cy += 44;
     } else {
