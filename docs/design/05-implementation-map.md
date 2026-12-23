@@ -2,7 +2,7 @@
 
 Where the project is, what lives where, and how the pieces connect. [02-architecture.md](02-architecture.md)
 says what the firmware should become; this file says what exists today, with the evidence, and
-what the next piece is. Update it when a milestone moves.
+what the next piece is. Update it when a milestone moves. Last brought up to date on 2026-12-22 (after `7f079cd`).
 
 ## 1. Status
 
@@ -11,28 +11,35 @@ what the next piece is. Update it when a milestone moves.
 | M0 · LVGL spike, FPS, toolkit decision | **Done** | LVGL 9.6 on Arduino measured on the Tab5; numbers in §6. Decision: stay on Arduino, no PPA needed. (Later the flush was moved to the PPA after all, because the flush was the limit: [06-performance.md](06-performance.md).) |
 | Asset pipeline (not a milestone, M0 prerequisite) | **Done** | 12 text fonts + 2 clock fonts + 111 icon images generated and checked on the device. |
 | Device control sheets (part of M4 UI) | **Prototype done** | 10 sheets in `gallery/`, audited for touch size and contrast on the device. No Home Assistant wiring. |
-| M1 · WebSocket client, auth, registry dump | **Spike done** (`env:probe`) | Wi-Fi, WebSocket, auth, the three registries, `get_states`, `subscribe_entities` all work on the device with the real instance. The state store and the reconnecting session (`HaSession`: backoff, keepalive, re-auth, resubscribe) are done and ran on the device, including a cut socket and 8 s without Wi-Fi. The core-0 task (`HaClient`) that runs it with a thread-safe read API is done and ran on the device. Still to do: token refresh (OAuth), wss, and wiring it into the real UI. |
-| M2 · Profile, registry joins, capability rules (host-testable) | **Done** (`lib/hacore`: capability rules, setpoint logic, registry parsing and joins, device suggestions, profile JSON, two-slot profile store, tile, climate, light, media and weather views) | §4 is the rule table. Used by `env:live_home`. `env:tab5` does not use it. |
-| M3 · Provisioning UI | Not started, redesigned as a web page served by the panel: [07-provisioning.md](07-provisioning.md) | Mockup only. `live/provision.h` builds a first profile from the registries with no UI: every suggested entity, rooms from the registry, the first `weather.*` entity for the clock screen. |
-| M4 · Dashboard on live state | **Started** (`env:live_home`; single sheets in `env:live`, `env:live_lamp`) | Home screen on the saved profile: a card per room, a modal per room with its tiles in Room, Devices and Scenes groups, and six live sheets (thermostat, lamp, media, humidifier, purifier, vacuum) that open over it. A clock screen (time, date, weather, today's high and low; the time from the board's RTC at boot) is the screensaver and an optional start screen. A Settings sheet sets the start screen, the dim timeout and the brightness. A top ribbon of symbols shows Home Assistant, Wi-Fi strength and battery, with a details card. Self-test on the device: rooms and sheets open and close without a leak, a 10 s Wi-Fi drop recovers (§6). Fingers have touched the thermostat mode chips, every lamp control (17 commands, none rejected) and the room cards and modals you photographed; the rest is in §7. Plug and door have no live sheet on purpose (a tap toggles a plug; a door sensor is read-only, so a sheet would repeat the tile); their mocks stay in the gallery. There is no provisioning UI. |
-| M5, M6 | Not started | |
+| M1 · WebSocket client, auth, registry dump | **Spike done** (`env:probe`) | Wi-Fi, WebSocket, auth, the three registries, `get_states`, `subscribe_entities` all work on the device with the real instance. The state store and the reconnecting session (`HaSession`: backoff, keepalive, re-auth, resubscribe) are done and ran on the device, including a cut socket and 8 s without Wi-Fi. The core-0 task (`HaClient`) that runs it with a thread-safe read API is done and ran on the device. Wiring it into the real UI is done (M4). Still to do: token refresh (OAuth) and wss (M6). |
+| M2 · Profile, registry joins, capability rules (host-testable) | **Done** (`lib/hacore`: capability rules, setpoint logic, registry parsing and joins, device suggestions, profile JSON, two-slot profile store, tile, climate, light, media and weather views) | §4 is the rule table. Used by `env:live_home` and `env:panel`. `env:tab5` does not use it. The setup side (request validation, device list and selection, commit, the two-slot configuration store, PIN access for setup from a computer) is in `lib/hacore` too and is described in [07-provisioning.md](07-provisioning.md). |
+| M3 · Provisioning | **Mostly done** (`env:panel`; `env:setuptest` for the setup flow alone) | A panel with no saved configuration starts its own Wi-Fi network and a page ([07-provisioning.md](07-provisioning.md)): join the home Wi-Fi, test Home Assistant (token typed, pasted or read from a QR screenshot), choose devices, name it, save, restart into the home screen, with no `.env` in the binary. A start-up screen with failure cards (no Wi-Fi, no answer, token refused) and a Set up again way back; Settings has Set up again and a switch for setup from a computer on the home network behind a PIN. Host tests cover the logic (268 cases in the whole suite). Run on the panel and by a phone: the setup flow, the start-up screen and its three cards (forced with debug flags), Set up again, the LAN switch and the page's PIN screen. Not done: managing devices on the panel (M3f), the camera scan (M3g), LVGL versions of the setup screens (they are plain M5GFX), the About page (M7). What was not checked is in §7 and in 07 §7. |
+| M4 · Dashboard on live state | **Started** (`env:live_home`; single sheets in `env:live`, `env:live_lamp`) | Home screen on the saved profile: a card per room, a modal per room with its tiles in Room, Devices and Scenes groups, and six live sheets (thermostat, lamp, media, humidifier, purifier, vacuum) that open over it. A clock screen (time, date, weather, today's high and low; the time from the board's RTC at boot) is the screensaver and an optional start screen. A Settings sheet has a Display tab (start screen, dim timeout, brightness) and a Setup tab (the switch for setup from a computer, Set up again). A top ribbon of symbols shows Home Assistant, Wi-Fi strength and battery, with a details card. Self-test on the device: rooms and sheets open and close without a leak, a 10 s Wi-Fi drop recovers (§6). Fingers have touched the thermostat mode chips, every lamp control (17 commands, none rejected) and the room cards and modals you photographed; the rest is in §7. Plug and door have no live sheet on purpose (a tap toggles a plug; a door sensor is read-only, so a sheet would repeat the tile); their mocks stay in the gallery. Provisioning is M3 above. Tile motion (equaliser, fan spin, vacuum ring) belongs to M5 and is not built. |
+| M5 · Motion, ambient mode, offline handling, alerts ([02 §6](02-architecture.md)) | Not started, partly met | Offline handling is partly there from M4 (the veil, "Not sent: no connection", reconnect recovery). Not built: the tile motion of [03 §5](03-ux-spec.md) (equaliser while media plays, fan spin, vacuum ring, light glow), reading `panel.motion` (the profile stores it; nothing reads it), alerts. |
+| M6 · Hardening | Not started | Token refresh, factory reset, OTA, 24 h soak. A refused token already gets a start-up card and a way to set up again; there is no factory reset. |
 
-The shipping firmware (`env:tab5`, `src/`) is still the old hard-coded REST-polling dashboard.
-Nothing in `gallery/`, `live/` or `lib/` is linked into it. `env:live_home` is the replacement in
-progress; it reads the profile saved on the board's flash, or builds one from Home Assistant the
-first time (`live/provision.h`), and takes Wi-Fi and the token from `.env` at build time.
+The default build (`env:tab5`, `src/`) is still the old hard-coded REST-polling dashboard.
+Nothing in `gallery/`, `live/` or `lib/` is linked into it. The replacement is `env:panel` (the
+build running on the wall panel): it keeps Wi-Fi and the Home Assistant token on the board's flash,
+saved by the setup page, and has no `.env` secrets in the binary. `env:live_home` is the same
+application with the Wi-Fi and token from `.env` (`-DDEV_SECRETS`) for development; it builds a
+first profile from Home Assistant when none is saved (`live/provision.h`). Files of `env:panel` are
+prefixed `p.` (`-DSTORE_PREFIX`); drop the prefix when `env:panel` replaces `env:live_home`.
 
 ## 2. Repository map
 
 ```
-docs/design/            01 research · 02 architecture · 03 UX spec · 04 fonts · 05 this file
+docs/design/            01 research · 02 architecture · 03 UX spec · 04 fonts · 05 this file · 06 performance · 07 provisioning
 platformio.ini          env:tab5 (old dashboard)  env:gallery (LVGL gallery)  env:native (host tests)  env:probe (M1 spike)  env:live (thermostat on live data)
-                        env:live_lamp  env:live_home  env:live_home_selftest  env:live_home_clock
+                        env:live_lamp  env:live_home  env:live_home_selftest  env:live_home_clock  env:live_perf (forced-redraw timings)
+                        env:panel (the build on the wall panel, setup page, no secrets)  env:setuptest (setup flow alone)  env:storetest (stores on flash)
 extra_script.py         .env -> include/secrets.h at build time (gitignored; secrets never in git)
 
 src/                    LEGACY dashboard: ha.cpp (REST poll), ui.cpp (M5GFX), main.cpp. Replaced at M4.
 include/                config.h, ha.h, ui.h (legacy) · lv_conf.h (LVGL config, used by gallery)
 
+assets/web/             setup.html (the setup page, hand-written) and vendor/jsQR.js (QR decoder, vendored). tools/embed_page.py turns setup.html into
+                        lib/hows/src/setup_page.h (`--check` fails if they differ).
 assets/                 GENERATED, do not edit. Rebuild with tools/assets.
   fonts/                Inter bitmap fonts (tabular digits) + 210 px clock fonts, ~9 MB of C
   icons/                111 A8 alpha images + name/size lookup table
@@ -48,7 +55,8 @@ gallery/                On-device test bench, builds as env:gallery. Not the pro
   ui.*                  Widget toolkit the real UI reuses (see §3), including sheet_tall, sheet_destroy and pinned sheets
   sheets.*              10 device control sheets built from ui.*, scripted drivers, [sheet]/[a11y] logs;
                         live drivers for the thermostat, lamp and media sheets (ThermoHooks, LampHooks, MediaHooks)
-  home.*                Home screen: room cards, the room modal (Room / Devices / Scenes), the status ribbon and its details card, offline veil
+  home.*                Home screen: room cards, the room modal (Room / Devices / Scenes), the status ribbon and its details card, offline veil,
+                        the Settings sheet (Display tab; Setup tab with the LAN switch card and Set up again; SettingsHooks, LanInfo)
   clock.*               Clock screen on lv_layer_top(): time, date, weather row; drifts to avoid burn-in; a touch wakes it and is swallowed
                         (-DCLOCK_CACHE=1|2, off: the time label cached as an image, measured, not worth it: 06-performance §6.1)
   scenes.*              Asset checks, motion variants, scene list
@@ -64,10 +72,16 @@ lib/hacore/             Pure C++, no Arduino. Done: capability rules (§4), shee
                         url: base-URL parser (scheme, host, IPv6, port).
                         profile_store: two-slot save (profile.a / profile.b, generation, CRC, read-back) over a `Storage` interface (LittleFS on the board, a fake in the tests).
                         tile_view, media_view, weather_view: entity to what the screen shows, and controls to service calls.
+                        Setup (07-provisioning.md): slot_store (the two-slot store shared by profile and configuration), device_config (saved Wi-Fi and
+                        Home Assistant details), setup_api (request parsing and validation), setup_flow (routes, modes, status), device_list and selection
+                        (what the page offers and what it may pick), commit (save the configuration and the profile; keep the layout), lan_auth (PIN,
+                        sessions, lock-out, 10-minute window).
 lib/hows/               Arduino only: WebSocket client over a `Client` (handshake, accept-key check, ping reply),
                         built on hacore's frame codec. No per-frame size limit. `ha_link.h` joins it to HaSession.
                         `ha_client.*`: the FreeRTOS task on core 0 that runs socket and session, with a mutex-guarded
                         read API for the UI task (status, version, take_changes, read, call_service).
+                        `setup_server.*`: access point, wildcard DNS and the web server for setup mode, and the LAN variant (`begin_lan`); `setup_page.h` is the
+                        embedded page; `ha_fetch.*` reads the registries over a plain connection; `fs_storage.h` is the LittleFS `Storage`; `qr_decoder.h` serves /qr.js.
 probe/                  M1 spike firmware, builds as env:probe: Wi-Fi, auth, registries, suggestions, subscribe.
                         store_test.cpp builds as env:storetest: the profile store on the board's flash.
 live/                   env:live: Wi-Fi, finds a climate entity, HaClient, the gallery's thermostat sheet in live mode.
@@ -76,19 +90,28 @@ live/                   env:live: Wi-Fi, finds a climate entity, HaClient, the g
                         home_main.cpp (env:live_home): boot (Wi-Fi, SNTP, profile load or provision), HaClient on the profile's ids,
                         the home screen, tap handling (tile_tap), idle and dim, the clock screen, and the once-a-second link and battery push to the ribbon.
                         provision.h builds the first profile; common.h has find_entity, wifi_up, status_text.
+                        boot_screen.h: the start-up screen (animation task, check rows, failure cards); setup_mode.h: setup mode and its panel screens;
+                        lan_mode.h: setup from a computer on the home network; screen_dump.h: a screen as hex over serial, for checking layouts;
+                        setup_main.cpp (env:setuptest).
 test/test_hacore/       Unity: capability rules and setpoints (26 cases)
 test/test_climate/      Unity: climate entity to sheet values, and sheet controls to service calls (12 cases)
-test/test_light/        Unity: light entity to lamp sheet values and back (12 cases)
+test/test_light/        Unity: light entity to lamp sheet values and back (13 cases)
 test/test_store/        Unity: profile save and load, power loss and damage at every step (13 cases)
 test/test_profile/      Unity: registry, suggestions, profile (27 cases)
 test/test_ws/           Unity: frame codec (14 cases)
 test/test_state/        Unity: state store, diff apply, attribute filter (16 cases)
-test/test_session/      Unity: connection state machine on a scripted link and virtual clock (25 cases)
+test/test_session/      Unity: connection state machine on a scripted link and virtual clock (29 cases)
 test/test_media/        Unity: media player entity to sheet values, and sheet controls to service calls (6 cases)
 test/test_weather/      Unity: weather entity to the clock screen's values, unit handling (5 cases)
 test/test_ctl/          Unity: humidifier, purifier and vacuum controls, values and service calls (7 cases)
 test/test_tile/         Unity: entity to tile (kind, on, text, sheet or toggle) (7 cases)
-test/test_url/          Unity: base-URL parser (8 cases). `pio test -e native` runs all twelve suites
+test/test_url/          Unity: base-URL parser (8 cases)
+test/test_device_config/ Unity: saved Wi-Fi and Home Assistant details (12 cases)
+test/test_setup/        Unity: setup request validation (13 cases)
+test/test_setup_flow/   Unity: setup routes, modes and status (23 cases)
+test/test_commit/       Unity: device list, selection, commit, keep layout, power cuts (21 cases)
+test/test_lan_auth/     Unity: PIN, sessions, lock-out, window, and that the page words every sign-in code (16 cases)
+                        `pio test -e native` runs all eighteen suites, 268 cases
 ```
 
 Status words: **legacy** is replaced later, **generated** is rebuilt by a tool, **gallery** is a bench
@@ -165,6 +188,8 @@ pio run -e gallery -t upload       # flash the LVGL gallery to the Tab5
 ~/.platformio/penv/bin/python cap.py /dev/cu.usbmodem2101 100 run.log   # capture serial (kept outside the repo)
 pio test -e native                 # host tests for lib/hacore (no board needed)
 pio run -e tab5                    # legacy dashboard
+pio run -e panel -t upload         # the build the wall panel runs (setup page, no .env secrets)
+python3 tools/embed_page.py        # after editing assets/web/setup.html (--check to compare)
 ```
 
 Serial lines the gallery prints, and what they mean:
@@ -275,10 +300,11 @@ that change and the software-rotation figure no longer applies to the app.
   first SNTP sync and never again, so a long run without a reboot is not re-synced. Weather updates while the clock is up
   were not watched through a real change; the high and low arrived once from the real instance (60 and 47) and were not looked
   at on the screen. The profile keeps one weather entity (the first `weather.*` found).
-- **Settings sheet.** Built and self-tested (opens, closes, saves, no leak: three rounds); not looked at, not touched. The
-  brightness slider moves the backlight as it is dragged and the profile is saved when the sheet closes, so a power cut with
-  the sheet open loses the change. The dim choices are 30 s, 1 min, 2 min, 5 min and 10 min; a profile with another value
-  shows none selected. There is no screen-off timeout.
+- **Settings sheet.** The Display tab and the Setup tab were looked at on the panel (screenshots taken from a build, 2026-12-22), Set up again
+  (Cancel and Restart) was run by a finger, and the page's PIN screen was tested against the panel. Not done: the Display
+  tab's dim and brightness controls by a finger since the Setup tab was added. The brightness slider moves the backlight as it is dragged
+  and the profile is saved when the sheet closes, so a power cut with the sheet open loses the change. The dim choices are 30 s, 1 min, 2 min,
+  5 min and 10 min; a profile with another value shows none selected. There is no screen-off timeout.
 - **Accessibility of the home screen (2026-12-21, WCAG 2.1 AA, by reading the code and computing contrast from the tokens).**
   Fixed after the review, none of it seen on the screen yet: the offline veil is 24% (it was 55%), so dimmed state text is
   4.7:1 and names 9:1 (were 2.4 and 3.9); the veil only dims, so rooms still open and lists still scroll offline, and a tap
@@ -294,6 +320,33 @@ that change and the software-rotation figure no longer applies to the app.
   unseen. The review did not cover the clock screen, the media sheet or the status card's own layout.
 - **Profile save during a real power cut** (host tests cut every step; the board was not unplugged mid-save), and a profile
   with extra fields inside `panel`.
+
+### Accessibility review of the setup page, the Settings Setup tab and the start-up screen (2026-12-22, WCAG 2.1 AA)
+
+Checked: contrast ratios computed from the colour values in the code (not measured on a screen); the page in Chrome against a local mock of the panel
+(every control has a name, tap sizes, no horizontal scroll at 320 CSS px on all four steps); the rest by reading the code. **Not checked:** a screen
+reader (VoiceOver, TalkBack), a phone keyboard or text-size setting, colour-blind simulation, the panel at 1 to 2 m. The panel has no accessibility tree,
+so 4.1.2 cannot be met there (same as the thermostat). Nothing below has been fixed yet.
+
+| # | Where | Finding | WCAG | Severity |
+|---|---|---|---|---|
+| 1 | Start-up screen | Check-row labels, their status words (NOT FOUND, NO ANSWER, REFUSED) and "NEXT TRY" are 18 px; the project's floor is 22 px and the screen is read from 1 to 2 m | 1.4.4, project rule | Major |
+| 2 | Page, LAN | The 10-minute limit gives no warning: the time shows in the header pill (not announced) and the page jumps to the PIN card when it ends, losing the unsaved choices. It is a security limit, so the "essential" exception probably applies, but a slow typist or screen-reader user can lose work | 2.2.1 | Major |
+| 3 | Page | Show / Hide changes its label and also sets `aria-pressed`, so it is read as "Hide, pressed"; the two buttons (password, token) do not say what they show | 4.1.2, 2.4.6 | Minor |
+| 4 | Page | Network buttons run their parts together ("Home-WiFiStrong"): no space or comma between the name and the signal | 1.3.1 | Minor |
+| 5 | Page | The chosen network differs only by border colour (1.5:1 against an unchosen one) and a pale fill; `aria-pressed` covers screen readers, but low vision gets a weak cue | 1.4.1, 1.4.11 | Minor |
+| 6 | Page | "Step n of 4" is not announced (focus moves to the heading); `aria-labelledby` on the network list's `div` has no role, so it is ignored; error messages are in live regions but not tied to their field (`aria-invalid`, `aria-describedby`) | 1.3.1, 3.3.1 | Minor |
+| 7 | Page | A disabled Continue or Save is dimmed and leaves the tab order with no reason beside it; the device count (`aria-live`) speaks on every tick of a box | 3.3.2 | Minor |
+| 8 | Start-up cards | Buttons are 64 px high; the project's floor is 72 px | 2.5.5 (AAA), project rule | Minor |
+| 9 | Start-up screen | The retry bar says when the next try is only by its length; its track is 1.33:1 on the background. The working status pulses between two colours twice a second for as long as a stage runs (5.3:1 and 13:1, well under three flashes a second, and the words say the same) | 1.4.11, 2.2.2 | Minor |
+| 10 | Settings, Setup tab | The switch's white knob on its ON track is 1.90:1 and there is no "On" or "Off" word; the track colour and the knob position still tell the states apart. The same switch row is used elsewhere | 1.4.11 | Minor |
+
+Passes: page text 7.3 to 14.7:1 (hint text 8.8, messages 7.3 to 7.9, white on the blue button 5.9), field borders 3.9:1, focus ring 5.2:1; every field has a
+label; focus goes to the step's heading; Enter signs in; no keyboard trap; messages say what happened in words (a bold title), not by colour; controls are 48 px
+tall; the page reflows at 320 CSS px and does not block zoom; `lang` is set; the PIN field opens a numeric keyboard. Settings Setup tab: text 7.1 to 14.4:1, PIN
+at 56 px, address at 40 px, buttons 80 px, and the restart confirmation names both actions (Cancel, Restart). Start-up screen: text 5.3 to 16:1 on its backgrounds,
+every state has a word as well as a colour, the card's meaning is in its title (the border colour only repeats it), the secondary button's border is 3.8:1.
+Fix order: 1, 2, then 3 to 5 together (a few lines in `setup.html`), then 8 to 10.
 
 ### Accessibility review of the live thermostat (2026-12-21, WCAG 2.1 AA, by reading the code)
 
