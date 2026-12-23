@@ -358,6 +358,8 @@ that change and the software-rotation figure no longer applies to the app.
   892 within the first minute (the fallback then took over: 422 busy windows, 53,700 redraws, 5.4 ms average, 3.0 ms flush per redraw, worst 2,228 ms for the timeout). With the rounding: 420 rooms opened, about 65,000 redraws, no stall,
   no timeout, the PPA in use throughout, 3.9 ms average and 1.0 ms flush per redraw (the unrounded PPA, from the two busy windows seen before its stall: 3.9 and 1.3), worst 83.5 ms, internal heap low 239 KB (the same as before).
   The fallback itself with `-DPPA_FAULT` (strip 500 never handed to the engine): timed out, logged, the panel went on running. Also seen by finger on the unrounded fix: one real stall, survived with the fallback and no visible freeze.
+  **Accepted by the owner** (2026-12-23) after about 10 minutes of ordinary use on the normal `env:panel` build (serial capture: 60 rooms opened, 24 taps, no stall, no "PPA did not finish" line, no reset); it is not a soak.
+  If a freeze or a slowdown comes back, the first thing to read is the serial log for that line.
   **Not checked:** a stall of a strip shape other than the bottom thin ones (the run is evidence, not proof: it covers one usage pattern for 15 minutes), the normal `env:panel` build by finger after the rounding, and a run of hours.
   The first note above that called it "rare and random" was wrong: one real stall happened within a minute of normal use. Debug flags: `-DFLUSH_WATCH` (logs a strip the flush task is stuck in), `-DPPA_FAULT`, `-DPRESS_STRESS`, `-DROOM_STRESS`,
   `-DFINGER_PERF` (a line every 2 s that the screen redrew: refreshes, average and worst refresh time, flush time, time share, touches, heap).
