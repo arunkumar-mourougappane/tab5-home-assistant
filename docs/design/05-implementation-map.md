@@ -319,8 +319,9 @@ that change and the software-rotation figure no longer applies to the app.
   "Heating · 72°" must fit 356 px. The page arrow's placement beside the close button, and its direction at the end, are
   unseen. The review did not cover the clock screen, the media sheet or the status card's own layout.
 - **Tile motion.** Seen on the panel only in a debug build that forces every tile of a room into motion (screenshots of the moving and the still version,
-  cost in [06-performance.md](06-performance.md) 6.2) and the Settings control. Not seen: a real playing media player, a fan changing speed, a vacuum
-  cleaning; the Reduced setting touched by a finger and kept over a restart; the pause under the clock screen watched by eye (the timings show it); how
+  cost in [06-performance.md](06-performance.md) 6.2) and the Settings control. A real playing speaker was seen too (2026-12-23, `-DMOTION_LIVE`:
+  the room opened, its tile's bars at different heights in two screens 300 ms apart, the other tiles still, the drawing core 4.6% busy over 5 s, nothing
+  sent to the speaker). Not seen: a fan changing speed, a vacuum cleaning; the Reduced setting touched by a finger and kept over a restart; the pause under the clock screen watched by eye (the timings show it); how
   the bars and the turning icon look at 1 to 2 m. The fan's period comes from `percentage` (a fan that reports only preset modes turns at 1.8 s a turn).
   Nothing stops the motion after a time: it follows the device, and Reduced is how a person turns it off.
 - **Profile save during a real power cut** (host tests cut every step; the board was not unplugged mid-save), and a profile
