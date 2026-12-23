@@ -156,6 +156,18 @@ void lv_port_init() {
 #endif
 #endif
   lv_display_set_flush_cb(disp, flush_cb);
+#ifdef FAST_PPA
+  // Every redrawn area starts and ends on a multiple of 8 rows. The strip's rows become the frame buffer's columns, so a thin odd strip
+  // at the bottom edge (1280 x 5 and 1280 x 7 at y 713 to 719) is a 10 or 14 byte wide block at the left edge, and those were the strips the
+  // PPA never finished (three stalls, every one of them). A whole 8 rows is a 16 byte block on a 16 byte boundary. The screen is 720 rows, so
+  // the last band ends on row 719 and nothing is clipped.
+  lv_display_add_event_cb(disp, [](lv_event_t* e) {
+    lv_area_t* a = static_cast<lv_area_t*>(lv_event_get_param(e));
+    a->y1 &= ~7;
+    a->y2 |= 7;
+    if (a->y2 > H - 1) a->y2 = H - 1;
+  }, LV_EVENT_INVALIDATE_AREA, nullptr);
+#endif
   lv_display_add_event_cb(disp, refr_start_cb, LV_EVENT_REFR_START, nullptr);
   lv_display_add_event_cb(disp, refr_ready_cb, LV_EVENT_REFR_READY, nullptr);
 

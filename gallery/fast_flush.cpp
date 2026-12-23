@@ -60,6 +60,12 @@ static bool ppa_blit(const lv_area_t* a, const uint16_t* src) {
   if (ppa_do_scale_rotate_mirror(g_ppa, &c) != ESP_OK) return false;
   if (xSemaphoreTake(g_ppa_sem, pdMS_TO_TICKS(kPpaTimeoutMs)) == pdTRUE) return true;
   g_ppa_timed_out = true;
+  // Say whether the engine was only late (an interrupt that came after the wait) or never finished. Also keeps the strip's source
+  // untouched until the hardware is done with it, which the CPU copy that follows needs.
+  const uint32_t t0 = millis();
+  const bool late = xSemaphoreTake(g_ppa_sem, pdMS_TO_TICKS(2000)) == pdTRUE;
+  if (late) Serial.printf("[port] PPA strip %d x %d finished %u ms after the %u ms limit\n", w, h, (unsigned)(millis() - t0), (unsigned)kPpaTimeoutMs);
+  else Serial.printf("[port] PPA strip %d x %d did not finish in %u ms more: the engine is stuck\n", w, h, (unsigned)(millis() - t0));
   return false;
 }
 #endif
