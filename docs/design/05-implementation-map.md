@@ -348,7 +348,8 @@ that change and the software-rotation figure no longer applies to the app.
   reports a near-white rgb_color in Home Assistant and keeps amber; no real one was checked). **Owner's finger test (2026-12-23):** with the Kitchen lights set to a purple, the tiles in the open room turned purple, but the home screen's room card stayed amber. That was a
   gap in what I built, not a fault: I had left the card out. Fixed the same day: a room card is tinted by its lit lights too, in the colour of the brightest lit light that has a colour of its own (amber when
   none has), with the same 350 ms fade. Seen with `-DGLOW_CARDS` (one light each in the first three rooms forced red, green and blue; Kitchen's real lights were already purple at 100%, so
-  that card stayed purple, as the rule says): a screen 150 ms in showed the cards part-way, one at 1 s showed red, purple and blue cards. Not yet seen by the owner on the card. Several lit lights of different colours
+  that card stayed purple, as the rule says): a screen 150 ms in showed the cards part-way, one at 1 s showed red, purple and blue cards. By finger (2026-12-23): the owner ran the checks I listed for the card (purple Kitchen card, a colour change, off, white back to amber, other rooms, Reduced motion) and reported "it worked", without itemising them; taken as those steps
+  behaving as described, with the same caveat as the other finger tests that no step is recorded separately. Several lit lights of different colours
   in one room show only the brightest one's colour; the "N on" count still counts every device.
 - **Ambient mode** (2026-12-23). The clock screen already was the ambient screen (time, date, weather, the forecast range; it starts after the dim timer, dimmed,
   and a touch wakes it). Added: a lights line under the weather ("All lights off", "2 of 9 lights on", "All 9 lights on", "Light on"; hidden when there are no
