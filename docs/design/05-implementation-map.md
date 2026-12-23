@@ -391,9 +391,10 @@ that change and the software-rotation figure no longer applies to the app.
   "Home Assistant found these. All are ticked"; the left-out note reads "3 more were left out: hidden in Home Assistant, technical sensors
   or duplicates"; the changed-list error is one step ("Reload this page"); step 4 is "Name your panel and finish" and the name hint says
   where it shows; the dim setting is now "Show the clock after" because the panel shows the clock first, then dims. `setup_page.h` was
-  regenerated (`tools/embed_page.py`), 293 host tests pass, the page script passes `node --check`, `env:panel` builds. Not flashed, not
-  seen on a phone. The panel's Display tab label changed to match ("Show the clock after", was "Dim the screen after"). The top-left
-  title being the panel name is assumed, not confirmed.
+  regenerated (`tools/embed_page.py`), 293 host tests pass, the page script passes `node --check`, `env:panel` builds. Flashed to the
+  wall panel (`3a5790d`); the owner opened the page and said it worked. The panel's Display tab label changed to match ("Show the clock
+  after", was "Dim the screen after"). Not itemised by the owner: the lockout and one-minute warning wording, and whether the top-left
+  title is the panel name (assumed, not confirmed). Not checked: other languages, a narrow phone.
 - **Light glow and tile cross-fade** (2026-12-23). A tile's fill, border and icon colour now change over 350 ms (smoothstep, driven by the same 33 ms timer as the
   other motion, which starts for the fade and stops when nothing moves; at once in Reduced motion and under the clock screen). A lit light tints its tile with its own
   colour when it is clearly coloured (`hacore::glow_colour`: rgb_color with saturation of at least 30%; a white or warm-white light keeps amber), the tint strengthens with the
