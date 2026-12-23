@@ -32,6 +32,8 @@ button:disabled{opacity:.5;cursor:default}
 .nets{display:flex;flex-direction:column;gap:6px}
 .net{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;font-weight:600;min-height:48px;padding:8px 14px}
 .net[aria-pressed=true]{border-color:#0B5FD1;background:#E8F0FD}
+.net[aria-pressed=true] span:first-child::before{content:"\2713  "}
+.why{font-size:14px;color:#3F4C5A;align-self:center;flex:1;min-width:160px}
 .net span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .net span+span{font-size:14px;font-weight:400;color:#3F4C5A;flex:none}
 .msg{border-radius:10px;padding:12px 14px}.msg b{display:block}.msg span{font-size:14px;display:block}
@@ -54,10 +56,11 @@ dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 16px}dt{font-wei
 <main>
 <header><h1 id="prod">Gundam Tab setup</h1><div class="pill" id="who">Panel</div></header>
 <div id="gate" aria-live="polite"></div>
+<div id="lwarn" aria-live="polite"></div>
 <section class="card" id="sl" hidden>
 <h2 tabindex="-1">Sign in with the PIN</h2>
 <p class="hint" style="margin:0;font-size:16px">The panel shows a 6-digit PIN: open Settings, then the Setup tab, and turn on Set up from a computer.</p>
-<div class="f"><label for="pin">PIN</label><input id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="6 digits" style="font-size:28px;letter-spacing:.2em"></div>
+<div class="f"><label for="pin">PIN</label><input id="pin" aria-describedby="lmsg" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="6 digits" style="font-size:28px;letter-spacing:.2em"></div>
 <div aria-live="polite" id="lmsg"></div>
 <div class="nav"><button class="go" id="signin" type="button">Sign in</button></div>
 </section>
@@ -67,29 +70,29 @@ dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 16px}dt{font-wei
 <section class="card" id="s1">
 <h2 tabindex="-1">Join your home Wi-Fi</h2>
 <p class="hint" style="margin:0;font-size:16px">The panel needs it to reach Home Assistant. Only 2.4 GHz networks work.</p>
-<div class="f"><div class="lbl" id="nl">Nearby networks</div><div class="nets" id="nets" aria-labelledby="nl"></div>
+<div class="f"><div class="lbl" id="nl">Nearby networks</div><div class="nets" id="nets" role="group" aria-labelledby="nl"></div>
 <div><button class="sm" id="rescan" type="button">Scan again</button></div></div>
-<div class="f"><label for="ssid">Network name</label><input id="ssid" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64"></div>
-<div class="f"><label for="pw">Password</label><div class="row"><input id="pw" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="80"><button class="sm" id="pwshow" type="button" aria-pressed="false">Show</button></div>
+<div class="f"><label for="ssid">Network name</label><input id="ssid" aria-describedby="jmsg" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64"></div>
+<div class="f"><label for="pw">Password</label><div class="row"><input id="pw" type="password" aria-describedby="jmsg" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="80"><button class="sm" id="pwshow" type="button" aria-label="Show password">Show</button></div>
 <div class="hint">Pasting works. 8 to 63 characters. Leave blank for an open network.</div></div>
 <div class="f"><button class="alt" id="join" type="button" style="align-self:flex-start">Join this network</button>
 <div class="hint">Your phone may drop off the panel's Wi-Fi for a few seconds. This page reconnects by itself.</div>
 <div aria-live="polite" id="jmsg"></div></div>
-<div class="nav"><span></span><button class="go" id="n1" type="button" disabled>Continue</button></div>
+<div class="nav"><span class="why" id="w_n1">Join a network to continue.</span><button class="go" id="n1" type="button" disabled>Continue</button></div>
 </section>
 
 <section class="card" id="s2" hidden>
 <h2 tabindex="-1">Connect Home Assistant</h2>
-<div class="f"><label for="url">Home Assistant address</label><input id="url" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url" maxlength="200" placeholder="http://homeassistant.local:8123">
+<div class="f"><label for="url">Home Assistant address</label><input id="url" aria-describedby="tmsg" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url" maxlength="200" placeholder="http://homeassistant.local:8123">
 <div class="hint">Use an http:// address. https:// is not supported yet.</div></div>
-<div class="f"><label for="tok">Token</label><textarea id="tok" class="hide" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="2600"></textarea>
-<div class="row" style="align-items:center;justify-content:space-between"><div class="hint" style="flex:1">In Home Assistant: profile, Security, Long-lived access tokens, Create token. Paste it here.</div><button class="sm" id="tokshow" type="button" aria-pressed="false" style="flex:none">Show</button></div></div>
+<div class="f"><label for="tok">Token</label><textarea id="tok" class="hide" aria-describedby="tmsg smsg" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="2600"></textarea>
+<div class="row" style="align-items:center;justify-content:space-between"><div class="hint" style="flex:1">In Home Assistant: profile, Security, Long-lived access tokens, Create token. Paste it here.</div><button class="sm" id="tokshow" type="button" aria-label="Show token" style="flex:none">Show</button></div></div>
 <div class="f"><button class="alt" id="scan" type="button" style="align-self:flex-start">Scan the QR code from a photo</button>
 <input type="file" id="photo" accept="image/*" hidden>
 <div class="hint" id="scanhint">Take a screenshot of the QR code in Home Assistant, then choose it here. Nothing is uploaded.</div>
 <div aria-live="polite" id="smsg"></div></div>
 <div class="f"><button class="alt" id="test" type="button" style="align-self:flex-start">Test connection</button><div aria-live="polite" id="tmsg"></div></div>
-<div class="nav"><button id="b_1" type="button">Back</button><button class="go" id="n2" type="button" disabled>Continue</button></div>
+<div class="nav"><button id="b_1" type="button">Back</button><span class="why" id="w_n2">Test the connection to continue.</span><button class="go" id="n2" type="button" disabled>Continue</button></div>
 </section>
 
 <section class="card" id="s3" hidden>
@@ -104,7 +107,7 @@ dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 16px}dt{font-wei
 <p class="hint" style="margin:14px 0 0">Or choose the devices again below.</p>
 </div>
 <div id="list"></div>
-<div class="hint" id="dcount" aria-live="polite"></div>
+<div class="hint" id="dcount"></div>
 <div class="hint" id="dleft"></div>
 <div class="nav"><button id="b_2" type="button">Back</button><button class="go" id="n3" type="button" disabled>Continue</button></div>
 </section>
@@ -170,7 +173,8 @@ var T={
 };
 var NAMES=["Wi-Fi","Home Assistant","Devices","Finish"];
 var st={step:1,wifi:false,ha:false,polling:false,fail:0};
-function box(el,kind,title,detail){el.textContent="";if(!title)return;var d=document.createElement("div");d.className="msg "+kind;var b=document.createElement("b");b.textContent=title;d.appendChild(b);if(detail){var s=document.createElement("span");s.textContent=detail;d.appendChild(s)}el.appendChild(d)}
+var FIELDS={jmsg:["ssid","pw"],tmsg:["url","tok"],smsg:["tok"],lmsg:["pin"]};
+function box(el,kind,title,detail){el.textContent="";(FIELDS[el.id]||[]).forEach(function(i){if(kind==="bad")$(i).setAttribute("aria-invalid","true");else $(i).removeAttribute("aria-invalid")});if(!title)return;var d=document.createElement("div");d.className="msg "+kind;var b=document.createElement("b");b.textContent=title;d.appendChild(b);if(detail){var s=document.createElement("span");s.textContent=detail;d.appendChild(s)}el.appendChild(d)}
 function host(u){var m=/^(?:https?:\/\/)?([^\/:?#\s]+)/i.exec(u.trim());var h=m?m[1]:"";return h.length>24?h.slice(0,23)+"…":h}
 function err(el,code,h){var t=T[code]||T.other;var title=t[0];if(h&&code==="unreachable")title="No answer from "+h;else if(h&&code==="not_ha")title=h+" is not Home Assistant";box(el,"bad",title,t[1])}
 function api(method,path,body){
@@ -184,9 +188,10 @@ function show(n){
  st.step=n;
  for(var i=1;i<=4;i++)$("s"+i).hidden=i!==n;
  for(var k=1;k<=4;k++)$("b"+k).className=k<=n?"on":"";
- $("stepname").textContent="Step "+n+" of 4 · "+NAMES[n-1];
- var h=document.querySelector("#s"+n+" h2");h.focus();
+ $("stepname").textContent=st.lan?"Step "+(n-2)+" of 2 · "+NAMES[n-1]:"Step "+n+" of 4 · "+NAMES[n-1];
+ var h=document.querySelector("#s"+n+" h2");h.setAttribute("aria-describedby","stepname");h.focus();
 }
+function lock(id,on){$(id).disabled=on;var w=$("w_"+id);if(w)w.hidden=!on}
 function bars(n){return n>=4?"Strong":n==3?"Good":n==2?"Fair":"Weak"}
 function nm(n){return n.length>28?n.slice(0,27)+"…":n}
 function drawNets(list){
@@ -195,14 +200,15 @@ function drawNets(list){
  list.forEach(function(n){
   var b=document.createElement("button");b.type="button";b.className="net";b.setAttribute("aria-pressed",String($("ssid").value===n.ssid));
   var a=document.createElement("span");a.textContent=n.ssid;var c=document.createElement("span");c.textContent=bars(n.bars)+(n.locked?"":" · open");
+  b.setAttribute("aria-label",n.ssid+", "+c.textContent);
   b.appendChild(a);b.appendChild(c);
   b.onclick=function(){$("ssid").value=n.ssid;wifiChanged();drawNets(list);$("pw").focus()};
   el.appendChild(b);
  });
 }
 function loadNets(){api("GET","/api/networks").then(function(r){drawNets(r.json.networks||[])}).catch(function(){})}
-function wifiChanged(){st.wifi=false;st.listed=false;$("n1").disabled=true;box($("jmsg"))}
-function haChanged(){st.ha=false;st.listed=false;$("n2").disabled=true;box($("tmsg"))}
+function wifiChanged(){st.wifi=false;st.listed=false;lock("n1",true);box($("jmsg"))}
+function haChanged(){st.ha=false;st.listed=false;lock("n2",true);box($("tmsg"))}
 
 function join(){
  var ssid=$("ssid").value,pass=$("pw").value;
@@ -220,7 +226,7 @@ function poll(ssid){
    st.fail=0;var s=r.json.state;
    if(s==="joining"){poll(ssid);return}
    $("join").disabled=false;
-   if(s==="ok"){st.wifi=true;st.wname=ssid;$("n1").disabled=false;box($("jmsg"),"ok","Joined "+nm(ssid),"Signal: "+bars(r.json.bars).toLowerCase()+".");return}
+   if(s==="ok"){st.wifi=true;st.wname=ssid;lock("n1",false);box($("jmsg"),"ok","Joined "+nm(ssid),"Signal: "+bars(r.json.bars).toLowerCase()+".");return}
    err($("jmsg"),s);
   }).catch(function(){
    st.fail++;
@@ -234,7 +240,7 @@ function test(){
  box($("tmsg"),"wait","Testing…","Signing in to Home Assistant.");$("test").disabled=true;
  api("POST","/api/ha/test",{url:url,token:tok}).then(function(r){
   $("test").disabled=false;var j=r.json;
-  if(j.ok){st.ha=true;st.listed=false;st.hhost=host(url);$("n2").disabled=false;
+  if(j.ok){st.ha=true;st.listed=false;st.hhost=host(url);lock("n2",false);
    var c=function(n,w){return n+" "+w+(n===1?"":"s")};
    box($("tmsg"),"ok","Connected","Home Assistant "+j.version+" · "+c(j.areas,"area")+" · "+c(j.devices,"device")+" · "+c(j.entities,"entity").replace("entitys","entities"));return}
   err($("tmsg"),j.error,host(url));
@@ -322,7 +328,7 @@ function save(){
  box($("fmsg"),"wait","Saving…","Keep this page open.");$("save").disabled=true;
  api("POST","/api/commit",body).then(function(r){
   if(r.json.ok){
-   $("s4nav").hidden=true;
+   $("s4nav").hidden=true;stopTick();
    box($("fmsg"),"ok","Saved",st.lan?"The panel is restarting and starts in about 20 seconds. You can close this page.":"The panel is restarting and starts in about 20 seconds. You can close this page and switch your phone back to its usual Wi-Fi.");return}
   $("save").disabled=false;err($("fmsg"),r.json.error);
  }).catch(function(){$("save").disabled=false;err($("fmsg"),"unsure")});
@@ -331,18 +337,18 @@ function keepLayout(){
  box($("kmsg"),"wait","Saving…","Keep this page open.");$("keepbtn").disabled=true;
  api("POST","/api/commit",{keep:true}).then(function(r){
   if(r.json.ok){
-   $("keepbtn").hidden=true;$("n3").disabled=true;
+   $("keepbtn").hidden=true;$("n3").disabled=true;stopTick();
    box($("kmsg"),"ok","Saved","The panel is restarting with your layout and starts in about 20 seconds. You can close this page and switch your phone back to its usual Wi-Fi.");return}
   $("keepbtn").disabled=false;err($("kmsg"),r.json.error);
  }).catch(function(){$("keepbtn").disabled=false;err($("kmsg"),"unsure")});
 }
 $("keepbtn").onclick=keepLayout;
-function toggle(inp,btn,cls){
- var on=btn.getAttribute("aria-pressed")!=="true";btn.setAttribute("aria-pressed",String(on));btn.textContent=on?"Hide":"Show";
+function toggle(inp,btn,cls,what){
+ var on=btn.textContent==="Show";btn.textContent=on?"Hide":"Show";btn.setAttribute("aria-label",(on?"Hide ":"Show ")+what);
  if(cls)inp.className=on?"":"hide";else inp.type=on?"text":"password";
 }
 $("ssid").oninput=wifiChanged;$("pw").oninput=wifiChanged;$("url").oninput=haChanged;$("tok").oninput=haChanged;
-$("pwshow").onclick=function(){toggle($("pw"),this)};$("tokshow").onclick=function(){toggle($("tok"),this,true)};
+$("pwshow").onclick=function(){toggle($("pw"),this,false,"password")};$("tokshow").onclick=function(){toggle($("tok"),this,true,"token")};
 // An iPhone shows a captive portal in a stripped-down browser that has no camera or photo library. Leaving it with Cancel makes the phone
 // drop the panel's Wi-Fi (it thinks the network has no internet). So the page offers a way out that keeps the Wi-Fi: the panel starts
 // answering the phone's connectivity checks "online", the phone closes the pop-up by itself, and the person carries on in Safari.
@@ -375,10 +381,12 @@ $("n1").onclick=function(){show(2)};$("n2").onclick=function(){show(3);if(!st.li
 $("n3").onclick=function(){summary();box($("fmsg"));$("save").disabled=false;show(4)};$("save").onclick=save;
 $("b_1").onclick=function(){show(1)};$("b_2").onclick=function(){show(2)};$("b_3").onclick=function(){show(3)};
 // ---- from a computer (LAN mode): the panel is already on the Wi-Fi, so the page asks for the PIN and goes straight to the devices ----
-var tick=null;
+var tick=null,warned=false;
+function stopTick(){if(tick){clearInterval(tick);tick=null}box($("lwarn"))}
+function warnEnd(){if(warned)return;warned=true;box($("lwarn"),"wait","Turns off in 1 minute","Save your changes now. Turning it on again on the panel gives a new PIN and ends this session.")}
 function mmss(n){n=Math.max(0,n);return Math.floor(n/60)+":"+("0"+(n%60)).slice(-2)}
 function showLogin(code,detail){
- if(tick){clearInterval(tick);tick=null}
+ stopTick();
  for(var i=1;i<=4;i++)$("s"+i).hidden=true;
  $("stepbox").hidden=true;$("sl").hidden=false;$("who").textContent="From a computer";
  $("pin").disabled=false;$("signin").disabled=false;$("pin").value="";
@@ -388,11 +396,12 @@ function showLogin(code,detail){
  else $("pin").focus();
 }
 function lanIn(secs){
- $("sl").hidden=true;$("stepbox").hidden=false;
+ stopTick();$("sl").hidden=true;$("stepbox").hidden=false;
  st.wifi=true;st.ha=true;
  $("b_2").hidden=true;$("keep").style.display="none";   // no Wi-Fi or Home Assistant step here, and keeping the layout would change nothing
- var left=secs;$("who").textContent="From a computer · "+mmss(left);
- tick=setInterval(function(){left--;$("who").textContent="From a computer · "+mmss(left);if(left<=0)showLogin("lan_off")},1000);
+ var left=secs;warned=false;$("who").textContent="From a computer · "+mmss(left);$("b1").hidden=$("b2").hidden=true;
+ if(left<=60)warnEnd();
+ tick=setInterval(function(){left--;$("who").textContent="From a computer · "+mmss(left);if(left<=60)warnEnd();if(left<=0)showLogin("lan_off")},1000);
  st.listed=false;show(3);loadDevices();
 }
 function signIn(){
@@ -414,7 +423,7 @@ api("GET","/api/state").then(function(r){var j=r.json;if(j.product){$("prod").te
  if(j.mode==="lan"){st.lan=true;if(j.signed_in)lanIn(j.seconds_left);else showLogin();return}
  $("who").textContent=j.name?"Panel "+j.name:"Panel";
  if(j.steps&&j.steps.wifi){   // opened again (another browser, a reload): the panel is already on the home network
-  st.wifi=true;st.wname=j.wifi_name||"";$("n1").disabled=false;
+  st.wifi=true;st.wname=j.wifi_name||"";lock("n1",false);
   if(j.wifi_name){$("ssid").value=j.wifi_name;box($("jmsg"),"ok","Joined "+nm(j.wifi_name),"Continue, or join a different network.")}
  }
  start();
