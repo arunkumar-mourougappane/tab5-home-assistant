@@ -30,7 +30,8 @@ struct Card {
   lv_obj_t *icon, *summary;
   int count = 0;          // entities in the room
   lv_obj_t* eq[3] = {};   // the mark: three bars while something in the room is playing (made when first needed)
-  bool playing = false, still = false;
+  lv_obj_t* ring = nullptr;   // the mark's other form: a ring, while a vacuum in the room is cleaning
+  bool playing = false, cleaning = false, still = false;
 };
 
 hacore::Profile g_profile;
@@ -127,6 +128,7 @@ constexpr uint32_t kEqMs[3] = {700, 500, 900};   // 0.5 to 0.9 s a beat
 
 constexpr int kMarkX = kTileW - 56 - 12 - (3 * kEqW + 2 * kEqGap), kMarkBottom = 48;   // a room card's mark: left of its arrow
 constexpr int kEqStill[3] = {16, 32, 22};
+constexpr int kCardRingMin = 24, kCardRingMax = 40, kCardRingStill = 34, kMarkMidX = kMarkX + (3 * kEqW + 2 * kEqGap) / 2, kMarkMidY = 30;
 void motion_wake();
 
 void eq_set(lv_obj_t* b, int h, int bottom = kEqBottom) {
@@ -199,15 +201,27 @@ void motion_apply(Tile& t) {
   if (want != hacore::TileMotion::None) motion_wake();
 }
 
-// A room card's mark: three bars while any device in the room is playing media. Same bars as the tile's, still when Reduced or under the clock.
+// A room card's mark: three bars while any device in the room is playing media, a ring while a vacuum there is cleaning (both: the ring moves left
+// of the bars). The same shapes as on the tiles; still when Reduced or under the clock screen.
+void card_ring_set(Card& c, int d) {
+  const int cx = c.playing ? kMarkX - 28 : kMarkMidX;
+  lv_obj_set_size(c.ring, d, d);
+  lv_obj_set_pos(c.ring, cx - d / 2, kMarkMidY - d / 2);
+  lv_obj_set_style_border_opa(c.ring, (lv_opa_t)(230 * (kCardRingMax - d) / (kCardRingMax - kCardRingMin)), 0);   // fades as it grows
+}
+
 void card_mark(int card) {
   Card& c = g_cards[card];
-  bool playing = false;
-  for (size_t i = 0; i < g_card_of.size() && !playing; i++)
-    playing = g_card_of[i] == card && g_states[i].available && g_states[i].motion == hacore::TileMotion::Equaliser;
+  bool playing = false, cleaning = false;
+  for (size_t i = 0; i < g_card_of.size(); i++) {
+    if (g_card_of[i] != card || !g_states[i].available) continue;
+    playing = playing || g_states[i].motion == hacore::TileMotion::Equaliser;
+    cleaning = cleaning || g_states[i].motion == hacore::TileMotion::Ring;
+  }
   const bool still = g_reduced || g_paused;
-  if (playing == c.playing && still == c.still) return;
+  if (playing == c.playing && cleaning == c.cleaning && still == c.still) return;
   c.playing = playing;
+  c.cleaning = cleaning;
   c.still = still;
   lv_obj_t* box = lv_obj_get_parent(c.summary);
   for (int i = 0; i < 3; i++) {
@@ -220,12 +234,26 @@ void card_mark(int card) {
     else lv_obj_add_flag(c.eq[i], LV_OBJ_FLAG_HIDDEN);
     if (playing && still) eq_set(c.eq[i], kEqStill[i], kMarkBottom);
   }
-  if (playing) motion_wake();
+  if (cleaning && !c.ring) {
+    c.ring = ui_box(box, 0, 0, kCardRingMin, kCardRingMin, K_SURF, LV_RADIUS_CIRCLE);
+    lv_obj_set_style_bg_opa(c.ring, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(c.ring, 3, 0);
+    lv_obj_set_style_border_color(c.ring, K_TEXT, 0);
+    lv_obj_remove_flag(c.ring, LV_OBJ_FLAG_CLICKABLE);
+  }
+  if (c.ring) {
+    if (cleaning) {
+      lv_obj_remove_flag(c.ring, LV_OBJ_FLAG_HIDDEN);
+      card_ring_set(c, kCardRingStill);
+      if (still) lv_obj_set_style_border_opa(c.ring, 150, 0);
+    } else lv_obj_add_flag(c.ring, LV_OBJ_FLAG_HIDDEN);
+  }
+  if (playing || cleaning) motion_wake();
 }
 
 bool anything_moves() {
   for (const Tile& t : g_tiles) if (t.mo != hacore::TileMotion::None) return true;
-  for (const Card& c : g_cards) if (c.playing) return true;
+  for (const Card& c : g_cards) if (c.playing || c.cleaning) return true;
   return false;
 }
 
@@ -242,7 +270,13 @@ void motion_tick(lv_timer_t* self) {
   }
   if (!anything_moves()) { lv_timer_delete(self); g_motion_timer = nullptr; return; }
   if (g_paused || g_reduced) return;
-  for (Card& c : g_cards) if (c.playing) eq_move(c.eq, now, kMarkBottom);
+  for (Card& c : g_cards) {
+    if (c.playing) eq_move(c.eq, now, kMarkBottom);
+    if (c.cleaning) {
+      const float p = (float)(now % (uint32_t)hacore::kRingMs) / hacore::kRingMs;
+      card_ring_set(c, kCardRingMin + (int)((kCardRingMax - kCardRingMin) * (1 - (1 - p) * (1 - p))));
+    }
+  }
   for (Tile& t : g_tiles) {
     switch (t.mo) {
       case hacore::TileMotion::Equaliser:
