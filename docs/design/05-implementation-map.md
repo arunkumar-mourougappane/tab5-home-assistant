@@ -327,11 +327,11 @@ Checked: contrast ratios computed from the colour values in the code (not measur
 (every control has a name, tap sizes, no horizontal scroll at 320 CSS px on all four steps); the rest by reading the code. **Not checked:** a screen
 reader (VoiceOver, TalkBack), a phone keyboard or text-size setting, colour-blind simulation, the panel at 1 to 2 m. The panel has no accessibility tree,
 so 4.1.2 cannot be met there (same as the thermostat). Findings 2 to 7 (the page) were fixed the same day and re-checked in Chrome against the mock; the
-panel findings 1, 8, 9 and 10 are open.
+panel finding 1 was fixed on 2026-12-23; 8, 9 and 10 are open.
 
 | # | Where | Finding | WCAG | Severity |
 |---|---|---|---|---|
-| 1 | Start-up screen | Check-row labels, their status words (NOT FOUND, NO ANSWER, REFUSED) and "NEXT TRY" are 18 px; the project's floor is 22 px and the screen is read from 1 to 2 m | 1.4.4, project rule | Major |
+| 1 | Start-up screen | **Fixed** (2026-12-23: 24 px, rows 440 px wide, words and bars moved right, the card narrowed to 412 px; seen on the panel in all four screens). Check-row labels, their status words (NOT FOUND, NO ANSWER, REFUSED) and "NEXT TRY" are 18 px; the project's floor is 22 px and the screen is read from 1 to 2 m | 1.4.4, project rule | Major |
 | 2 | Page, LAN | **Fixed** (a message a minute before the end, the clock stops after a save). The 10-minute limit gave no warning: the time shows in the header pill (not announced) and the page jumps to the PIN card when it ends, losing the unsaved choices. It is a security limit, so the "essential" exception probably applies, but a slow typist or screen-reader user can lose work | 2.2.1 | Major |
 | 3 | Page | **Fixed.** Show / Hide changes its label and also sets `aria-pressed`, so it is read as "Hide, pressed"; the two buttons (password, token) do not say what they show | 4.1.2, 2.4.6 | Minor |
 | 4 | Page | **Fixed.** Network buttons run their parts together ("Home-WiFiStrong"): no space or comma between the name and the signal | 1.3.1 | Minor |
@@ -347,7 +347,7 @@ label; focus goes to the step's heading; Enter signs in; no keyboard trap; messa
 tall; the page reflows at 320 CSS px and does not block zoom; `lang` is set; the PIN field opens a numeric keyboard. Settings Setup tab: text 7.1 to 14.4:1, PIN
 at 56 px, address at 40 px, buttons 80 px, and the restart confirmation names both actions (Cancel, Restart). Start-up screen: text 5.3 to 16:1 on its backgrounds,
 every state has a word as well as a colour, the card's meaning is in its title (the border colour only repeats it), the secondary button's border is 3.8:1.
-How the page fixes work: Show / Hide keeps no pressed state and its name says what it will do ("Hide password"); a network button's name is the network, a comma and the signal, and the chosen one has a tick; the step is the heading's description; fields point at their message and are marked invalid when it is an error; a disabled Continue has its reason beside it; the device count is no longer a live region. In LAN mode the steps read "Step 1 of 2" (the Wi-Fi and Home Assistant steps are not there). Left to do: 1, then 8 to 10.
+How the page fixes work: Show / Hide keeps no pressed state and its name says what it will do ("Hide password"); a network button's name is the network, a comma and the signal, and the chosen one has a tick; the step is the heading's description; fields point at their message and are marked invalid when it is an error; a disabled Continue has its reason beside it; the device count is no longer a live region. In LAN mode the steps read "Step 1 of 2" (the Wi-Fi and Home Assistant steps are not there). Finding 1 also showed four faults that the larger text exposed or that were already there: the second card button ran past the card's edge, a note wider than the card, a word behind the card cut in half by its edge, and the secondary button's border and text drawn in the wrong colours (a plain `int` colour literal is read as RGB565; the contrast figures in this table were computed for the intended colours). Left to do: 8 to 10.
 
 ### Accessibility review of the live thermostat (2026-12-21, WCAG 2.1 AA, by reading the code)
 
