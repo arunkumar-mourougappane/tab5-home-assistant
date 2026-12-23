@@ -450,6 +450,16 @@ static void row_toggle(lv_event_t* e) {
 }
 
 // The whole 80 px row is the touch target; the switch is only the indicator.
+// The word beside the knob: the knob and the track colour alone are not enough (white on the lighter accents is under 3:1), so the state is also written.
+static void switch_word(lv_obj_t* sw) {
+  lv_obj_t* word = (lv_obj_t*)lv_obj_get_user_data(sw);
+  if (!word) return;
+  const bool on = lv_obj_has_state(sw, LV_STATE_CHECKED);
+  lv_label_set_text(word, on ? "On" : "Off");
+  lv_obj_set_style_text_color(word, on ? K_TEXT : K_DIM, 0);
+}
+static void switch_state_cb(lv_event_t* e) { switch_word(lv_event_get_target_obj(e)); }
+
 lv_obj_t* ui_switch_row(lv_obj_t* p, int x, int y, int w, const char* label, const char* sub, bool on, lv_color_t accent,
                         lv_event_cb_t cb, void* ud) {
   lv_obj_t* r = ui_box(p, x, y, w, 80, K_SURF, 20);
@@ -468,6 +478,11 @@ lv_obj_t* ui_switch_row(lv_obj_t* p, int x, int y, int w, const char* label, con
   lv_obj_set_style_bg_color(sw, lv_color_white(), LV_PART_KNOB);
   lv_obj_set_style_pad_all(sw, -6, LV_PART_KNOB);
   if (on) lv_obj_add_state(sw, LV_STATE_CHECKED);
+  lv_obj_t* word = ui_label(r, on ? "On" : "Off", &tab5_inter_b_26, on ? K_TEXT : K_DIM, w - 96 - 20 - 12 - 64, 24);
+  lv_obj_set_width(word, 64);
+  lv_obj_set_style_text_align(word, LV_TEXT_ALIGN_RIGHT, 0);
+  lv_obj_set_user_data(sw, word);
+  lv_obj_add_event_cb(sw, switch_state_cb, LV_EVENT_STATE_CHANGED, nullptr);
   lv_obj_set_user_data(r, sw);
   lv_obj_add_event_cb(r, row_toggle, LV_EVENT_CLICKED, nullptr);
   if (cb) lv_obj_add_event_cb(sw, cb, LV_EVENT_VALUE_CHANGED, ud);
