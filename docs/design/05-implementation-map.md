@@ -384,7 +384,8 @@ that change and the software-rotation figure no longer applies to the app.
   closes the room or sheet, wakes the clock screen and opens Settings on the Setup tab; and a mint "Back online" notice (check icon, 7 s) follows an outage or refused-sign-in alert once, never after a blip that raised none. Not for ever on purpose:
   a banner holds the dimmer off, so one that stayed overnight would burn the display in. `banner_show` takes a tone (coral, amber, mint), a time, a hint and a tap action. 293 host tests (the alert tests now cover the name cut, the notice and the hold). Seen on the panel
   in screenshots from `-DALERT_FINGER -DALERT_SHOTS` (a door with a long name keeps the verb, "Back online" in mint, the refused sign-in in amber with "Tap to set up") and by the owner on the panel ("looks great"; the owner's words, not itemised).
-  Not checked: the tap on the refused-sign-in banner opening Settings by finger (the owner was told to look and not press Set up again), the notice after a real outage, a real door at 1 to 2 m, other languages.
+  By finger on the demo build (`-DALERT_FINGER`, made-up banners, nothing sent): the owner tapped all four and "all of them work", including the refused-sign-in banner opening Settings on the Setup tab (not itemised further; Set up again was not pressed).
+  Not checked: the notice after a real outage, a real door at 1 to 2 m, other languages.
 - **Light glow and tile cross-fade** (2026-12-23). A tile's fill, border and icon colour now change over 350 ms (smoothstep, driven by the same 33 ms timer as the
   other motion, which starts for the fade and stops when nothing moves; at once in Reduced motion and under the clock screen). A lit light tints its tile with its own
   colour when it is clearly coloured (`hacore::glow_colour`: rgb_color with saturation of at least 30%; a white or warm-white light keeps amber), the tint strengthens with the
