@@ -855,18 +855,24 @@ void loop() {
         live::dump_screen(); phase = 3; t = millis() + 300; }
       else if (phase == 3 && millis() > t) { live::dump_screen(); phase = 4; } }
 #endif
-#ifdef CARD_DEMO   // debug build only: the first three room cards are forced to show a ring, ring and bars, and bars (not those devices' real state); two screens 300 ms apart
+#ifdef CARD_DEMO   // debug build only: the first three room cards are forced to show marks (ring and fan; ring, bars and fan; fan) (not those devices' real state); two screens 300 ms apart
     { static int phase = 0; static uint32_t t = 0;
       if (phase == 0 && g_client.status().live && millis() > 12000) {
+        using hacore::TileMotion;
+        static const TileMotion kForce[3][3] = {{TileMotion::Ring, TileMotion::Spin, TileMotion::None},
+                                                {TileMotion::Ring, TileMotion::Equaliser, TileMotion::Spin},
+                                                {TileMotion::Spin, TileMotion::None, TileMotion::None}};
         for (int r = 0; r < 3; r++) {
           int n = 0;
-          for (size_t i = 0; i < g_profile.entities.size() && n < 2; i++) {
+          for (size_t i = 0; i < g_profile.entities.size() && n < 3; i++) {
             if (home_room_of((int)i) != r) continue;
-            hacore::TileState ts;
-            ts.available = true; ts.on = true; ts.text = "Demo";
-            ts.motion = (r == 0 || (r == 1 && n == 0)) ? hacore::TileMotion::Ring : hacore::TileMotion::Equaliser;
-            if (r == 0 && n == 1) break;
-            home_set_tile((int)i, ts);
+            if (kForce[r][n] != TileMotion::None) {
+              hacore::TileState ts;
+              ts.available = true; ts.on = true; ts.text = "Demo";
+              ts.motion = kForce[r][n];
+              ts.period_ms = 900;
+              home_set_tile((int)i, ts);
+            }
             n++;
           }
         }
