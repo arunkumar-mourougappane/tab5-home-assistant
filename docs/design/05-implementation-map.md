@@ -333,8 +333,8 @@ that change and the software-rotation figure no longer applies to the app.
   Not seen: the mark by the owner's eye or at 1 to 2 m; a card with two players; a fan in a room (it has no card mark).
   **Vacuum ring on the card** (same day): a cleaning vacuum in the room shows a 24 to 40 px ring that grows and fades every 1.6 s, in the bars' place (left of
   the bars when both show), standing still at 34 px in Reduced and under the clock. Not seen with a real vacuum (the owner's is docked and I did not start it).
-  Seen with `-DCARD_DEMO`, a debug build that forces the first three cards' states (not those devices' real state): ring and bars together, ring alone
-  position, and bars alone, all moving between two screens 300 ms apart. Cost with five marks moving (three rings, two sets of bars, one set real): 554 ms busy in 3 s (18%);
+  Seen with `-DCARD_DEMO`, a debug build that forces the first three cards' states (not those devices' real state): ring and bars together (two cards), and bars alone,
+  all moving between two screens 300 ms apart. A ring alone was not seen (the Living Room's real speaker was playing, so that card showed both). Cost with five marks moving (three rings, two sets of bars, one set real): 554 ms busy in 3 s (18%);
   with Reduced, 22 ms (0.7%). A ring costs more than bars (it resizes the object each frame).
 - **Profile save during a real power cut** (host tests cut every step; the board was not unplugged mid-save), and a profile
   with extra fields inside `panel`.
