@@ -40,6 +40,10 @@ int ui_audit(lv_obj_t* root, int min_px, void (*report)(lv_obj_t*, int w, int h)
 // A button with optional icon (left) and text. Colours follow the primary / normal convention.
 lv_obj_t* ui_button(lv_obj_t* p, int x, int y, int w, int h, const char* text, const char* icon, bool primary,
                     lv_color_t accent, lv_event_cb_t cb, void* ud);
+// Press feedback (03-ux-spec.md section 5): while pressed, a control shrinks to 97% over 120 ms and eases back. `ui_press_scale_enable(false)` is the
+// Reduced motion setting: controls made afterwards, and the ones passed to ui_press_scale, stay at full size (the pressed colour still shows).
+void ui_press_scale_enable(bool on);
+void ui_press_scale(lv_obj_t* o);   // call after the object's size is set
 void ui_button_set(lv_obj_t* b, const char* text, const char* icon, bool primary, lv_color_t accent);
 
 // ---- selector group: segments, chips and cards ------------------------------------------------------------

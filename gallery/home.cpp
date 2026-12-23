@@ -486,6 +486,7 @@ void build_tiles(lv_obj_t* parent, int card) {
     lv_obj_set_style_border_width(t.box, 2, 0);
     lv_obj_remove_flag(t.box, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(t.box, LV_OBJ_FLAG_CLICKABLE);
+    ui_press_scale(t.box);
     lv_obj_add_flag(t.box, LV_OBJ_FLAG_EVENT_BUBBLE);   // so a drag on a tile scrolls the grid
     lv_obj_add_event_cb(t.box, tile_cb, LV_EVENT_CLICKED, (void*)(intptr_t)i);
     const bool sheet = hacore::kind_has_sheet(e.kind);
@@ -856,6 +857,7 @@ void home_show(lv_obj_t* root, const hacore::Profile& profile, const HomeHooks& 
   g_profile = profile;
   g_hk = hooks;
   g_reduced = g_profile.panel.motion == "reduced";
+  ui_press_scale_enable(!g_reduced);
   g_states.assign(g_profile.entities.size(), hacore::TileState{});
   for (hacore::TileState& s : g_states) s.text = "Waiting for data";
   g_card_of.assign(g_profile.entities.size(), -1);
@@ -895,6 +897,7 @@ void home_show(lv_obj_t* root, const hacore::Profile& profile, const HomeHooks& 
     lv_obj_set_style_border_color(box, K_EDGE, 0);
     lv_obj_remove_flag(box, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(box, LV_OBJ_FLAG_CLICKABLE);
+    ui_press_scale(box);
     lv_obj_add_flag(box, LV_OBJ_FLAG_EVENT_BUBBLE);
     lv_obj_add_event_cb(box, card_cb, LV_EVENT_CLICKED, (void*)(intptr_t)idx);
     c.icon = ui_icon(box, room_icon(g_profile.rooms[r]), 40, K_TEXT, 20, 10);
@@ -964,7 +967,9 @@ int home_room_of(int entity) { return entity >= 0 && entity < (int)g_card_of.siz
 
 void home_set_motion(bool reduced) {
   g_reduced = reduced;
-  for (Tile& t : g_tiles) motion_apply(t);
+  ui_press_scale_enable(!reduced);
+  for (Tile& t : g_tiles) { motion_apply(t); ui_press_scale(t.box); }
+  for (Card& c : g_cards) ui_press_scale(lv_obj_get_parent(c.summary));
   for (int i = 0; i < (int)g_cards.size(); i++) card_mark(i);
 }
 
@@ -1056,3 +1061,15 @@ bool home_settings_open() { return g_set != nullptr; }
 
 void home_open_status() { open_card(nullptr); }
 void home_close_status() { if (g_card && !g_card->closed) sheet_close(g_card); }
+
+#ifdef PRESS_DEMO
+void home_debug_press_card(int card, bool on) {
+  if (card < 0 || card >= (int)g_cards.size()) return;
+  lv_obj_t* b = lv_obj_get_parent(g_cards[card].summary);
+  if (on) lv_obj_add_state(b, LV_STATE_PRESSED); else lv_obj_remove_state(b, LV_STATE_PRESSED);
+}
+void home_debug_press_tile(int tile, bool on) {
+  if (tile < 0 || tile >= (int)g_tiles.size()) return;
+  if (on) lv_obj_add_state(g_tiles[tile].box, LV_STATE_PRESSED); else lv_obj_remove_state(g_tiles[tile].box, LV_STATE_PRESSED);
+}
+#endif

@@ -109,6 +109,25 @@ lv_obj_t* ui_backdrop(lv_obj_t* root) {
   return b;
 }
 
+// ---- press scale ------------------------------------------------------------------------------------
+static bool g_press_scale_on = true;
+static lv_style_transition_dsc_t g_press_tr;
+static bool g_press_tr_ready = false;
+void ui_press_scale_enable(bool on) { g_press_scale_on = on; }
+void ui_press_scale(lv_obj_t* o) {
+  if (!g_press_tr_ready) {
+    static const lv_style_prop_t props[] = {LV_STYLE_TRANSFORM_SCALE_X, LV_STYLE_TRANSFORM_SCALE_Y, LV_STYLE_PROP_INV};
+    lv_style_transition_dsc_init(&g_press_tr, props, lv_anim_path_ease_out, 120, 0, nullptr);
+    g_press_tr_ready = true;
+  }
+  const int on = g_press_scale_on;
+  lv_obj_set_style_transform_pivot_x(o, lv_obj_get_width(o) / 2, 0);
+  lv_obj_set_style_transform_pivot_y(o, lv_obj_get_height(o) / 2, 0);
+  lv_obj_set_style_transform_scale_x(o, on ? 248 : 256, LV_STATE_PRESSED);   // 248 / 256 = 0.97
+  lv_obj_set_style_transform_scale_y(o, on ? 248 : 256, LV_STATE_PRESSED);
+  lv_obj_set_style_transition(o, on ? &g_press_tr : nullptr, 0);
+}
+
 // ---- buttons ----------------------------------------------------------------------------------------
 // Fill, outline and pressed fill in one place. Resting controls get the K_EDGE outline (1.4.11);
 // filled ones (selected / primary) blend it into the fill. Pressing lightens the fill.
@@ -139,6 +158,7 @@ lv_obj_t* ui_button(lv_obj_t* p, int x, int y, int w, int h, const char* text, c
   if (primary) paint(b, accent, accent, false);
   lv_obj_set_pos(b, x, y);
   lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
+  ui_press_scale(b);
   lv_obj_t* im = ui_icon(b, icon ? icon : "check", 32, primary ? K_DARK : K_TEXT, 0, 0);
   if (!icon) lv_obj_add_flag(im, LV_OBJ_FLAG_HIDDEN);
   lv_obj_t* l = lv_label_create(b);
