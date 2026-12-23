@@ -52,7 +52,11 @@ private wall panel, to change before publishing or selling the firmware under it
   tries turn the service off, and it switches itself off after 10 minutes. A correct PIN gives a random session cookie. Built and
   tested on the device: the rules are `hacore::LanAuth` (host-tested, time and randomness injected), the server is `SetupServer::begin_lan`
   (the Wi-Fi is taken as tested and the device list is read with the saved Home Assistant details, so nothing is typed again), the panel's
-  side is `live/lan_mode.h`. The switch and the PIN screens are not built yet.
+  side is `live/lan_mode.h`. The switch is on the Setup tab of the Settings sheet (PIN, address, name, time left, "Being edited from a
+  computer"). **The page in LAN mode** (`/api/state` says `mode: "lan"`): a sign-in card asks for the PIN (six digits, a short one is not
+  counted, the wrong ones say how many tries are left, five lock the form with the reason); once signed in it skips the Wi-Fi and Home
+  Assistant steps and opens at the devices, shows the time left next to the panel name, and goes back to the PIN when the session ends or
+  the service turns off. Keep-my-layout is hidden there (the details are the same, so it would change nothing).
 - **The `.local` name is slow on a Mac**: the panel answers only the IPv4 question, so a lookup of `gundam-XXXX.local` waits 5 s for the
   IPv6 answer (measured with curl; the panel itself answers in 70 to 100 ms by address). The Settings screen must show the address
   as well as the name.
