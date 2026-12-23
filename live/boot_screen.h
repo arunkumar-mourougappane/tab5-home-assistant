@@ -31,7 +31,8 @@ namespace boot {
 
 inline constexpr uint32_t kBg = 0x030A10, kCyan = 0x5CE1FF, kText = 0xD6F3FB, kDim = 0x9FD7E6, kMuted = 0x6FB6CC, kOk = 0x4DFFB0, kWarn = 0xFFB547,
                           kBad = 0xFF6B6B, kEdge = 0x14485A, kTrack = 0x0E2A36, kCard = 0x04141C, kLetterDim = 0x1D4452, kPulse = 0x2A8FA6,
-                          kInitial = 0x00E5FF;   // the big G U N D A M: the most saturated colour on the screen
+                          kInitial = 0x00E5FF,   // the big G U N D A M: the most saturated colour on the screen
+                          kBtnEdge = 0x2A7A92, kBtnText = 0x9FE6F7, kBtnInk = 0x03212B;   // card buttons (typed uint32_t: a plain int literal is read as RGB565)
 
 enum class Row { Display, Storage, Settings, Radio, Wifi, HomeAssistant, Profile, Devices, Count };
 enum class State { Hidden, Working, Ok, Failed, Warn, Skipped, Waiting };
@@ -44,7 +45,11 @@ inline constexpr const char* kInitials = "GUNDAM";
 
 // The timeline of the animation, in ms from begin(): initial i appears at kInitialAt + kInitialGap * i; from kLettersAt one more letter every kLetterGap.
 inline constexpr uint32_t kInitialAt = 300, kInitialGap = 140, kLettersAt = 1300, kLetterGap = 45;
-inline constexpr int kInitialX = 440;
+inline constexpr int kInitialX = 520;
+// Layout (px). Text is 24 px or more (the project's floor is 22): the longest row, HOME ASSISTANT then CONNECTING, is 400 px wide.
+inline constexpr int kRowX = 56, kRowW = 440, kRowH = 36, kRowPitch = 40, kRowTop = 118;
+inline constexpr int kBarX = 930, kBarW = 290, kBarTrack = 280;
+inline constexpr int kCardX = 506, kCardW = 412;
 
 struct Ui {
   std::string label[kRows], detail[kRows];
@@ -102,7 +107,7 @@ inline std::string upper(std::string s) {
   return s;
 }
 
-inline int row_y(int i) { return 118 + i * 34; }
+inline int row_y(int i) { return kRowTop + i * kRowPitch; }
 
 inline void draw_frame() {
   auto& d = M5.Display;
@@ -114,17 +119,17 @@ inline void draw_frame() {
     d.fillRect(vx, y, 4, 46, kCyan);
     d.fillRect(x, hy, 46, 4, kCyan);
   }
-  text(64, 52, "GUNDAM TAB OS   /   START-UP", &fonts::DejaVu18, kMuted);
-  text(1216, 52, "v0.3.0", &fonts::DejaVu18, kMuted, lgfx::top_right);
+  text(64, 46, "GUNDAM TAB OS   /   START-UP", &fonts::DejaVu24, kMuted);
+  text(1216, 46, "v0.3.0", &fonts::DejaVu24, kMuted, lgfx::top_right);
 }
 
 // A row: label left, status right, drawn off-screen and pushed whole.
 inline void draw_row(int i) {
   const State s = g.state[i];
   M5Canvas& c = *g.row_cv;
-  c.fillRect(0, 0, 360, 32, kBg);
+  c.fillRect(0, 0, kRowW, kRowH, kBg);
   if (s != State::Hidden) {
-    text(c, 8, 4, g.label[i].c_str(), &fonts::DejaVu18, kDim);
+    text(c, 8, 4, g.label[i].c_str(), &fonts::DejaVu24, kDim);
     uint32_t col = kOk;
     std::string t = g.detail[i];
     switch (s) {
@@ -136,9 +141,9 @@ inline void draw_row(int i) {
       case State::Working: col = g.pulse_on ? kCyan : kPulse; break;
       default: break;
     }
-    text(c, 348, 4, t.c_str(), &fonts::DejaVu18, col, lgfx::top_right);
+    text(c, kRowW - 8, 4, t.c_str(), &fonts::DejaVu24, col, lgfx::top_right);
   }
-  c.pushSprite(&M5.Display, 56, row_y(i) - 4);
+  c.pushSprite(&M5.Display, kRowX, row_y(i) - 4);
 }
 
 inline void draw_bars(bool force = false) {
@@ -161,12 +166,12 @@ inline void draw_bars(bool force = false) {
     if (!force && pct[i] == g.bar_pct[i] && !strcmp(val[i], g.bar_val[i])) continue;
     g.bar_pct[i] = pct[i];
     strcpy(g.bar_val[i], val[i]);
-    c.fillRect(0, 0, 310, 56, kBg);
-    text(c, 6, 4, names[i], &fonts::DejaVu18, kDim);
-    text(c, 306, 4, val[i], &fonts::DejaVu18, kDim, lgfx::top_right);
-    c.fillRect(6, 36, 300, 12, kTrack);
-    c.fillRect(6, 36, 3 * pct[i], 12, col[i]);
-    c.pushSprite(&M5.Display, 910, 114 + i * 70);
+    c.fillRect(0, 0, kBarW, 56, kBg);
+    text(c, 6, 4, names[i], &fonts::DejaVu24, kDim);
+    text(c, kBarW - 4, 4, val[i], &fonts::DejaVu24, kDim, lgfx::top_right);
+    c.fillRect(6, 36, kBarTrack, 12, kTrack);
+    c.fillRect(6, 36, kBarTrack * pct[i] / 100, 12, col[i]);
+    c.pushSprite(&M5.Display, kBarX, 114 + i * 70);
   }
 }
 
@@ -223,7 +228,7 @@ inline void draw_letters(int r, int from, int to) {
 
 // Everything drawn so far, again (the colours changed: a card is up, or gone).
 inline void redraw_words() {
-  M5.Display.fillRect(430, 96, 470, 500, kBg);
+  M5.Display.fillRect(kInitialX - 10, 96, 390, 500, kBg);
   for (int r = 0; r < g.initials; r++) draw_initial(r);
   for (int r = 0; r < 6; r++) draw_letters(r, 0, g.letters[r]);
 }
@@ -291,8 +296,8 @@ inline void begin() {
   g.lock = xSemaphoreCreateRecursiveMutex();
   static M5Canvas row(&M5.Display), bar(&M5.Display), bot(&M5.Display);
   for (M5Canvas* c : {&row, &bar, &bot}) { c->setColorDepth(16); c->setPsram(true); }
-  row.createSprite(360, 32);
-  bar.createSprite(310, 56);
+  row.createSprite(kRowW, kRowH);
+  bar.createSprite(kBarW, 56);
   bot.createSprite(1168, 90);
   g.row_cv = &row; g.bar_cv = &bar; g.bot_cv = &bot;
   static const char* labels[kRows] = {"DISPLAY 1280x720", "STORAGE", "SETTINGS", "RADIO 2.4 GHZ", "WI-FI", "HOME ASSISTANT", "PROFILE", "DEVICES"};
@@ -410,23 +415,29 @@ inline Action wait_card(Card kind, const std::string& name_in, bool (*done_now)(
     g.bar_px = 0;
     if (!g.dimmed) { g.dimmed = true; redraw_words(); }
 
-    const int x = 420, w = 484, pad = 34, tw = w - 2 * pad;
+    const int x = kCardX, w = kCardW, pad = 30, tw = w - 2 * pad;
     const auto tl = wrap(title, tw, &fonts::DejaVu24);
     const auto bl = wrap(body, tw, &fonts::DejaVu24);
-    const int h = 26 + (int)tl.size() * 31 + 10 + (int)bl.size() * 31 + (retry_ms ? 44 : 6) + 70 + 34 + 20;
+    const auto nl = wrap(note, tw, &fonts::DejaVu24);
+    const int h = 26 + (int)tl.size() * 31 + 10 + (int)bl.size() * 31 + (retry_ms ? 44 : 6) + 70 + (int)nl.size() * 31 + 23;
     const int y = std::max(104, 360 - h / 2 - 20);
     d.fillRect(x, y, w, h, kCard);
     text_bg = kCard;
     d.drawRect(x, y, w, h, color);
     d.drawRect(x + 1, y + 1, w - 2, h - 2, color);
+    for (int r = 0; r < 6; r++) {   // a word behind the card that the card's top or bottom edge would cut is cleared: half a word looks like a fault
+      const int top = baseline(r) - 58, bot = baseline(r) + 8;
+      if (y > top && y < bot) d.fillRect(kInitialX - 10, top, 390, y - top, kBg);
+      if (y + h > top && y + h < bot) d.fillRect(kInitialX - 10, y + h, 390, bot - (y + h), kBg);
+    }
     int cy = y + 26;
     for (const std::string& l : tl) { text(x + pad, cy, l.c_str(), &fonts::DejaVu24, color); text(x + pad + 1, cy, l.c_str(), &fonts::DejaVu24, color); cy += 31; }
     cy += 10;
     for (const std::string& l : bl) { text(x + pad, cy, l.c_str(), &fonts::DejaVu24, kText); cy += 31; }
     if (retry_ms) {
-      text(x + pad, cy + 8, "NEXT TRY", &fonts::DejaVu18, kMuted);
-      g.bar_x = x + pad + 120;
-      g.bar_y = cy + 14;
+      text(x + pad, cy + 4, "NEXT TRY", &fonts::DejaVu24, kMuted);
+      g.bar_x = x + pad + 148;
+      g.bar_y = cy + 12;
       g.bar_w = x + w - pad - g.bar_x;
       d.fillRect(g.bar_x, g.bar_y, g.bar_w, 8, kTrack);
       cy += 44;
@@ -439,19 +450,19 @@ inline Action wait_card(Card kind, const std::string& name_in, bool (*done_now)(
     for (int i = 0; i < 2; i++) {
       if (labels[i].empty()) continue;
       d.setFont(&fonts::DejaVu24);
-      const int bw = d.textWidth(labels[i].c_str()) + 52;
+      const int bw = d.textWidth(labels[i].c_str()) + 36;
       const bool primary = (kind == Card::TokenRefused) || i == 0;
       d.fillRect(bx, cy, bw, 64, primary ? kCyan : kCard);
-      if (!primary) d.drawRect(bx, cy, bw, 64, 0x2A7A92);
+      if (!primary) d.drawRect(bx, cy, bw, 64, kBtnEdge);
       d.setTextDatum(lgfx::middle_center);
-      d.setTextColor(primary ? 0x03212B : 0x9FE6F7, primary ? kCyan : kCard);
+      d.setTextColor(primary ? kBtnInk : kBtnText, primary ? kCyan : kCard);
       d.drawString(labels[i].c_str(), bx + bw / 2, cy + 32);
       d.setTextDatum(lgfx::top_left);
       g.btn[g.nbtn++] = {bx, cy, bw, 64, (kind == Card::TokenRefused || i == 1) ? Action::SetUp : Action::TryNow};
-      bx += bw + 16;
+      bx += bw + 12;
     }
     cy += 64 + 14;
-    text(x + pad, cy, note.c_str(), &fonts::DejaVu24, kMuted);
+    for (const std::string& l : nl) { text(x + pad, cy, l.c_str(), &fonts::DejaVu24, kMuted); cy += 31; }
     g.card_up = true;
     text_bg = kBg;
     g.card_box[0] = x; g.card_box[1] = y; g.card_box[2] = w; g.card_box[3] = h;
