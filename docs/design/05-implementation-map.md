@@ -361,6 +361,18 @@ that change and the software-rotation figure no longer applies to the app.
   **Not checked:** a stall of a strip shape other than the bottom thin ones (the run is evidence, not proof: it covers one usage pattern for 15 minutes), the normal `env:panel` build by finger after the rounding, and a run of hours.
   The first note above that called it "rare and random" was wrong: one real stall happened within a minute of normal use. Debug flags: `-DFLUSH_WATCH` (logs a strip the flush task is stuck in), `-DPPA_FAULT`, `-DPRESS_STRESS`, `-DROOM_STRESS`,
   `-DFINGER_PERF` (a line every 2 s that the screen redrew: refreshes, average and worst refresh time, flush time, time share, touches, heap).
+- **Room open: tiles built a row per tick, after the slide** (2026-12-23). Opening a room made every tile (7 objects each) inside the tap, then started the slide: 36 ms on average and up to 50 ms inside
+  `home_open_room`, and in the same handler pass as the first frame's render (84 ms) up to 131 ms. The owner saw it as a stutter at the start of the slide. Now `home_open_room` plans the list (section headers and tiles),
+  starts the slide with an empty grid, and a timer makes a row of three tiles per 33 ms tick starting 240 ms later (after the 220 ms slide; each tick 3 to 6 ms). The pager arrow and the layout are settled on the last tick, a state
+  that arrives for a tile not made yet is kept in `g_states` and used when the tile is made, and closing the sheet stops the build. **Measured** on the panel (real Home Assistant, nothing sent; rooms opened and closed from inside the
+  LVGL handler, as a tap does, 69 each, `-DROOM_STRESS -DSLOW_LOG`): time in the tap 36 ms (max 50) before, 13 ms with a first row made before the slide; handler passes over 100 ms 47 (worst 131 ms) before, 0 with the first row, 1 with
+  none; refreshes over 40 ms per open and close 7.2 before, 6.8 with the first row, 5.3 with the tiles after the slide (open 3.6 to 1.8, close 3.2 unchanged). Owner by finger: the first version (first row before the slide) was better but
+  not smooth enough; the tiles-after-the-slide version is not yet judged by eye.
+  **What the slide costs** (what was tried, all with the same loop): the slide's frames stay at 41 to 85 ms (mean 55) because every frame repaints the sheet. Hiding the home screen under the sheet (a test, not kept: it leaves a black backdrop):
+  open 3.6 to 1.2 and close 3.2 to 1.7 slow frames, so the content under and on the sheet is the cost. Moving the sheet by its position instead of a style translate did not help (6.9 against 6.8; LVGL already picks the sheet as the covering object
+  for a strip inside it once it is open, checked with `lv_refr_get_top_obj`). A first run of that test was wrong (the animation was not switched over, the sheet never came on screen, and it showed 1.8): the lesson is to look at a screen before
+  trusting a frame count. A first version of the loop opened rooms outside the handler and missed the stutter entirely; the loop now goes through `lv_async_call`. **Not done:** a cheaper slide itself (a snapshot of the sheet moved as
+  one image, a fade, fewer or shorter steps); the close slide's 3.2 slow frames. Not checked: the tiles appearing a row at a time, by eye.
 - **Light glow and tile cross-fade** (2026-12-23). A tile's fill, border and icon colour now change over 350 ms (smoothstep, driven by the same 33 ms timer as the
   other motion, which starts for the fade and stops when nothing moves; at once in Reduced motion and under the clock screen). A lit light tints its tile with its own
   colour when it is clearly coloured (`hacore::glow_colour`: rgb_color with saturation of at least 30%; a white or warm-white light keeps amber), the tint strengthens with the
