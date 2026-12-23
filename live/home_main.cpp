@@ -195,8 +195,11 @@ void apply_sheet(const hows::HaClient::Status& st) {
 
 void set_backlight(bool dim);
 hacore::LinkWatch g_link_watch;   // the panel's link: one alert for an outage that lasts
+void open_setup_from_alert();   // below, with the Settings code
 void raise_alert(const hacore::Alert& a) {
-  banner_show(a.text.c_str(), a.tone == hacore::AlertTone::Coral, a.icon, g_profile.panel.motion != "reduced");
+  const BannerTone tone = a.tone == hacore::AlertTone::Coral ? kBannerCoral : a.tone == hacore::AlertTone::Amber ? kBannerAmber : kBannerMint;
+  const bool setup = a.action == hacore::AlertAction::Setup;
+  banner_show(a.text.c_str(), tone, a.icon, g_profile.panel.motion != "reduced", a.show_ms, setup ? "Tap to set up" : nullptr, setup ? open_setup_from_alert : nullptr);
   if (g_dimmed) set_backlight(false);   // a banner on a dimmed clock screen is no use
   Serial.println("[live] alert shown");   // never the words: they carry a device's name
 }
@@ -411,6 +414,14 @@ void on_settings() {
   now.brightness = g_profile.panel.brightness;
   now.reduced_motion = g_profile.panel.motion == "reduced";
   home_open_settings(now, SettingsHooks{settings_changed, settings_closed, on_lan_set, on_lan_get, on_setup_again});
+}
+// A tap on the "sign-in refused" banner: Settings, on the Setup tab, where Set up again is. The clock screen, a room and a sheet are put away first.
+void open_setup_from_alert() {
+  if (clock_visible()) { clock_hide(); set_backlight(false); }
+  home_close_room();
+  live_sheet_close();
+  on_settings();
+  home_settings_tab(1);
 }
 const HomeHooks kHome = {on_tap, on_more, on_settings, on_ambient};
 
@@ -1006,15 +1017,21 @@ void loop() {
       else if (phase == 1 && millis() > t) { live::dump_screen(); on_ambient(); phase = 2; t = millis() + 1500; }
       else if (phase == 2 && millis() > t) { Serial.printf("[ambient] clock=%d dimmed=%d\n", (int)clock_visible(), (int)g_dimmed); live::dump_screen(); phase = 3; } }
 #endif
-#ifdef ALERT_FINGER   // debug build only, for a test by finger: three made-up banners are queued 15 s after start-up (two doors, then a lost link); tap each to close it
+#ifdef ALERT_FINGER   // debug build only, for a test by finger: four made-up banners are queued 15 s after start-up (a door with a long name, a lost link, back online, a refused sign-in); tap each to close it
     { static bool done = false;
       if (!done && g_client.status().live && millis() > 15000) {
         done = true;
         hacore::Alert a;
-        a.text = "Demo door one opened"; raise_alert(a);
-        a.text = "Demo door two opened"; raise_alert(a);
-        a.text = "Lost connection to Home Assistant"; a.tone = hacore::AlertTone::Amber; a.icon = "alert"; raise_alert(a);
-        Serial.println("[alert] finger test: three banners queued"); } }
+        a.text = hacore::door_text("Back patio sliding door sensor"); raise_alert(a);   // long name: the verb stays
+        a = hacore::Alert{"Home Assistant connection lost", hacore::AlertTone::Amber, "alert"}; raise_alert(a);
+        a = hacore::Alert{"Back online", hacore::AlertTone::Mint, "check"}; raise_alert(a);
+        a = hacore::Alert{"Home Assistant refused the sign-in", hacore::AlertTone::Amber, "alert", hacore::kAlertHoldMs, hacore::AlertAction::Setup}; raise_alert(a);
+        Serial.println("[alert] finger test: four banners queued"); } }
+#endif
+#ifdef ALERT_SHOTS   // debug build only (with ALERT_FINGER): a screen 0.7 s into each of the four banners
+    { static uint32_t t0 = 0; static int shot = 0;
+      if (!t0 && g_client.status().live && millis() > 15000) t0 = millis() + 200;   // ALERT_FINGER queues them just before this runs
+      if (t0 && shot < 4 && millis() > t0 + 700 + (uint32_t)shot * 7050) { live::dump_screen(); shot++; } }
 #endif
 #ifdef ALERT_LINK_DEMO   // debug build only: the link watch is fed a made-up outage (up, then 11 s of Home Assistant down) and its alert is shown; the real link is untouched
     { static int phase = 0; static uint32_t t = 0;
