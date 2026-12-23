@@ -337,6 +337,14 @@ that change and the software-rotation figure no longer applies to the app.
   in two of the first four runs; the same animation starting at y = 0, and no animation, ran without a fault. The cause was not traced (the display
   port's flush is the suspect). Nothing else on the panel starts above the screen. Two other faults were fixed in the same code before that: deleting a
   one-shot timer inside its own callback (LVGL deletes it again afterwards), and deleting the banner inside its own tap event.
+- **Ambient mode** (2026-12-23). The clock screen already was the ambient screen (time, date, weather, the forecast range; it starts after the dim timer, dimmed,
+  and a touch wakes it). Added: a lights line under the weather ("All lights off", "2 of 9 lights on", "All 9 lights on", "Light on"; hidden when there are no
+  reachable lights; `hacore::lights_summary`, 4 host tests; the bulb is amber while any light is on, and the words say it anyway), and a **Clock screen** button on
+  the status card (tap the ribbon) that shows the clock screen and dims at once, as the dim timer does. The spec's separate "ambient preview" in Settings is
+  not built: the button is the same thing in a place that is easier to find. Seen on the panel with `-DAMBIENT_DEMO` (real state, nothing sent): the status card with
+  the new button, then the clock screen with "All lights off" (24 reachable lights, none on), backlight dimmed. Not seen: the button by finger, the line with some lights on (the words
+  are host-tested; every light was off), the line at 1 to 2 m, the line under the clock's burn-in drift by eye (the drift is at most 14 px and the line sits at y 646 to 686 of 720).
+  Not built from the spec: the outside temperature is there (weather row); a "doors status" on the home screen is not.
 - **Connection-lost alert** (2026-12-23). `hacore::LinkWatch` is fed once a second with Wi-Fi, Home Assistant connected and token refused. After the link has
   been up once, an outage of 10 s raises one amber banner, once per outage: "Wi-Fi connection lost" (Wi-Fi down) or "Lost connection to Home Assistant";
   a refused token raises "Home Assistant refused the sign-in" at once, once. A shorter blip raises nothing, nor does anything before the link was first up (the
