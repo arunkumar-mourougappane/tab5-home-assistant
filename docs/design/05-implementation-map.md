@@ -330,7 +330,9 @@ that change and the software-rotation figure no longer applies to the app.
   snapshot cannot flag every open door. On a dimmed panel it brings the backlight up; the idle timer waits until the banner is gone. The serial log says
   "alert shown" and never the words (they carry a device's name). In Reduced motion it just appears; otherwise it settles 16 px.
   Seen on the panel with `-DALERT_DEMO` (a made-up "Demo door opened", not a real door): on the home screen, and over a dimmed clock screen (the backlight came up,
-  the banner went after 7 s, the dimmed state was kept as before). Not seen: a real door opening, a tap on the banner by finger, two banners queued, or the banner at 1 to 2 m.
+  the banner went after 7 s, the dimmed state was kept as before). By finger (`-DALERT_FINGER`, three made-up banners queued: two doors, then a lost link): the owner reported "it worked" (2026-12-23) without itemising it, so what is
+  known is that the taps and the queue behaved as the owner expected. Not stated by the owner, so not recorded as seen: the amber banner closing by itself after 7 s, the banner over a
+  dimmed clock screen by finger, a real door opening, a real outage, or the banner at 1 to 2 m.
   **Found on the way:** an object sliding in from above the top edge of the screen (start y at -96) hung the panel (no more serial output, touch dead),
   in two of the first four runs; the same animation starting at y = 0, and no animation, ran without a fault. The cause was not traced (the display
   port's flush is the suspect). Nothing else on the panel starts above the screen. Two other faults were fixed in the same code before that: deleting a
