@@ -103,7 +103,10 @@ device chooser. Hidden items go to the profile's `hidden` list.
 ### Alerts
 
 A banner drops from the top for events like "Front door opened" (coral) or "Wi-Fi connection lost"
-(amber), stays 7 s and dismisses on tap. A persistent "Live" indicator on the rail shows connectivity;
+(amber), stays 7 s and dismisses on tap. Mint is for a notice with nothing to do: "Back online" follows
+an outage alert, once. A banner that needs the owner ("Home Assistant refused the sign-in") stays 60 s,
+not for ever (a banner holds the screen dimmer off), and a tap on it opens Settings on the Setup tab.
+A door's name is cut to 24 characters so that "opened" is never the part that is lost. A persistent "Live" indicator on the rail shows connectivity;
 when HA is unreachable, tiles dim and controls are paused rather than silently failing.
 
 ### Ambient mode
