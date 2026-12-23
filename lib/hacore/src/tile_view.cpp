@@ -38,7 +38,12 @@ TileState tile_state(Kind kind, const std::string& state, JsonObjectConst a) {
       break;
     case Kind::Fan: {
       t.on = state == "on";
-      t.text = t.on ? with_pct("On", whole(a["percentage"])) : "Off";
+      const int pct = whole(a["percentage"]);
+      t.text = t.on ? with_pct("On", pct) : "Off";
+      if (t.on) {   // faster at a higher speed: 0% turns once in 2.6 s, 100% in 0.7 s
+        t.motion = TileMotion::Spin;
+        t.period_ms = pct < 0 ? kSpinUnknownMs : kSpinSlowMs - (kSpinSlowMs - kSpinFastMs) * std::clamp(pct, 0, 100) / 100;
+      }
       break;
     }
     case Kind::Humidifier:
@@ -47,11 +52,13 @@ TileState tile_state(Kind kind, const std::string& state, JsonObjectConst a) {
       break;
     case Kind::Media:
       t.on = state == "playing" || state == "on" || state == "buffering" || state == "paused";
+      if (state == "playing") t.motion = TileMotion::Equaliser;   // paused and buffering stay still
       t.text = state == "playing" ? "Playing" : state == "paused" ? "Paused" : state == "off" ? "Off" : state == "idle" ? "Idle" : cap(state);   // "on" and "standby" fall to cap()
       break;
     case Kind::Vacuum:
       t.on = state == "cleaning" || state == "returning";
       t.text = cap(state);
+      if (state == "cleaning") { t.motion = TileMotion::Ring; t.period_ms = kRingMs; }
       break;
     case Kind::Climate: {
       const std::string act = a["hvac_action"] | "";

@@ -94,6 +94,36 @@ void test_sheets_exist_for_the_wired_kinds() {
   TEST_ASSERT_FALSE(kind_has_sheet(Kind::Plug));
 }
 
+void test_media_moves_only_while_playing() {
+  TEST_ASSERT_EQUAL(TileMotion::Equaliser, ts(Kind::Media, "playing").motion);
+  for (const char* s : {"paused", "buffering", "idle", "off", "on", "standby", "unavailable"}) TEST_ASSERT_EQUAL_MESSAGE(TileMotion::None, ts(Kind::Media, s).motion, s);
+}
+
+void test_a_fan_turns_faster_at_a_higher_speed() {
+  const TileState slow = ts(Kind::Fan, "on", R"({"percentage":0})"), mid = ts(Kind::Fan, "on", R"({"percentage":50})"), fast = ts(Kind::Fan, "on", R"({"percentage":100})");
+  TEST_ASSERT_EQUAL(TileMotion::Spin, mid.motion);
+  TEST_ASSERT_EQUAL(2600, slow.period_ms);
+  TEST_ASSERT_EQUAL(700, fast.period_ms);
+  TEST_ASSERT_TRUE(mid.period_ms < slow.period_ms && mid.period_ms > fast.period_ms);
+  TEST_ASSERT_EQUAL(1650, mid.period_ms);
+  TEST_ASSERT_EQUAL(700, ts(Kind::Fan, "on", R"({"percentage":250})").period_ms);   // out of range is clamped
+  TEST_ASSERT_EQUAL(1800, ts(Kind::Fan, "on").period_ms);                           // no speed reported
+  TEST_ASSERT_EQUAL(TileMotion::None, ts(Kind::Fan, "off", R"({"percentage":100})").motion);   // stops when off
+  TEST_ASSERT_EQUAL(TileMotion::None, ts(Kind::Fan, "unavailable").motion);
+}
+
+void test_a_vacuum_pulses_only_while_cleaning() {
+  const TileState c = ts(Kind::Vacuum, "cleaning");
+  TEST_ASSERT_EQUAL(TileMotion::Ring, c.motion);
+  TEST_ASSERT_EQUAL(1600, c.period_ms);
+  for (const char* s : {"returning", "docked", "paused", "idle", "error"}) TEST_ASSERT_EQUAL_MESSAGE(TileMotion::None, ts(Kind::Vacuum, s).motion, s);
+}
+
+void test_nothing_else_moves() {
+  for (Kind k : {Kind::Light, Kind::Plug, Kind::Humidifier, Kind::Climate, Kind::Door, Kind::Scene, Kind::None})
+    for (const char* s : {"on", "off", "heat", "playing", "cleaning"}) TEST_ASSERT_EQUAL(TileMotion::None, ts(k, s).motion);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_light_on_off_and_brightness);
@@ -103,5 +133,9 @@ int main() {
   RUN_TEST(test_climate_text);
   RUN_TEST(test_tap_actions);
   RUN_TEST(test_sheets_exist_for_the_wired_kinds);
+  RUN_TEST(test_media_moves_only_while_playing);
+  RUN_TEST(test_a_fan_turns_faster_at_a_higher_speed);
+  RUN_TEST(test_a_vacuum_pulses_only_while_cleaning);
+  RUN_TEST(test_nothing_else_moves);
   return UNITY_END();
 }

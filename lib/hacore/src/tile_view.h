@@ -8,11 +8,22 @@
 
 namespace hacore {
 
+// What moves on a tile while its device is active (03-ux-spec.md section 5). The panel draws it; "reduced motion" draws a still version.
+enum class TileMotion {
+  None,
+  Equaliser,   // media playing: three bars
+  Spin,        // fan on: the icon turns, one turn per `period_ms`
+  Ring,        // vacuum cleaning: a ring grows from the icon, one pulse per `period_ms`
+};
+constexpr int kSpinFastMs = 700, kSpinSlowMs = 2600, kSpinUnknownMs = 1800, kRingMs = 1600;
+
 struct TileState {
   bool available = false;   // false for "unavailable" and "unknown": the tile dims and says so
   bool on = false;          // lit: a light that is on, media playing, a door open, a thermostat that is not off
   std::string text;         // second line of the tile
   int level = -1;           // 0 to 100 brightness for the tile's bar, -1 for none
+  TileMotion motion = TileMotion::None;
+  int period_ms = 0;        // for Spin and Ring
 };
 
 TileState tile_state(Kind kind, const std::string& state, JsonObjectConst attrs);
