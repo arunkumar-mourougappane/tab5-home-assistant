@@ -51,11 +51,32 @@ static void push(const lv_area_t* a, uint8_t* px, bool last) {
 // touches the display's pixels after lv_port_init (LVGL is the only thing that draws).
 struct FlushJob { lv_display_t* disp; lv_area_t area; uint8_t* px; bool last; };
 static QueueHandle_t g_flush_q;
+#ifdef FLUSH_WATCH   // debug build only: say which strip the flush task is stuck on
+static volatile uint32_t g_w_start = 0, g_w_count = 0;
+static volatile int g_w_x1, g_w_y1, g_w_x2, g_w_y2;
+static TaskHandle_t g_flush_h;
+
+static void watch_task(void*) {
+  for (;;) {
+    vTaskDelay(pdMS_TO_TICKS(500));
+    const uint32_t st = g_w_start;
+    if (st && (int32_t)(millis() - st) > 1500)
+      Serial.printf("[watch] flush stuck %u ms on strip #%u x %d..%d y %d..%d (task state %d, %u queued)\n", (unsigned)(millis() - st),
+                    (unsigned)g_w_count, g_w_x1, g_w_x2, g_w_y1, g_w_y2, (int)eTaskGetState(g_flush_h), (unsigned)uxQueueMessagesWaiting(g_flush_q));
+  }
+}
+#endif
 static void flush_task(void*) {
   FlushJob j;
   for (;;) {
     if (xQueueReceive(g_flush_q, &j, portMAX_DELAY) != pdTRUE) continue;
+#ifdef FLUSH_WATCH
+    g_w_x1 = j.area.x1; g_w_y1 = j.area.y1; g_w_x2 = j.area.x2; g_w_y2 = j.area.y2; g_w_count = g_w_count + 1; g_w_start = millis() | 1;
+#endif
     push(&j.area, j.px, j.last);
+#ifdef FLUSH_WATCH
+    g_w_start = 0;
+#endif
     lv_display_flush_ready(j.disp);
   }
 }
@@ -127,7 +148,12 @@ void lv_port_init() {
   lv_display_set_buffers(disp, b1, b2, bytes, LV_DISPLAY_RENDER_MODE_PARTIAL);
 #ifdef FLUSH_TASK
   g_flush_q = xQueueCreate(2, sizeof(FlushJob));
+#ifdef FLUSH_WATCH
+  xTaskCreatePinnedToCore(flush_task, "lv_flush", 4096, nullptr, 5, &g_flush_h, 0);
+  xTaskCreatePinnedToCore(watch_task, "lv_watch", 3072, nullptr, 6, nullptr, 0);
+#else
   xTaskCreatePinnedToCore(flush_task, "lv_flush", 4096, nullptr, 5, nullptr, 0);   // the Arduino loop runs on core 1
+#endif
 #endif
   lv_display_set_flush_cb(disp, flush_cb);
   lv_display_add_event_cb(disp, refr_start_cb, LV_EVENT_REFR_START, nullptr);
