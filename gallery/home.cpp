@@ -458,62 +458,93 @@ void more_cb(lv_event_t* e) { if (g_hk.more) g_hk.more((int)(intptr_t)lv_event_g
 
 int section_of(const hacore::ProfileEntity& e) { return e.kind == hacore::Kind::Scene ? 2 : e.group ? 0 : 1; }
 
-void build_tiles(lv_obj_t* parent, int card) {
-  g_tiles.clear();
-  g_paused = clock_visible();
+// The room's tiles are made a few at a time (see build_tick), not all inside the tap that opens the room: nine to sixteen tiles of seven
+// objects each took 100 to 139 ms in one go, which froze the screen as the sheet began to slide.
+struct Step { int entity; bool first; };   // entity -1: a section header; first: it is the room's first (no gap above)
+struct Build {
+  std::vector<Step> steps;
+  size_t next = 0;
+  lv_obj_t *grid = nullptr, *pager = nullptr;
+  lv_timer_t* timer = nullptr;
+  int card = -1;
+};
+Build g_bld;
+constexpr int kPerTick = 3;           // a row of tiles every tick
+constexpr uint32_t kBuildMs = 33;
+// Nothing is made before the sheet moves and the first tile comes when it has landed (the slide is 220 ms): an empty sheet is cheaper to
+// draw, and the slide is where the frames matter. Measured with rooms opened from the LVGL handler: slow frames (over 40 ms) per open
+// 3.6 with the first row made before the slide, 1.8 with the tiles after it.
+constexpr uint32_t kBuildDelayMs = 240;
+
+std::vector<Step> plan_tiles(int card) {
+  std::vector<Step> out;
+  int tiles = 0;
   const std::string& rid = g_profile.rooms[g_cards[card].room].id;
   // Three sections, in this order: the room's own group (all its lights at once), its devices, its scenes.
-  static const char* const kSection[] = {"Room", "Devices", "Scenes"};
-  for (int sec = 0, i = 0; sec < 3 && (int)g_tiles.size() < kMaxTiles; sec++) {
-   bool header = false;
-   for (i = 0; i < (int)g_profile.entities.size(); i++) {
-    const hacore::ProfileEntity& e = g_profile.entities[i];
-    if (e.room != rid || section_of(e) != sec) continue;
-    if ((int)g_tiles.size() >= kMaxTiles) { Serial.printf("[home] room has more than %d tiles; the rest are not shown\n", kMaxTiles); break; }
-    if (!header) {   // a full-width label makes the flex grid start a new row
-      header = true;
-      lv_obj_t* h = ui_label(parent, kSection[sec], &tab5_inter_b_32, K_DIM, 0, 0);
-      lv_obj_set_width(h, 1216);
-      lv_obj_set_style_pad_top(h, g_tiles.empty() ? 0 : 10, 0);
+  for (int sec = 0; sec < 3 && tiles < kMaxTiles; sec++) {
+    bool header = false;
+    for (int i = 0; i < (int)g_profile.entities.size(); i++) {
+      const hacore::ProfileEntity& e = g_profile.entities[i];
+      if (e.room != rid || section_of(e) != sec) continue;
+      if (tiles >= kMaxTiles) { Serial.printf("[home] room has more than %d tiles; the rest are not shown\n", kMaxTiles); break; }
+      if (!header) { header = true; out.push_back({-1 - sec, tiles == 0}); }   // -1, -2, -3: the section's header
+      out.push_back({i, false});
+      tiles++;
     }
-    Tile t{};
-    t.entity = i;
-    t.box = lv_obj_create(parent);
-    lv_obj_remove_style_all(t.box);
-    lv_obj_set_size(t.box, kTileW, kTileH);
-    lv_obj_set_style_radius(t.box, 24, 0);
-    lv_obj_set_style_bg_opa(t.box, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(t.box, 2, 0);
-    lv_obj_remove_flag(t.box, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(t.box, LV_OBJ_FLAG_CLICKABLE);
-    ui_press_scale(t.box);
-    lv_obj_add_flag(t.box, LV_OBJ_FLAG_EVENT_BUBBLE);   // so a drag on a tile scrolls the grid
-    lv_obj_add_event_cb(t.box, tile_cb, LV_EVENT_CLICKED, (void*)(intptr_t)i);
-    const bool sheet = hacore::kind_has_sheet(e.kind);
-    t.icon = ui_icon(t.box, icon_of(e.kind), 40, K_TEXT, 20, 10);
-    t.name = ui_label(t.box, e.name.c_str(), &tab5_inter_b_26, K_TEXT, 20, 56);
-    lv_obj_set_size(t.name, sheet ? kTileW - 108 : kTileW - 40, 34);   // fixed height: a long name ends in "..." instead of wrapping; ends before the button
-    lv_label_set_long_mode(t.name, LV_LABEL_LONG_DOT);
-    t.state = ui_label(t.box, "", &tab5_inter_m_32, K_DIM, 20, 92);   // 32 px: the state is what you read from across the room
-    lv_obj_set_size(t.state, kTileW - 40, 40);
-    lv_label_set_long_mode(t.state, LV_LABEL_LONG_DOT);
-    if (e.kind == hacore::Kind::Light) {
-      t.bar = ui_box(t.box, 20, kTileH - 10, 10, 6, K_AMBER, 3);
-      lv_obj_add_flag(t.bar, LV_OBJ_FLAG_HIDDEN);
-    }
-    if (sheet) {
-      t.more = ui_box(t.box, kTileW - 80, 6, 72, 72, K_RAISE, 36);
-      lv_obj_add_flag(t.more, LV_OBJ_FLAG_CLICKABLE);
-      lv_obj_set_ext_click_area(t.more, 14);   // 100 px to hit, so a near miss does not toggle the device under it
-      lv_obj_set_style_border_width(t.more, 2, 0);
-      lv_obj_set_style_border_color(t.more, K_EDGE, 0);
-      lv_obj_add_event_cb(t.more, more_cb, LV_EVENT_CLICKED, (void*)(intptr_t)i);
-      ui_icon(t.more, "more", 32, K_TEXT, 18, 18);
-    }
-    g_tiles.push_back(t);
-    style(g_tiles.back());
-   }
   }
+  return out;
+}
+
+void add_step(lv_obj_t* parent, const Step& st) {
+  static const char* const kSection[] = {"Room", "Devices", "Scenes"};
+  if (st.entity < 0) {   // a full-width label makes the flex grid start a new row
+    lv_obj_t* h = ui_label(parent, kSection[-1 - st.entity], &tab5_inter_b_32, K_DIM, 0, 0);
+    lv_obj_set_width(h, 1216);
+    lv_obj_set_style_pad_top(h, st.first ? 0 : 10, 0);
+    return;
+  }
+  const int i = st.entity;
+  const hacore::ProfileEntity& e = g_profile.entities[i];
+  Tile t{};
+  t.entity = i;
+  t.box = lv_obj_create(parent);
+  lv_obj_remove_style_all(t.box);
+  lv_obj_set_size(t.box, kTileW, kTileH);
+  lv_obj_set_style_radius(t.box, 24, 0);
+  lv_obj_set_style_bg_opa(t.box, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(t.box, 2, 0);
+  lv_obj_remove_flag(t.box, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(t.box, LV_OBJ_FLAG_CLICKABLE);
+  ui_press_scale(t.box);
+  lv_obj_add_flag(t.box, LV_OBJ_FLAG_EVENT_BUBBLE);   // so a drag on a tile scrolls the grid
+  lv_obj_add_event_cb(t.box, tile_cb, LV_EVENT_CLICKED, (void*)(intptr_t)i);
+  const bool sheet = hacore::kind_has_sheet(e.kind);
+  t.icon = ui_icon(t.box, icon_of(e.kind), 40, K_TEXT, 20, 10);
+  t.name = ui_label(t.box, e.name.c_str(), &tab5_inter_b_26, K_TEXT, 20, 56);
+  lv_obj_set_size(t.name, sheet ? kTileW - 108 : kTileW - 40, 34);   // fixed height: a long name ends in "..." instead of wrapping; ends before the button
+  lv_label_set_long_mode(t.name, LV_LABEL_LONG_DOT);
+  t.state = ui_label(t.box, "", &tab5_inter_m_32, K_DIM, 20, 92);   // 32 px: the state is what you read from across the room
+  lv_obj_set_size(t.state, kTileW - 40, 40);
+  lv_label_set_long_mode(t.state, LV_LABEL_LONG_DOT);
+  if (e.kind == hacore::Kind::Light) {
+    t.bar = ui_box(t.box, 20, kTileH - 10, 10, 6, K_AMBER, 3);
+    lv_obj_add_flag(t.bar, LV_OBJ_FLAG_HIDDEN);
+  }
+  if (sheet) {
+    t.more = ui_box(t.box, kTileW - 80, 6, 72, 72, K_RAISE, 36);
+    lv_obj_add_flag(t.more, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_ext_click_area(t.more, 14);   // 100 px to hit, so a near miss does not toggle the device under it
+    lv_obj_set_style_border_width(t.more, 2, 0);
+    lv_obj_set_style_border_color(t.more, K_EDGE, 0);
+    lv_obj_add_event_cb(t.more, more_cb, LV_EVENT_CLICKED, (void*)(intptr_t)i);
+    ui_icon(t.more, "more", 32, K_TEXT, 18, 18);
+  }
+  g_tiles.push_back(t);
+  style(g_tiles.back());
+}
+
+void build_steps(int count) {
+  for (int n = 0; n < count && g_bld.next < g_bld.steps.size(); n++) add_step(g_bld.grid, g_bld.steps[g_bld.next++]);
 }
 
 // ---- page arrow for a scrolling grid: a 72 px button that pages down, and back to the top at the end ------------------------
@@ -546,6 +577,33 @@ lv_obj_t* pager_make(lv_obj_t* parent, int x, int y, lv_obj_t* grid) {
   return b;
 }
 
+void build_cancel() {
+  if (g_bld.timer) lv_timer_delete(g_bld.timer);
+  g_bld = Build{};
+}
+void build_finish() {
+  if (g_bld.timer) { lv_timer_delete(g_bld.timer); g_bld.timer = nullptr; }
+  lv_obj_t* grid = g_bld.grid;
+  lv_obj_t* pager = g_bld.pager;
+  const int card = g_bld.card;
+  g_bld = Build{};
+  if (!grid || !g_modal) return;
+  lv_obj_update_layout(grid);
+  if (pager) pager_sync(pager, grid);   // the arrow was first set up with only the first row in the grid
+  if (!g_tiles.empty()) {
+    lv_area_t a, g;
+    lv_obj_get_coords(g_tiles[0].box, &a);
+    lv_obj_get_coords(grid, &g);
+    Serial.printf("[home] room %d: %u tiles; grid y %d..%d, first tile x %d y %d..%d\n", card, (unsigned)g_tiles.size(), (int)g.y1, (int)g.y2, (int)a.x1, (int)a.y1, (int)a.y2);
+  }
+}
+void build_tick(lv_timer_t*) {
+  if (!g_modal || g_modal->closed) { build_cancel(); return; }   // closing: the rest is not wanted
+  lv_timer_set_period(g_bld.timer, kBuildMs);   // the first tick waited for the slide; the rest are a frame apart
+  build_steps(kPerTick);
+  if (g_bld.next >= g_bld.steps.size()) build_finish();
+}
+
 // ---- the room modal -----------------------------------------------------------------------------------------------------
 // 60/255 (24%) keeps the dimmed text readable: under it the dim state text is 4.7:1 and a name 9:1 (WCAG 1.4.3). At 140 (55%) they were
 // 2.4:1 and 3.9:1. The ribbon says why the screen is dimmed, so the veil does not need to hide anything.
@@ -560,6 +618,7 @@ lv_obj_t* make_veil(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t c) 
 
 void modal_destroy(void*) {
   if (!g_modal) return;
+  build_cancel();
   g_tiles.clear();
   g_room_veil = nullptr;
   sheet_destroy(g_modal);
@@ -946,18 +1005,19 @@ void home_open_room(int card) {
   lv_obj_set_style_pad_column(grid, kGap, 0);
   lv_obj_set_scroll_dir(grid, LV_DIR_VER);
   lv_obj_set_scrollbar_mode(grid, LV_SCROLLBAR_MODE_OFF);
-  build_tiles(grid, card);
+  g_tiles.clear();
+  g_paused = clock_visible();
+  build_cancel();
+  g_bld.steps = plan_tiles(card);
+  g_bld.grid = grid;
+  g_bld.card = card;
   g_room_veil = make_veil(pane, 0, 0, 1280, kPaneH, K_SHEET);
   if (g_online) lv_obj_add_flag(g_room_veil, LV_OBJ_FLAG_HIDDEN);
   lv_obj_update_layout(pane);
-  pager_make(g_modal->sheet, 1096, 8, grid);   // in the header, where the status text would be: left of the close button
-  if (!g_tiles.empty()) {
-    lv_area_t a, g;
-    lv_obj_get_coords(g_tiles[0].box, &a);
-    lv_obj_get_coords(grid, &g);
-    Serial.printf("[home] room %d: %u tiles; grid y %d..%d, first tile x %d y %d..%d\n", card, (unsigned)g_tiles.size(), (int)g.y1, (int)g.y2, (int)a.x1, (int)a.y1, (int)a.y2);
-  }
+  g_bld.pager = pager_make(g_modal->sheet, 1096, 8, grid);   // in the header, where the status text would be: left of the close button
   sheet_open(g_modal);
+  if (g_bld.steps.empty()) build_finish();   // a room with nothing in it
+  else g_bld.timer = lv_timer_create(build_tick, kBuildDelayMs, nullptr);
 }
 
 void home_close_room() { if (g_modal && !g_modal->closed) sheet_close(g_modal); }
