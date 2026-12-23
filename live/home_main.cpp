@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "alert.h"
+#include "ambient.h"
 #include "banner.h"
 #include "boot_screen.h"
 #include "clock.h"
@@ -200,10 +201,26 @@ void raise_alert(const hacore::Alert& a) {
   Serial.println("[live] alert shown");   // never the words: they carry a device's name
 }
 
+// The clock screen's lights line: lit lights out of the reachable ones.
+bool g_lights_dirty = false;
+void update_lights() {
+  int on = 0, total = 0;
+  for (size_t i = 0; i < g_profile.entities.size(); i++) {
+    if (g_profile.entities[i].kind != Kind::Light || !g_tiles[i].available) continue;
+    total++;
+    if (g_tiles[i].on) on++;
+  }
+  const std::string t = hacore::lights_summary(on, total);
+  clock_set_lights(t.c_str(), on > 0);
+  Serial.printf("[live] lights: %d of %d on\n", on, total);
+  g_lights_dirty = false;
+}
+
 void set_tile(int i, const EntityState& e) {
   const hacore::TileState before = g_tiles[i];
   g_tiles[i] = tile_state(g_profile.entities[i].kind, e.state, e.attrs.as<JsonObjectConst>());
   home_set_tile(i, g_tiles[i]);
+  if (g_profile.entities[i].kind == Kind::Light) g_lights_dirty = true;
   hacore::Alert a;
   if (hacore::alert_for(g_profile.entities[i].kind, g_profile.entities[i].name, before, g_tiles[i], a)) raise_alert(a);
 }
@@ -238,6 +255,7 @@ void apply(bool force) {
     set_tile(it->second, e);
     if (it->second == g_active) sheet_hit = true;
   }
+  if (g_lights_dirty) update_lights();
   if (sheet_hit || status_changed) apply_sheet(st);
   if (!ids.empty()) Serial.printf("[live] applied %u changes, live=%d\n", (unsigned)ids.size(), st.live);
 }
@@ -385,6 +403,7 @@ void on_setup_again() {
   delay(200);
   ESP.restart();
 }
+void on_ambient() { go_idle(); }   // by hand, as when the dim timer runs out
 void on_settings() {
   HomeSettings now;
   now.start_clock = g_profile.panel.start == "clock";
@@ -393,7 +412,7 @@ void on_settings() {
   now.reduced_motion = g_profile.panel.motion == "reduced";
   home_open_settings(now, SettingsHooks{settings_changed, settings_closed, on_lan_set, on_lan_get, on_setup_again});
 }
-const HomeHooks kHome = {on_tap, on_more, on_settings};
+const HomeHooks kHome = {on_tap, on_more, on_settings, on_ambient};
 
 #ifdef LIVE_SELFTEST
 // Opens each kind of sheet three times and walks every room, logging heap, to catch a leak in the teardown. Sends nothing.
@@ -887,6 +906,12 @@ void loop() {
       else if (phase == 4 && millis() > t) { live::dump_screen(); phase = 5; t = millis() + 8500; }
 #endif
       else if (phase == 5 && millis() > t) { Serial.printf("[alert] banner gone=%d dimmed=%d\n", (int)!banner_visible(), (int)g_dimmed); phase = 6; } }
+#endif
+#ifdef AMBIENT_DEMO   // debug build only: open the status card, send the screen, press its Clock screen button's action, send the clock screen (real state, nothing sent to devices)
+    { static int phase = 0; static uint32_t t = 0;
+      if (phase == 0 && g_client.status().live && millis() > 12000) { home_open_status(); phase = 1; t = millis() + 900; }
+      else if (phase == 1 && millis() > t) { live::dump_screen(); on_ambient(); phase = 2; t = millis() + 1500; }
+      else if (phase == 2 && millis() > t) { Serial.printf("[ambient] clock=%d dimmed=%d\n", (int)clock_visible(), (int)g_dimmed); live::dump_screen(); phase = 3; } }
 #endif
 #ifdef ALERT_FINGER   // debug build only, for a test by finger: three made-up banners are queued 15 s after start-up (two doors, then a lost link); tap each to close it
     { static bool done = false;
