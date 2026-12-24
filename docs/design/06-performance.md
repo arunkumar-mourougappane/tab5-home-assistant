@@ -325,3 +325,14 @@ Internal RAM did change: **4 KB less free at the first log line, 5 KB less with 
 comes from internal RAM. The other 3 KB was not traced. The figure stays flat through the whole benchmark (no growth), and the lowest point seen since boot is 8 to 14 KB lower (194 to 197
 against 203 to 209 KB). Internal RAM is the scarce one here (section 5), so the ring size is a choice, not a free default.
 
+### 9.2 `env:prod`: every log off
+
+`pio run -e prod -t upload` builds `env:panel` with `-DAPPLOG_LEVEL=0` (no `LOGx` line, and the core's 256-byte TX ring instead of 4 KB),
+`-DCORE_DEBUG_LEVEL=0` (the Arduino core's `log_x` lines) and `-DLV_LOG_LEVEL=LV_LOG_LEVEL_NONE` (LVGL). Flash is 100 KB smaller (4,153,768 against
+4,253,420 bytes); static RAM is 0.4 KB smaller. A 40 s capture after a reset printed nothing. Still printed: the boot ROM banner and the IDF's own
+error lines. `APPLOG_LEVEL=1` keeps errors only (`LOGE`), 2 adds warnings.
+
+The arguments of a `LOGx` call are evaluated at every level: several of them do the work (`g_client.call_service(...)` in the command logs,
+`g_client.begin(...)`), so the macros are functions that return early, not empty macros. Taking the work out of the arguments is the cleaner fix and has
+not been done.
+

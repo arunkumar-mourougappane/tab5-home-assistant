@@ -35,7 +35,9 @@
 #define LV_DRAW_BUF_STRIDE_ALIGN 1
 
 #define LV_USE_LOG 1
+#ifndef LV_LOG_LEVEL   // env:prod sets LV_LOG_LEVEL_NONE
 #define LV_LOG_LEVEL LV_LOG_LEVEL_WARN
+#endif
 #define LV_LOG_PRINTF 1
 
 /* On-screen CPU / FPS readout */

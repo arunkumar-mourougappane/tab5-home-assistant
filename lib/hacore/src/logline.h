@@ -7,6 +7,10 @@
 
 namespace hacore {
 
+// Rank of a level for filtering: E 1, W 2, I 3. A message is kept when its rank is at most the configured maximum (0 keeps none).
+constexpr int log_rank(char level) { return level == 'E' ? 1 : level == 'W' ? 2 : 3; }
+constexpr bool log_enabled(char level, int max_level) { return log_rank(level) <= max_level; }
+
 // Writes the whole line, newline included, into buf (cap bytes, always NUL-terminated) and returns the length the full line
 // needs, like snprintf: a result >= cap means the line was cut. Level is one of I, W, E. The seconds field widens past 6 digits
 // rather than wrapping (about 11 days).

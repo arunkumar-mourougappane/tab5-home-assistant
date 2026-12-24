@@ -4,6 +4,10 @@
 // (about 2 to 8 ms a line here) while one write of the finished line costs about 35 us. Measured in docs/design/06-performance.md.
 // The line is formatted once and sent in a single write, so lines from two tasks do not mix. Never put a token or a device's
 // name in a message. The camera and screen dumps are binary and keep using Serial.write directly.
+//
+// APPLOG_LEVEL (a build flag, default 3): 0 no lines, 1 errors, 2 plus warnings, 3 plus info. env:prod sets 0. The arguments of a
+// LOGx call are still evaluated at any level, because some of them do the work (g_client.call_service(...), g_client.begin(...));
+// only the formatting and the write are skipped, and the compiler removes them when the level is a constant.
 #pragma once
 #include <Arduino.h>
 #include <esp_timer.h>
@@ -13,18 +17,25 @@
 
 #include "logline.h"
 
+#ifndef APPLOG_LEVEL
+#define APPLOG_LEVEL 3
+#endif
+
 namespace applog {
 
 // Call instead of Serial.begin. A 4 KB ring takes a burst of lines that the default 256 bytes drop, and a timeout of 0 means a
 // full ring or a port nobody has open never stalls the calling task.
 inline void begin(unsigned long baud = 115200) {
-  Serial.setTxBufferSize(4096);  // before begin(): it creates the ring
+#if APPLOG_LEVEL > 0
+  Serial.setTxBufferSize(4096);  // before begin(): it creates the ring (internal RAM; a build that logs nothing keeps the core's 256 bytes)
+#endif
   Serial.begin(baud);
   Serial.setTxTimeoutMs(0);
 }
 
 inline void write(char level, const char* tag, const char* fmt, ...) __attribute__((format(printf, 3, 4)));
 inline void write(char level, const char* tag, const char* fmt, ...) {
+  if (!hacore::log_enabled(level, APPLOG_LEVEL)) return;
   const uint64_t ms = static_cast<uint64_t>(esp_timer_get_time()) / 1000;
   char small[200];
   va_list ap;

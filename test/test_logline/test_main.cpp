@@ -67,6 +67,15 @@ static void test_percent_in_an_argument_is_not_a_format() {
   TEST_ASSERT_NOT_NULL(strstr(b, "100%s done"));
 }
 
+static void test_level_filter() {
+  TEST_ASSERT_TRUE(hacore::log_enabled('E', 1));
+  TEST_ASSERT_FALSE(hacore::log_enabled('W', 1));
+  TEST_ASSERT_TRUE(hacore::log_enabled('W', 2));
+  TEST_ASSERT_FALSE(hacore::log_enabled('I', 2));
+  TEST_ASSERT_TRUE(hacore::log_enabled('I', 3));
+  TEST_ASSERT_FALSE(hacore::log_enabled('E', 0));  // 0 is off: not even errors
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_layout);
@@ -76,5 +85,6 @@ int main() {
   RUN_TEST(test_cut_line_is_terminated_and_ends_the_line);
   RUN_TEST(test_header_alone_overflows_a_tiny_buffer);
   RUN_TEST(test_percent_in_an_argument_is_not_a_format);
+  RUN_TEST(test_level_filter);
   return UNITY_END();
 }
