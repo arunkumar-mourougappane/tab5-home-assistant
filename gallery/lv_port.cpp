@@ -7,6 +7,8 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/task.h>
+#include <cstring>
+
 #include "applog.h"
 
 static constexpr int W = 1280, H = 720;
@@ -118,6 +120,27 @@ static void touch_cb(lv_indev_t*, lv_indev_data_t* data) {
   }
 }
 
+// LVGL's lines arrive finished: "[Warn]<TAB>(11.876, +11876)<TAB> func: text file.c:447\n". Re-emitted through LOGx so they carry the same
+// uptime and level as everything else, without LVGL's own clock. LVGL 9.6 warns once per deprecated call we still make
+// (lv_obj_add_flag and friends); those are hidden unless built with -DLVGL_SHOW_DEPRECATED. They will have to be renamed before LVGL 10.
+static void lvgl_log_cb(lv_log_level_t level, const char* msg) {
+#ifndef LVGL_SHOW_DEPRECATED
+  if (strstr(msg, "Deprecated:")) {
+    static bool said = false;
+    if (!said) { said = true; LOGI("lvgl", "deprecated-API notices are hidden (build with -DLVGL_SHOW_DEPRECATED to see them)"); }
+    return;
+  }
+#endif
+  const char* body = msg;
+  if (const char* t1 = strchr(msg, '\t')) if (const char* t2 = strchr(t1 + 1, '\t')) body = t2 + 1;  // skip "[Level]<TAB>(time)<TAB>"
+  while (*body == ' ') ++body;
+  int n = (int)strlen(body);
+  while (n > 0 && (body[n - 1] == '\n' || body[n - 1] == '\r')) --n;
+  if (level >= LV_LOG_LEVEL_ERROR && level != LV_LOG_LEVEL_USER) LOGE("lvgl", "%.*s", n, body);
+  else if (level == LV_LOG_LEVEL_WARN) LOGW("lvgl", "%.*s", n, body);
+  else LOGI("lvgl", "%.*s", n, body);
+}
+
 void lv_port_init() {
 #ifdef FAST_FLUSH
   g_ff_ok = ff_init();
@@ -125,7 +148,7 @@ void lv_port_init() {
 #endif
   lv_init();
   lv_tick_set_cb([]() -> uint32_t { return millis(); });
-  lv_log_register_print_cb([](lv_log_level_t, const char* msg) { Serial.print(msg); });
+  lv_log_register_print_cb(lvgl_log_cb);
 
   const size_t bytes = (size_t)W * STRIP_ROWS * 2;
 #ifdef DRAW_BUF_PSRAM

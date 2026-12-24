@@ -301,3 +301,27 @@ test) keep their own timeout and use `Serial.write` directly.
 
 Not measured: the frame rate of the scan screen with logging on, bursts of IDF-component logs, and a panel with no USB host attached at all. The first row of
 the stopped-host bulk run (256-byte ring, timeout 100) accepted all 1024 writes, which contradicts the earlier stopped-host run; it is not relied on.
+
+### 9.1 Before and after the move to `LOGx` (2026-12-24)
+
+`env:live_perf` with the shipping layout (`PERF_FLAGS` of section 2 plus `-DSTORE_PREFIX=\"p.\"` to use the panel's saved setup), the same board and
+profile, three runs of each. Before is commit `12a2344` (plain `Serial.printf`); after is the `LOGx` migration plus the LVGL log routing.
+
+| Screen (forced full redraw) | Refresh before, ms | Refresh after, ms |
+|---|---|---|
+| home | 49.4 | 49.0 |
+| room, 16 tiles | 52.8 | 52.4 |
+| lamp sheet | 54.1 | 54.0 |
+| thermostat sheet | 76.6 | 76.4 |
+| clock | 73.3 | 72.5 |
+| room / sheet open animation, per frame | 2.5 / 1.7 | 2.3 / 1.5 |
+
+Render and flush times moved by under 1 ms, which is the spread between runs. One run of the clock-open animation covered 52 frames instead of
+142 and averaged 21 ms; its neighbours were 0.6 ms, so it is left out of the table. Boot did not change: Wi-Fi up in 3.6 s, sign-in 47 to 68 ms, home built in 1 to 2 ms,
+start-up picture 1.11 s. Flash grew by 0.6 KB.
+
+Internal RAM did change: **4 KB less free at the first log line, 5 KB less with the home screen shown, 7 KB less at the start of the benchmark**
+(233 against 238 KB, 222 against 229 KB). The 4 KB is the TX ring (`applog::begin()` asks for 4096 bytes where the core makes 256), which
+comes from internal RAM. The other 3 KB was not traced. The figure stays flat through the whole benchmark (no growth), and the lowest point seen since boot is 8 to 14 KB lower (194 to 197
+against 203 to 209 KB). Internal RAM is the scarce one here (section 5), so the ring size is a choice, not a free default.
+
