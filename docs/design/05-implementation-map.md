@@ -596,3 +596,24 @@ Four serial captures of the thermostat sheet against a Sensi through Home Assist
   arrives, worded by the error code. `service_validation_error` is "Thermostat won't take that value"; `home_assistant_error` is "Thermostat didn't accept
   it. Try again". One of those was `Unable to set temperature to 70.0. Forbidden`, 1.8 s after the call, and the mode then flipped back to Heat in the next
   state: the Sensi cloud, not a bad value. A retry has not been built; this is the case it would be for.
+
+## Thermostat dial: range, mode first, motion (2026-12-24)
+
+Replaces the 6 s hold and the per-mode limits above where they differ. Rules in `lib/hacore/src/thermo_range.{h,cpp}` (host-tested, `test_climate`), the sheet in `gallery/sheets.cpp`.
+
+- **Range.** The panel allows 65 to 85 in every mode (`kPanelMin`/`kPanelMax`; 99 °F is a safety concern and the Sensi's own Cool maximum). The thermostat's limits win inside
+  that: Heat 65 to its `max_temp` (80 here), Cool its `min_temp` (65 here) to 85. The Sensi reports Heat's maximum only in Heat and Cool's minimum only in Cool, so the
+  sheet keeps the last ones it saw in RAM (`LearnedLimits`) for Auto and for before the first report. The dial's scale is that range; a setpoint already outside it (set
+  elsewhere) is shown and the scale widens to hold it. A drag past an end says whose limit it is: "Lowest allowed here is 65°" (the panel's) or "Thermostat's lowest is N°".
+- **Mode first.** Heat and Cool are separate setpoints on a Sensi, and `set_temperature` writes the mode the integration currently knows. So a mode change goes out alone,
+  the dial locks and shows the mode's name instead of a number ("Switching to Heat"), and the setpoint can only be edited once the thermostat has reported the mode and its
+  limits. No number is shown that the thermostat has not reported (the dial reads "--°" until the first state).
+- **Hold 10 s** (was 6 s): echoes took 0.4 to 2.5 s; the longer hold costs nothing when the echo comes. An unanswered edit goes back to what the thermostat reports with "Thermostat did not apply that change".
+- **Stale action.** An action that cannot be true of the mode (cooling while in Heat) reads Idle (`hacore::shown_action`).
+- **Motion** (off with Reduced motion except the ring, which stays on, still): handle glide 220 ms, colour fade 200 ms, a 1.3 s ring on the handle while the command is unanswered, a 240 ms pop on the answer,
+  the number at 62% while pending. The words carry the meaning, not the motion: "Setting. Not sent yet", "Setting. Waiting for the thermostat", "Switching to Cool. Waiting for the thermostat".
+- **Test without touching the HVAC.** `env:thermo_selftest` (`pio run -e thermo_selftest -t upload`) runs `thermo_live_selftest()` once at boot, about 40 s: fake states in, recording hooks out, no Wi-Fi.
+  It checks no number before a report, a tap not sent at once, one setpoint after 0.7 s, the echo settling it, the 85 cap and its note, the mode going out alone with no setpoint until its echo,
+  Heat's 65 to 80 scale, a stale action reading Idle, Auto's learned ranges and 2° gap, the 10 s revert (10.9 s measured), an immediate revert on a refusal, Off locking the dial, the ring with Reduced
+  motion, and the sheet closing. `THERMO SELFTEST PASS` on the serial port. It found one fault: the header did not say "Not sent yet" until the 0.7 s commit.
+- **Not measured:** touch on the new dial by a finger on the real panel, and the frame time of the glide (about 3 frames at 220 ms; the sheet's full redraw is 34 ms).
