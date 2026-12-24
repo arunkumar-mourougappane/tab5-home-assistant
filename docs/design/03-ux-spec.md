@@ -95,8 +95,16 @@ A room card has two tap zones, as in Google Home:
 
 ### Settings sheet layout (2026-12-23)
 
-Three tabs shown as symbols only, centred in the header: a screen (Display), network bars (Setup), an "i" in a circle (About). Each is 108 x 64 px.
-Without text, the subtitle names the open tab: "Display · saved as you change", "Setup · devices and Wi-Fi", "About · this panel". The panel has no screen reader.
+Four tabs shown as symbols only, centred in the header: a screen (Display), network bars (Setup), an "i" in a circle (About), a grid (Devices). Each is 108 x 64 px.
+Without text, the subtitle names the open tab: "Display · saved at once", "Setup · set up again, erase", "About · this panel", "Devices · show or hide". The panel has no screen reader.
+
+**Devices tab (Manage devices).** Every device the layout knows, grouped by room, two columns of 80 px rows: name, its kind ("Light", "Media player", ...), the word
+**Shown** or **Hidden** and a switch (a row anywhere is the touch target). The list scrolls; it is built when the tab is first opened. Nothing is saved at once: the
+footer says "65 shown, 2 hidden. Save to apply." and a **Save and restart** button appears once something differs (the home screen is built at start-up, so the
+panel restarts to show the change; about 4 s). The last shown device cannot be hidden ("Keep at least one device shown."). A hidden device keeps its room,
+kind, name and place, so showing it again needs nothing from Home Assistant and puts it back where it was. A layout edited from a computer in the meantime refuses the
+save ("The layout changed from a computer. Close Settings and open it again."). Adding a device Home Assistant offers but the layout never had still needs the setup page
+(from a computer, or Set up again): the panel does not fetch the registries while it runs.
 
 Grid used by all three tabs (pixels, sheet top at y 96):
 

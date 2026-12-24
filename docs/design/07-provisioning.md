@@ -214,7 +214,7 @@ the low point drifting down over hours). The page is 13.5 KB, 4.9 KB gzipped, in
 | M3c | `/api/devices`, `/api/commit`, steps 3 and 4, boot from the saved configuration | a fresh panel reaches the home screen with no `.env`. Host tests and curl against the device (`env:setuptest`, files under `t.`) done; `env:panel` (no secrets in the binary, files under `p.`) is the phone test |
 | M3d | Start-up screen with its failure cards (section 2a), Set up again, panel screens, Settings switch, PIN | photographed on the panel; a panel with a deleted token and one with the router off each reach their card and a way back; self-test covers the switch |
 | M3e | QR from a photo in the page | a photo of the real dialog fills the token |
-| M3f | Manage devices on the panel (show/hide, stale save refused) | edit on both sides, the second save is refused |
+| M3f | Manage devices on the panel (show/hide, stale save refused) | **Built 2026-12-23** (Settings > Devices; the stale-save refusal is host-tested); not yet tried: edit on both sides with a real computer edit, and the restart after Save |
 | M3g | Camera spike (`env:camtest`), then the scan screen | see section 9 |
 | M6 part | Factory reset (Settings > Setup > Erase everything) | built 2026-12-23; the panel returns to the setup mode; not yet run on the wall panel |
 | M7 | About page and the boot easter egg | **Built, seen on the panel by screenshot** (2026-12-23): tapping Version seven times plays the sequence in section 9a. Seven real finger taps not yet done |

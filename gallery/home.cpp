@@ -9,6 +9,7 @@
 #include "clock.h"
 #include "egg.h"
 #include "ui.h"
+#include "visibility.h"
 
 namespace {
 
@@ -725,6 +726,11 @@ SettingsHooks g_shk;
 lv_obj_t* g_bright_slider;
 lv_obj_t *g_setup_label, *g_setup_btn, *g_setup_cancel, *g_setup_go;   // the "Set up again" row and its confirmation, in place
 lv_obj_t *g_erase_btn, *g_erase_sub, *g_erase_cancel, *g_erase_go;     // "Erase everything" and its confirmation, in the same row
+std::vector<hacore::DeviceRow> g_dev_rows;   // the Devices tab: every device, in the list's order
+std::vector<char> g_dev_hidden, g_dev_hidden0;   // per row: 1 when hidden now / when the tab was built
+lv_obj_t *g_dev_note, *g_dev_save;
+std::vector<lv_obj_t*> g_dev_sw;   // the switch of each row
+bool g_dev_built;
 lv_obj_t *g_lan_sw, *g_lan_card, *g_lan_pin, *g_lan_addr, *g_lan_host, *g_lan_left, *g_lan_edit, *g_lan_note;   // "Set up from a computer"
 lv_timer_t* g_lan_timer;
 lv_obj_t *g_about_main[7], *g_about_side[7];   // the About tab's rows, in the order of kAboutRows
@@ -743,15 +749,23 @@ void settings_destroy(void*) {
   g_set = nullptr;
   g_bright_slider = g_setup_label = g_setup_btn = g_setup_cancel = g_setup_go = nullptr;
   g_erase_btn = g_erase_sub = g_erase_cancel = g_erase_go = nullptr;
+  g_dev_note = g_dev_save = nullptr;
+  g_dev_sw.clear();
+  g_dev_built = false;
+  g_dev_rows.clear();
+  g_dev_hidden.clear();
+  g_dev_hidden0.clear();
   g_lan_sw = g_lan_card = g_lan_pin = g_lan_addr = g_lan_host = g_lan_left = g_lan_edit = g_lan_note = nullptr;
   if (g_shk.closed) g_shk.closed();
 }
 void settings_closed(Sheet*) { lv_async_call(settings_destroy, nullptr); }
 // The subtitle says what the tab does: the first two keep what is changed, About only shows.
 // The tabs are symbols only, so the subtitle is what names the tab (and the first thing a Display tab user needs to know: changes apply at once).
+void devices_build();
 void settings_tab_changed(int i) {
-  static const char* const names[3] = {"Display · saved as you change", "Setup · devices and Wi-Fi", "About · this panel"};
-  if (g_set && i >= 0 && i < 3) sheet_sub(g_set, names[i]);
+  static const char* const names[4] = {"Display · saved at once", "Setup · set up again, erase", "About · this panel", "Devices · show or hide"};
+  if (g_set && i >= 0 && i < 4) sheet_sub(g_set, names[i]);
+  if (g_set && i == 3) devices_build();   // the list has some 70 rows: built when first looked at, not when Settings opens
 }
 void settings_changed() { if (g_shk.changed) g_shk.changed(g_sv); }
 void start_cb(int idx, bool, void*) { g_sv.start_clock = idx == 1; settings_changed(); }
@@ -859,6 +873,117 @@ void setup_btn_cb(lv_event_t*) { setup_ask(1); }
 void setup_cancel_cb(lv_event_t*) { setup_ask(0); }
 void setup_go_cb(lv_event_t*) { if (g_shk.setup_again) g_shk.setup_again(); }
 void erase_btn_cb(lv_event_t*) { setup_ask(2); }
+
+// ---- Devices tab: show or hide a device on the home screen ------------------------------------------------------
+// Every device the profile knows, shown or hidden, grouped by room; a switch per device. The list keeps its rows in place while it is edited.
+// Nothing is saved until "Save and restart": the home screen is built once at start-up, so the panel restarts to show the change.
+const char* kind_label(hacore::Kind k) {
+  using hacore::Kind;
+  switch (k) {
+    case Kind::Light: return "Light";
+    case Kind::Plug: return "Plug";
+    case Kind::Media: return "Media player";
+    case Kind::Fan: return "Fan or purifier";
+    case Kind::Humidifier: return "Humidifier";
+    case Kind::Vacuum: return "Vacuum";
+    case Kind::Climate: return "Thermostat";
+    case Kind::Door: return "Door sensor";
+    case Kind::Scene: return "Scene";
+    default: return "";
+  }
+}
+void devices_note(const char* warn) {
+  if (!g_dev_note) return;
+  int hidden = 0, changed = 0;
+  for (size_t i = 0; i < g_dev_hidden.size(); i++) { hidden += g_dev_hidden[i]; changed += g_dev_hidden[i] != g_dev_hidden0[i]; }
+  char b[96];
+  if (warn) snprintf(b, sizeof b, "%s", warn);
+  else snprintf(b, sizeof b, changed ? "%d shown, %d hidden. Save to apply." : "%d shown, %d hidden", (int)g_dev_rows.size() - hidden, hidden);
+  lv_label_set_text(g_dev_note, b);
+  lv_obj_set_style_text_color(g_dev_note, warn ? K_CORAL : K_DIM, 0);
+  set_shown(g_dev_save, changed > 0);
+}
+void dev_switch_cb(lv_event_t* e) {
+  lv_obj_t* sw = lv_event_get_target_obj(e);
+  const int i = (int)(intptr_t)lv_event_get_user_data(e);
+  if (i < 0 || i >= (int)g_dev_hidden.size()) return;
+  const bool shown = lv_obj_has_state(sw, LV_STATE_CHECKED);
+  g_dev_hidden[i] = !shown;
+  int left = 0;
+  for (char h : g_dev_hidden) left += !h;
+  if (!left) {   // the last shown device stays: with none, the panel would rebuild its layout from Home Assistant at the next start
+    g_dev_hidden[i] = 0;
+    lv_obj_add_state(sw, LV_STATE_CHECKED);
+    lv_label_set_text((lv_obj_t*)lv_obj_get_user_data(sw), "Shown");
+    lv_obj_set_style_text_color((lv_obj_t*)lv_obj_get_user_data(sw), K_TEXT, 0);
+    devices_note("Keep at least one device shown.");
+    return;
+  }
+  lv_obj_t* word = (lv_obj_t*)lv_obj_get_user_data(sw);
+  lv_label_set_text(word, shown ? "Shown" : "Hidden");
+  lv_obj_set_style_text_color(word, shown ? K_TEXT : K_DIM, 0);
+  devices_note(nullptr);
+}
+void dev_save_cb(lv_event_t*) {
+  if (!g_shk.devices) return;
+  std::vector<std::string> ids;
+  for (size_t i = 0; i < g_dev_rows.size(); i++) if (g_dev_hidden[i]) ids.push_back(g_dev_rows[i].id);
+  const int r = g_shk.devices(ids);   // on success the panel restarts and never gets here
+  devices_note(r == 1 ? "The layout changed from a computer. Close Settings and open it again."
+               : r == 2 ? "Keep at least one device shown." : "Could not save. Try again.");
+}
+void devices_build() {
+  if (g_dev_built || !g_set || !g_shk.devices) return;
+  g_dev_built = true;
+  const uint32_t t0 = millis();
+  lv_obj_t* p = g_set->panes[3];
+  g_dev_rows = hacore::device_rows(g_profile);
+  g_dev_hidden.assign(g_dev_rows.size(), 0);
+  for (size_t i = 0; i < g_dev_rows.size(); i++) g_dev_hidden[i] = !g_dev_rows[i].shown;
+  g_dev_hidden0 = g_dev_hidden;
+  g_dev_sw.assign(g_dev_rows.size(), nullptr);
+
+  lv_obj_t* list = lv_obj_create(p);
+  lv_obj_remove_style_all(list);
+  lv_obj_set_pos(list, 32, 12);
+  lv_obj_set_size(list, 1216, 396);
+  lv_obj_set_flex_flow(list, LV_FLEX_FLOW_ROW_WRAP);
+  lv_obj_set_style_pad_row(list, 12, 0);
+  lv_obj_set_style_pad_column(list, 12, 0);
+  lv_obj_set_scroll_dir(list, LV_DIR_VER);
+  lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
+  std::string room;
+  for (size_t i = 0; i < g_dev_rows.size(); i++) {
+    const hacore::DeviceRow& d = g_dev_rows[i];
+    if (d.room_id != room) {
+      room = d.room_id;
+      lv_obj_t* h = ui_label(list, d.room_name.c_str(), &tab5_inter_b_32, K_DIM, 0, 0);
+      lv_obj_set_width(h, 1216);
+      if (i) lv_obj_set_style_pad_top(h, 20, 0);
+    }
+    lv_obj_t* sw = ui_switch_row(list, 0, 0, 602, d.name.c_str(), kind_label(d.kind), d.shown, K_SKY, dev_switch_cb, (void*)(intptr_t)i);
+    g_dev_sw[i] = sw;
+    lv_obj_t* row = lv_obj_get_parent(sw);
+    for (uint32_t k = 0; k < 2; k++) {   // the name and the kind: one line each, cut with dots; text starts 28 px in
+      lv_obj_t* l = lv_obj_get_child(row, k);
+      lv_obj_set_x(l, 28);
+      lv_obj_set_width(l, 338);
+      lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+    }
+    lv_obj_t* word = (lv_obj_t*)lv_obj_get_user_data(sw);   // "Shown" and "Hidden" instead of On and Off
+    lv_obj_set_width(word, 100);
+    lv_obj_set_x(word, 602 - 96 - 20 - 12 - 100);
+    lv_label_set_text(word, d.shown ? "Shown" : "Hidden");
+    lv_obj_set_style_text_color(word, d.shown ? K_TEXT : K_DIM, 0);
+  }
+  g_dev_note = ui_label(p, "", &tab5_inter_b_26, K_DIM, 32, 447);
+  lv_obj_set_width(g_dev_note, 880);
+  lv_label_set_long_mode(g_dev_note, LV_LABEL_LONG_DOT);
+  g_dev_save = ui_button(p, 948, 424, 300, 80, "Save and restart", "check", true, K_SKY, dev_save_cb, nullptr);
+  lv_obj_set_style_radius(g_dev_save, 16, 0);
+  devices_note(nullptr);
+  Serial.printf("[home] devices tab built: %u rows, %d objects, %u ms\n", (unsigned)g_dev_rows.size(), ui_count(p), (unsigned)(millis() - t0));
+}
 void erase_go_cb(lv_event_t*) {
   if (!g_shk.erase || g_shk.erase()) return;   // on success the panel restarts and never gets here
   lv_label_set_text(g_setup_label, "Could not erase everything. Try again.");
@@ -1182,8 +1307,8 @@ void home_open_settings(const HomeSettings& now, const SettingsHooks& hooks) {
   if (g_set) return;
   g_sv = now;
   g_shk = hooks;
-  static const char* const tabs[3] = {"@display", "@wifi", "@info"};   // symbols: the screen, the network (Set up again), information
-  g_set = sheet_new(g_root, "sliders", K_SKY, "Settings", tabs, hooks.about ? 3 : 2, settings_tab_changed, true);
+  static const char* const tabs[4] = {"@display", "@wifi", "@info", "@grid"};   // symbols: the screen, the network (Set up again), information, the devices
+  g_set = sheet_new(g_root, "sliders", K_SKY, "Settings", tabs, hooks.about ? (hooks.devices ? 4 : 3) : 2, settings_tab_changed, true);
   sheet_tall(g_set);
   g_set->on_closed = settings_closed;
   lv_obj_add_flag(g_set->status, LV_OBJ_FLAG_HIDDEN);
@@ -1303,6 +1428,11 @@ void home_open_settings(const HomeSettings& now, const SettingsHooks& hooks) {
 void home_settings_tab(int i) { if (g_set) { sheet_tab(g_set, i); settings_tab_changed(i); } }
 #ifdef EGG_SHOT
 void home_debug_version_taps(int n) { for (int i = 0; i < n; i++) about_version_tap(nullptr); }
+#endif
+#ifdef DEVICES_SHOT
+void home_debug_dev_toggle(int i) { if (i >= 0 && i < (int)g_dev_sw.size() && g_dev_sw[i]) lv_obj_send_event(lv_obj_get_parent(g_dev_sw[i]), LV_EVENT_CLICKED, nullptr); }
+void home_debug_dev_scroll(int y) { if (g_dev_sw.size() && g_dev_sw[0]) lv_obj_scroll_to_y(lv_obj_get_parent(lv_obj_get_parent(g_dev_sw[0])), y, LV_ANIM_OFF); }
+int home_debug_dev_rows() { return (int)g_dev_rows.size(); }
 #endif
 #ifdef ERASE_SHOT
 void home_debug_setup_ask(int mode) { setup_ask(mode); }

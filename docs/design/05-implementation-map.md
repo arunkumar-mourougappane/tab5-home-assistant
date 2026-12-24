@@ -408,6 +408,16 @@ that change and the software-rotation figure no longer applies to the app.
   leftover pixels); gaps are 16 px from a label to its control and 32 px from a control to the next label; text inside cards starts 28 px in; the Set up again
   button is 32 px above the bottom edge; buttons have radius 16, cards 20. Rules are in 03 under "Settings sheet layout". Not checked: other sheets (they keep
   the older header), finger taps on the moved buttons.
+- **Manage devices on the panel** (2026-12-23, M3f). Settings has a fourth tab, Devices: every device in the layout, by room, with a Shown/Hidden switch, and
+  **Save and restart**. A hidden device moves from `Profile::entities` to a new `Profile::off` (kept whole, with `at`, the number of shown devices before it, so
+  showing it puts it back in place; the JSON field `off` is omitted when empty, and firmware that does not know it keeps it as an unknown field). `hacore/visibility.*`:
+  `device_rows`, `apply_visibility` (refuses to hide the last device, because an empty layout makes the next start rebuild from Home Assistant) and
+  `save_visibility` (refuses a stale copy with the generation check; writes only on a change; carries the panel's in-memory settings with it). 13 host tests
+  (314 in the suite). `settings_closed` now keeps `g_generation` current, so a list opened after a Settings close is not seen as stale. On the panel, with the real
+  layout (67 rows; the tab builds in 323 ms, 348 objects): screenshots of the list, after two switches, scrolled; and a debug run (`-DDEVICES_SHOT`) that hid one real
+  device on flash, read it back (66 shown, 1 hidden), showed it again (67, 0) and found the profile identical to before (generation 24 to 26). The restart itself
+  after Save and the finger scroll were not tried. Not built: adding a device the layout never had (needs the registries; the setup page does that), moving a
+  device to another room, renaming.
 - **Factory reset: Erase everything** (2026-12-23, M6). Settings > Setup, far left of the bottom row (Set up again is at the far right). It asks once in the
   same row ("Erase everything? This can't be undone." with "Deletes Wi-Fi, token, devices and layout. Home Assistant is not changed.", buttons Keep
   everything and Erase), then `hacore::erase_all` deletes both slots of the device configuration and of the profile (`Storage::remove`, new; `FsStorage`

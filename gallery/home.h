@@ -4,6 +4,9 @@
 // about 165 KB of internal heap). Everything here runs on the LVGL thread.
 #include <lvgl.h>
 
+#include <string>
+#include <vector>
+
 #include "egg.h"
 #include "profile.h"
 #include "tile_view.h"
@@ -79,11 +82,19 @@ struct SettingsHooks {
   void (*egg)(EggInfo& out);       // fills the hidden start-up sequence (seven taps on the Version row). May be null: it does nothing
   bool (*erase)();                 // after the person confirmed "Erase everything": deletes the saved details and layout and restarts, so it returns only
                                    // when something could not be deleted (false). May be null: there is no such button
+  int (*devices)(const std::vector<std::string>& hidden);   // after "Save and restart" on the Devices tab, with the ids of every hidden device: 0 saved (the owner
+                                   // restarts, so it does not return), 1 the saved layout changed meanwhile, 2 nothing would be shown, 3 could not save.
+                                   // May be null: there is no Devices tab
 };
 void home_open_settings(const HomeSettings& now, const SettingsHooks& hooks);
 void home_close_settings();
 void home_settings_tab(int i);   // 0 Display, 1 Setup, 2 About (for tests and screenshots)
 bool home_settings_open();
+#ifdef DEVICES_SHOT
+void home_debug_dev_toggle(int row);   // debug builds only: a tap on a row of the Devices tab
+void home_debug_dev_scroll(int y);
+int home_debug_dev_rows();
+#endif
 #ifdef ERASE_SHOT
 void home_debug_setup_ask(int mode);   // debug builds only: the Setup tab's bottom row in state 0, 1 or 2 (see setup_ask)
 void home_debug_erase_go();            // debug builds only: the Erase button's action (the debug hook never erases)

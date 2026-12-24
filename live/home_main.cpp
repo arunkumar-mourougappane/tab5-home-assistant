@@ -48,6 +48,7 @@
 #include "device_config.h"
 #include "sheets.h"
 #include "tile_view.h"
+#include "visibility.h"
 #include "weather_view.h"
 #include "../gallery/ui.h"   // not "ui.h": -Iinclude holds the old dashboard's ui.h
 
@@ -399,7 +400,9 @@ void settings_changed(const HomeSettings& s) {
 }
 void settings_closed() {
   StoreInfo saved;
-  Serial.printf("[live] settings saved: %d (start=%s dim=%d s brightness=%d%% motion=%s)\n", profile_save(g_store, g_profile, &saved), g_profile.panel.start.c_str(), g_profile.panel.dim_after_s, g_profile.panel.brightness, g_profile.panel.motion.c_str());
+  const bool ok = profile_save(g_store, g_profile, &saved);
+  if (ok) g_generation = saved.generation;   // the saved copy is the newest: a later list (Devices) is made from this one
+  Serial.printf("[live] settings saved: %d (start=%s dim=%d s brightness=%d%% motion=%s)\n", ok, g_profile.panel.start.c_str(), g_profile.panel.dim_after_s, g_profile.panel.brightness, g_profile.panel.motion.c_str());
 }
 // Set up again, from the Settings sheet: the setup mode draws with M5GFX and cannot run beside LVGL, so the panel restarts into it. The request
 // lives in RAM that survives a restart and not a power cut: unplugging the panel is always a way back to normal.
@@ -439,6 +442,27 @@ bool on_erase() {
   delay(300);
   ESP.restart();
   return true;
+#endif
+}
+// "Save and restart" on the Devices tab: hides or shows devices on the saved layout and restarts to rebuild the home screen. Returns only on a refusal:
+// 1 the saved layout is not the one the list was made from, 2 nothing would be shown, 3 it could not be saved.
+int on_devices(const std::vector<std::string>& hidden) {
+#ifdef DEVICES_SHOT
+  (void)hidden;
+  Serial.println("[live] devices save requested (debug build: nothing is saved)");
+  return 3;
+#else
+  uint32_t gen = 0;
+  const VisResult r = save_visibility(g_store, g_profile, g_generation, hidden, &gen);
+  Serial.printf("[live] devices: %d hidden, result %d\n", (int)hidden.size(), (int)r);
+  if (r == VisResult::Ok) {
+    g_generation = gen;
+    live::lan::stop();
+    delay(300);
+    ESP.restart();
+    return 0;
+  }
+  return r == VisResult::Stale || r == VisResult::NoProfile || r == VisResult::TooNew ? 1 : r == VisResult::NothingShown ? 2 : 3;
 #endif
 }
 // The About tab's lines. The panel's own address and network name are shown on its own screen only, as the status card does.
@@ -550,7 +574,7 @@ void on_settings() {
   now.dim_after_s = g_profile.panel.dim_after_s;
   now.brightness = g_profile.panel.brightness;
   now.reduced_motion = g_profile.panel.motion == "reduced";
-  home_open_settings(now, SettingsHooks{settings_changed, settings_closed, on_lan_set, on_lan_get, on_setup_again, on_about, on_egg, on_erase});
+  home_open_settings(now, SettingsHooks{settings_changed, settings_closed, on_lan_set, on_lan_get, on_setup_again, on_about, on_egg, on_erase, on_devices});
 }
 // A tap on the "sign-in refused" banner: Settings, on the Setup tab, where Set up again is. The clock screen, a room and a sheet are put away first.
 void open_setup_from_alert() {
@@ -1209,6 +1233,27 @@ void loop() {
       else if (phase == 1 && millis() > t) { live::dump_screen(); home_debug_setup_ask(2); phase = 2; t = millis() + 800; }
       else if (phase == 2 && millis() > t) { live::dump_screen(); home_debug_erase_go(); phase = 3; t = millis() + 800; }
       else if (phase == 3 && millis() > t) { live::dump_screen(); phase = 4; } }
+#endif
+#ifdef DEVICES_SHOT   // debug build only: the Devices tab at rest, after two switches, scrolled; then hide one device and show it again on the real flash (no restart)
+    { static int phase = 0; static uint32_t t = 0;
+      if (phase == 0 && g_client.status().live && millis() > 12000) { on_settings(); home_settings_tab(3); phase = 1; t = millis() + 2500; }
+      else if (phase == 1 && millis() > t) { live::dump_screen(); home_debug_dev_toggle(1); home_debug_dev_toggle(2); phase = 2; t = millis() + 800; }
+      else if (phase == 2 && millis() > t) { live::dump_screen(); home_debug_dev_scroll(900); phase = 3; t = millis() + 800; }
+      else if (phase == 3 && millis() > t) { live::dump_screen(); phase = 4; t = millis() + 500; }
+      else if (phase == 4 && millis() > t) {
+        phase = 5;
+        const std::string before = profile_serialize(g_profile);
+        uint32_t gen = 0;
+        const VisResult r1 = save_visibility(g_store, g_profile, g_generation, {g_profile.entities[0].id}, &gen);
+        if (r1 == VisResult::Ok) g_generation = gen;
+        Profile q1; StoreInfo i1; const LoadStatus l1 = profile_load(g_store, q1, &i1);
+        const VisResult r2 = save_visibility(g_store, g_profile, g_generation, {}, &gen);
+        if (r2 == VisResult::Ok) g_generation = gen;
+        Profile q2; StoreInfo i2; const LoadStatus l2 = profile_load(g_store, q2, &i2);
+        Serial.printf("[live] devices e2e: hide=%d load=%d shown %u hidden %u gen %u | show=%d load=%d shown %u hidden %u gen %u | same as before: %d\n", (int)r1, (int)l1,
+                      (unsigned)q1.entities.size(), (unsigned)q1.off.size(), (unsigned)i1.generation, (int)r2, (int)l2, (unsigned)q2.entities.size(), (unsigned)q2.off.size(),
+                      (unsigned)i2.generation, profile_serialize(q2) == before);
+      } }
 #endif
 #ifdef POWER_SHOTS   // debug build only (with POWER_DEMO, which sends nothing): the home screen, then the first room's quick switch pressed twice, a screen 0.7 s after each
     { static int phase = 0; static uint32_t t = 0;
