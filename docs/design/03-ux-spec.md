@@ -29,6 +29,13 @@ Seven steps in a left stepper; the content area changes, the stepper never moves
 | 6 Devices | Room rail with selected/total counts; sections by type with Select all/Clear; large checkable cards; "Show hidden items" toggle; footer count; Reset to suggested | Suggested set is pre-selected; noise (diagnostic, config, trackers, automation switches) hidden; offline devices shown unchecked with an "Offline" tag; room groups tagged "Group" | Empty home: explain and offer Retry |
 | 7 Finish | Panel name, start screen (Home or Rooms), dim timer | Open dashboard | Profile save failure: run from RAM, warn once |
 
+### Scan the token's QR code on the panel (not built; spike done, see 07 section 9)
+
+Where the token is entered, a **Scan** button next to Paste. The scan screen shows the camera picture (rotated, brightened, about 960 x 540) and one line: "Hold the panel 20 to 40 cm from the code, the whole code in view".
+Nothing else moves while looking. On a read the picture **freezes on the frame that was read, with green corner brackets `[ ]` round the code and "Read" under it**, for about 4 s, then the token is checked against
+Home Assistant and the screen goes back to the form with the token filled (never shown in full). No read after 30 s: "Could not read the code. Hold it steadier, or paste the token instead." Cancel is always on screen.
+The code on the computer should be as large as the screen allows and not behind glare. It reads codes with a logo in the middle, but not one that is cut off.
+
 ### Suggestion rules (what is pre-selected)
 
 - Select: lights (groups and lamps), media players, fans, humidifiers, vacuums, door contact sensors,

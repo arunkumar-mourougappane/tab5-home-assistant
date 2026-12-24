@@ -215,16 +215,42 @@ the low point drifting down over hours). The page is 13.5 KB, 4.9 KB gzipped, in
 | M3d | Start-up screen with its failure cards (section 2a), Set up again, panel screens, Settings switch, PIN | photographed on the panel; a panel with a deleted token and one with the router off each reach their card and a way back; self-test covers the switch |
 | M3e | QR from a photo in the page | a photo of the real dialog fills the token |
 | M3f | Manage devices on the panel (show/hide, stale save refused) | **Built 2026-12-23** (Settings > Devices; the stale-save refusal is host-tested); not yet tried: edit on both sides with a real computer edit, and the restart after Save |
-| M3g | Camera spike (`env:camtest`), then the scan screen | see section 9 |
+| M3g | Camera spike (`env:camtest`), then the scan screen | **Spike done 2026-12-23**: the camera reads Home Assistant's real token code with ZXing-cpp (quirc does not); the formal 8 of 10 count was not measured. Scan screen not built (section 9) |
 | M6 part | Factory reset (Settings > Setup > Erase everything) | built 2026-12-23; the panel returns to the setup mode; not yet run on the wall panel |
 | M7 | About page and the boot easter egg | **Built, seen on the panel by screenshot** (2026-12-23): tapping Version seven times plays the sequence in section 9a. Seven real finger taps not yet done |
 
-## 9. Camera, later
+## 9. Camera: spike done (2026-12-23), scan screen not built
 
-The Tab5 has a front camera, an SC2356 (2 MP, MIPI-CSI). Nothing in this project has used it. Spike first, in its own environment:
-stream frames under Arduino, decode with a small QR library (quirc is a candidate; not checked), print the result.
-It passes if the 183-character code on a monitor is read within 5 s in at least 8 of 10 tries at 20 to 40 cm. The unknowns are focus
-at that distance and glare off a screen. If it fails, the photo path in the browser stays the way to scan.
+The Tab5's front camera is an **SC202CS** (the espp and esp-bsp board packages say so; some M5Stack pages say SC2356), MIPI-CSI, 1280x720, about 4 frames
+a second. The prebuilt Arduino libraries already contain `esp_video` and the SC202CS driver, so no custom IDF build was needed. `env:camtest`
+(`camtest/main.cpp`) runs it: live grey preview, a decoder on its own task, counters, and on a read it freezes on the decoded frame with brackets round the code.
+
+**How the camera is brought up** (all in `camtest/main.cpp`):
+- Power: pin 6 of the PI4IOE5V6408 at 0x43 (M5Unified's `getIOExpander(0)`) to output, high; 100 ms.
+- M5Unified owns the shared internal I2C bus (SDA 31, SCL 32). `M5.In_I2C.release()` hands it over, and `esp_video_init` opens its own SCCB on the same pins.
+  The touch panel and the clock are therefore **not usable while the camera runs**. A real scan screen has to take the bus back afterwards (`In_I2C.begin()`).
+- The format to ask for is **RGB565** (the ISP's default). The YUV420 format showed a doubled, checkered picture in the luminance plane; raw Bayer was too dark.
+  Luminance for the decoder is the green channel.
+- The sensor is mounted **upside down** relative to the panel: rotate the preview 180 degrees (a rotation, not a mirror). The decoder does not care.
+- Two frames in flight is enough; more only add lag. The exposure follows the brightest thing in view, so a lit screen in a dark room leaves the rest dark: brighten the preview, not the decoder's input.
+
+**Decoder: quirc failed, ZXing-cpp works.**
+- quirc 1.2 read a plain test code (59 modules, no logo) 6 times in 7 tries, but on the real code Home Assistant shows for a new token it read 2 in 19 tries, then 0 in 18 with the page
+  zoomed to 250 %. Every failure was "ECC failure": the code was found, the data could not be recovered. That code is version 13 (69 x 69) with the Home Assistant shield
+  **logo in the middle**, which uses up part of the error correction. Upscaling, sharpening, blurring and more regions did not help.
+- Apple's own detector read the same saved camera frame, so the picture was good enough (about 7 camera pixels per module at 20 to 40 cm).
+- **ZXing-cpp 3.2.2** (Apache-2.0, QR reader only, vendored unmodified in `camtest/zxing/`) read the real code on every frame in which it was in view: 41 of 41 frames with a code, 0 not readable,
+  the full 183-character token with the same checksum every time, and no wrong read: over 160 reads in four runs, the checksum was the same within each run. It reads on the first decoded frame once the code is steady.
+- Cost: about 0.7 s a frame with a code in view, up to 1.5 s on an empty scene (tryHarder), on core 0; the preview keeps the camera's pace. About 1.35 MB of flash for the spike.
+
+**Not shown.** The original bar (8 of 10 separate tries within 5 s at 20 to 40 cm) was not measured cleanly: the tries could not be counted from the log, because a try in which the
+camera never finds the code leaves no trace, and a brightness-based try counter was unreliable. What was seen: every frame with the code in view was read; a hold in which nothing read happened once, when the
+panel was probably too close or the code cut off. Not tried: glare at other screen brightness, a phone screen, a dim room, a code on paper.
+
+**For the scan screen (M3g, next):** the page shows "hold the panel 20 to 40 cm from the code, the whole code in the picture, steady"; the picture freezes with brackets on the read (as in the spike); the token
+is verified against Home Assistant before it is saved; Cancel always works. Needs: take the I2C bus back after the camera, ZXing-cpp in the real build (flash, and its heap use next to LVGL's), a decision about
+where the camera runs while the setup access point is up (radio and memory), and the touch panel while the camera is on (the spike had none).
+The photo path in the browser stays as the other way.
 
 ## 9a. About page and boot easter egg
 
