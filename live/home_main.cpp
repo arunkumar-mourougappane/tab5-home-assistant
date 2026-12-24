@@ -424,6 +424,23 @@ void on_setup_again() {
   delay(200);
   ESP.restart();
 }
+// "Erase everything" (Settings > Setup), after its confirmation: deletes the saved details and layout, then restarts, and the empty panel opens its
+// setup mode by itself. Returns only when something could not be deleted. Home Assistant is not touched.
+bool on_erase() {
+#ifdef ERASE_SHOT
+  Serial.println("[live] erase requested (debug build: nothing is erased)");
+  return false;
+#else
+  live::lan::stop();
+  const bool all = hacore::erase_all(g_store);
+  Serial.printf("[live] erase everything: %s\n", all ? "done, restarting" : "FAILED, something is still saved");
+  if (!all) return false;
+  g_setup_request = 0;
+  delay(300);
+  ESP.restart();
+  return true;
+#endif
+}
 // The About tab's lines. The panel's own address and network name are shown on its own screen only, as the status card does.
 void on_about(AboutInfo& a) {
   auto put = [&](int i, int tone, const char* main, const char* side) {
@@ -533,7 +550,7 @@ void on_settings() {
   now.dim_after_s = g_profile.panel.dim_after_s;
   now.brightness = g_profile.panel.brightness;
   now.reduced_motion = g_profile.panel.motion == "reduced";
-  home_open_settings(now, SettingsHooks{settings_changed, settings_closed, on_lan_set, on_lan_get, on_setup_again, on_about, on_egg});
+  home_open_settings(now, SettingsHooks{settings_changed, settings_closed, on_lan_set, on_lan_get, on_setup_again, on_about, on_egg, on_erase});
 }
 // A tap on the "sign-in refused" banner: Settings, on the Setup tab, where Set up again is. The clock screen, a room and a sheet are put away first.
 void open_setup_from_alert() {
@@ -766,6 +783,13 @@ void setup() {
   boot::set(boot::Row::Display, boot::State::Ok, "OK");
   boot::set(boot::Row::Storage, boot::State::Working, "MOUNTING");
   const bool mounted = g_fs.begin();
+#ifdef ERASE_SHOT   // debug build only: FsStorage::remove on a scratch file (the panel's own files are not touched)
+  if (mounted) {
+    std::string back;
+    const bool w = g_fs.write("zz.scratch", "x"), r1 = g_fs.read("zz.scratch", back), d1 = g_fs.remove("zz.scratch"), r2 = g_fs.read("zz.scratch", back), d2 = g_fs.remove("zz.scratch");
+    Serial.printf("[live] fs remove check: wrote=%d read=%d removed=%d still_there=%d removed_again=%d -> %s\n", w, r1, d1, r2, d2, (w && r1 && d1 && !r2 && d2) ? "PASS" : "FAIL");
+  }
+#endif
   boot::set(boot::Row::Storage, mounted ? boot::State::Ok : boot::State::Failed, mounted ? "OK" : "FAILED");
   boot::set(boot::Row::Settings, boot::State::Working, "READING");
 #ifndef DEV_SECRETS
@@ -1178,6 +1202,13 @@ void loop() {
     { static int phase = 0; static uint32_t t = 0;
       if (phase == 0 && g_client.status().live && millis() > 12000) { on_settings(); phase = 1; t = millis() + 1500; }
       else if (phase >= 1 && phase <= 3 && millis() > t) { live::dump_screen(); phase++; if (phase <= 3) { home_settings_tab(phase - 1); t = millis() + 1200; } } }
+#endif
+#ifdef ERASE_SHOT   // debug build only: Settings > Setup, the bottom row at rest, asking, and after a failed erase (the debug hook erases nothing)
+    { static int phase = 0; static uint32_t t = 0;
+      if (phase == 0 && g_client.status().live && millis() > 12000) { on_settings(); home_settings_tab(1); phase = 1; t = millis() + 1500; }
+      else if (phase == 1 && millis() > t) { live::dump_screen(); home_debug_setup_ask(2); phase = 2; t = millis() + 800; }
+      else if (phase == 2 && millis() > t) { live::dump_screen(); home_debug_erase_go(); phase = 3; t = millis() + 800; }
+      else if (phase == 3 && millis() > t) { live::dump_screen(); phase = 4; } }
 #endif
 #ifdef POWER_SHOTS   // debug build only (with POWER_DEMO, which sends nothing): the home screen, then the first room's quick switch pressed twice, a screen 0.7 s after each
     { static int phase = 0; static uint32_t t = 0;

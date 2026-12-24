@@ -216,6 +216,7 @@ the low point drifting down over hours). The page is 13.5 KB, 4.9 KB gzipped, in
 | M3e | QR from a photo in the page | a photo of the real dialog fills the token |
 | M3f | Manage devices on the panel (show/hide, stale save refused) | edit on both sides, the second save is refused |
 | M3g | Camera spike (`env:camtest`), then the scan screen | see section 9 |
+| M6 part | Factory reset (Settings > Setup > Erase everything) | built 2026-12-23; the panel returns to the setup mode; not yet run on the wall panel |
 | M7 | About page and the boot easter egg | **Built, seen on the panel by screenshot** (2026-12-23): tapping Version seven times plays the sequence in section 9a. Seven real finger taps not yet done |
 
 ## 9. Camera, later

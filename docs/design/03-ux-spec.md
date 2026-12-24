@@ -112,6 +112,11 @@ Grid used by all three tabs (pixels, sheet top at y 96):
 | Radii | buttons 16, cards and rows 20 |
 | Bottom | 32 px of margin to the screen edge for anything that sits at the bottom (Set up again) |
 
+Setup tab, bottom row (32 px above the bottom edge): **Erase everything** at the far left (coral text), and opposite it "Wi-Fi or Home Assistant changed?" with
+**Set up again**. Each asks once, in the same row: Set up again with "Restart into setup? Your layout is kept." (Cancel, Restart); Erase everything with
+"Erase everything? This can't be undone." and the line "Deletes Wi-Fi, token, devices and layout. Home Assistant is not changed." (Keep everything, Erase in
+coral). A failed erase says "Could not erase everything. Try again." The destructive button is kept far from the everyday one.
+
 About: two cards (this panel; its connections). In a row the name, value and detail share one baseline. The licence and the expanded name sit under the cards,
 on the left margin. Seven taps on the Version row (no hint) play the start-up sequence ([07 §9a](07-provisioning.md)).
 

@@ -724,6 +724,7 @@ HomeSettings g_sv;
 SettingsHooks g_shk;
 lv_obj_t* g_bright_slider;
 lv_obj_t *g_setup_label, *g_setup_btn, *g_setup_cancel, *g_setup_go;   // the "Set up again" row and its confirmation, in place
+lv_obj_t *g_erase_btn, *g_erase_sub, *g_erase_cancel, *g_erase_go;     // "Erase everything" and its confirmation, in the same row
 lv_obj_t *g_lan_sw, *g_lan_card, *g_lan_pin, *g_lan_addr, *g_lan_host, *g_lan_left, *g_lan_edit, *g_lan_note;   // "Set up from a computer"
 lv_timer_t* g_lan_timer;
 lv_obj_t *g_about_main[7], *g_about_side[7];   // the About tab's rows, in the order of kAboutRows
@@ -741,6 +742,7 @@ void settings_destroy(void*) {
   g_about_licence = g_about_note = nullptr;
   g_set = nullptr;
   g_bright_slider = g_setup_label = g_setup_btn = g_setup_cancel = g_setup_go = nullptr;
+  g_erase_btn = g_erase_sub = g_erase_cancel = g_erase_go = nullptr;
   g_lan_sw = g_lan_card = g_lan_pin = g_lan_addr = g_lan_host = g_lan_left = g_lan_edit = g_lan_note = nullptr;
   if (g_shk.closed) g_shk.closed();
 }
@@ -764,12 +766,27 @@ void bright_cb(lv_event_t* e) {
   settings_changed();
 }
 
-// "Set up again" asks once, in the same row: the button gives way to a question with Cancel and Restart.
-void setup_ask(bool asking) {
+// The bottom row of the Setup tab has three states. 0: "Erase everything" at the far left and, opposite it, the question and "Set up again".
+// 1: "Set up again" asked once, in the same row (Cancel and Restart). 2: "Erase everything" asked once (Keep everything and Erase), with what goes and
+// that it cannot be undone. Erasing sits as far from the everyday button as the row allows.
+void set_shown(lv_obj_t* o, bool on) { if (!o) return; if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); }
+void setup_ask(int mode) {
   if (!g_setup_label) return;
-  lv_label_set_text(g_setup_label, asking ? "Restart into setup? Your layout is kept." : "Wi-Fi or Home Assistant changed?");
-  for (lv_obj_t* o : {g_setup_btn}) { if (asking) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); }
-  for (lv_obj_t* o : {g_setup_cancel, g_setup_go}) { if (asking) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); }
+  lv_label_set_text(g_setup_label, mode == 1 ? "Restart into setup? Your layout is kept."
+                                   : mode == 2 ? "Erase everything? This can't be undone." : "Wi-Fi or Home Assistant changed?");
+  lv_obj_set_style_text_color(g_setup_label, mode == 2 ? K_TEXT : K_DIM, 0);
+  lv_obj_set_pos(g_setup_label, mode == 0 ? 492 : 32, mode == 2 ? 420 : 447);
+  set_shown(g_setup_btn, mode == 0);
+  set_shown(g_erase_btn, mode == 0);
+  set_shown(g_setup_cancel, mode == 1);
+  set_shown(g_setup_go, mode == 1);
+  set_shown(g_erase_sub, mode == 2);
+  set_shown(g_erase_cancel, mode == 2);
+  set_shown(g_erase_go, mode == 2);
+  if (g_erase_sub) {
+    lv_label_set_text(g_erase_sub, "Deletes Wi-Fi, token, devices and layout.\nHome Assistant is not changed.");
+    lv_obj_set_style_text_color(g_erase_sub, K_DIM, 0);
+  }
 }
 // "Set up from a computer": the switch starts and stops the service, and once a second the card shows its PIN, address and time left.
 // The service can turn itself off (ten minutes, five wrong PINs): the switch follows it.
@@ -838,9 +855,16 @@ void lan_sw_cb(lv_event_t* e) {
   lan_refresh();
 }
 
-void setup_btn_cb(lv_event_t*) { setup_ask(true); }
-void setup_cancel_cb(lv_event_t*) { setup_ask(false); }
+void setup_btn_cb(lv_event_t*) { setup_ask(1); }
+void setup_cancel_cb(lv_event_t*) { setup_ask(0); }
 void setup_go_cb(lv_event_t*) { if (g_shk.setup_again) g_shk.setup_again(); }
+void erase_btn_cb(lv_event_t*) { setup_ask(2); }
+void erase_go_cb(lv_event_t*) {
+  if (!g_shk.erase || g_shk.erase()) return;   // on success the panel restarts and never gets here
+  lv_label_set_text(g_setup_label, "Could not erase everything. Try again.");
+  lv_obj_set_style_text_color(g_setup_label, K_CORAL, 0);
+  lv_label_set_text(g_erase_sub, "Some saved details are still on the panel.");
+}
 
 void ribbon_build(lv_obj_t* root) {
   lv_obj_t* hit = ui_box(root, 880, 8, 368, 72, K_BG, 20);
@@ -1227,7 +1251,16 @@ void home_open_settings(const HomeSettings& now, const SettingsHooks& hooks) {
     g_setup_cancel = ui_button(q, 640, 424, 280, 80, "Cancel", nullptr, false, K_SKY, setup_cancel_cb, nullptr);
     g_setup_go = ui_button(q, 948, 424, 300, 80, "Restart", nullptr, true, K_AMBER, setup_go_cb, nullptr);
     for (lv_obj_t* b : {g_setup_btn, g_setup_cancel, g_setup_go}) lv_obj_set_style_radius(b, 16, 0);   // as the other buttons here
-    setup_ask(false);
+    if (g_shk.erase) {
+      g_erase_btn = ui_button(q, 32, 424, 300, 80, "Erase everything", nullptr, false, K_CORAL, erase_btn_cb, nullptr);
+      lv_obj_set_style_text_color(lv_obj_get_child(g_erase_btn, 1), K_CORAL, 0);
+      g_erase_sub = ui_label(q, "", &tab5_inter_m_22, K_DIM, 32, 452);
+      lv_obj_set_width(g_erase_sub, 588);
+      g_erase_cancel = ui_button(q, 640, 424, 280, 80, "Keep everything", nullptr, false, K_SKY, setup_cancel_cb, nullptr);
+      g_erase_go = ui_button(q, 948, 424, 300, 80, "Erase", nullptr, true, K_CORAL, erase_go_cb, nullptr);
+      for (lv_obj_t* b : {g_erase_btn, g_erase_cancel, g_erase_go}) lv_obj_set_style_radius(b, 16, 0);
+    }
+    setup_ask(0);
   }
   if (g_shk.about) {
     // Two cards (this panel; its connections), each row a name, its main value and a detail on the right; then the licence and the name spelled out.
@@ -1270,6 +1303,10 @@ void home_open_settings(const HomeSettings& now, const SettingsHooks& hooks) {
 void home_settings_tab(int i) { if (g_set) { sheet_tab(g_set, i); settings_tab_changed(i); } }
 #ifdef EGG_SHOT
 void home_debug_version_taps(int n) { for (int i = 0; i < n; i++) about_version_tap(nullptr); }
+#endif
+#ifdef ERASE_SHOT
+void home_debug_setup_ask(int mode) { setup_ask(mode); }
+void home_debug_erase_go() { erase_go_cb(nullptr); }
 #endif
 void home_close_settings() { if (g_set && !g_set->closed) sheet_close(g_set); }
 bool home_settings_open() { return g_set != nullptr; }

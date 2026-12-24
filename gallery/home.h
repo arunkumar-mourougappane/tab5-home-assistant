@@ -77,11 +77,17 @@ struct SettingsHooks {
   void (*setup_again)();   // after the person confirmed "Set up again"; the owner closes the sheet and restarts into the setup mode. May be null
   void (*about)(AboutInfo& out);   // fills the About tab. May be null: there is no About tab
   void (*egg)(EggInfo& out);       // fills the hidden start-up sequence (seven taps on the Version row). May be null: it does nothing
+  bool (*erase)();                 // after the person confirmed "Erase everything": deletes the saved details and layout and restarts, so it returns only
+                                   // when something could not be deleted (false). May be null: there is no such button
 };
 void home_open_settings(const HomeSettings& now, const SettingsHooks& hooks);
 void home_close_settings();
 void home_settings_tab(int i);   // 0 Display, 1 Setup, 2 About (for tests and screenshots)
 bool home_settings_open();
+#ifdef ERASE_SHOT
+void home_debug_setup_ask(int mode);   // debug builds only: the Setup tab's bottom row in state 0, 1 or 2 (see setup_ask)
+void home_debug_erase_go();            // debug builds only: the Erase button's action (the debug hook never erases)
+#endif
 #ifdef EGG_SHOT
 void home_debug_version_taps(int n);   // debug builds only: n taps on the About tab's Version row, without a finger
 #endif
