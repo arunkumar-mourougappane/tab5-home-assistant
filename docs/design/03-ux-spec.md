@@ -93,6 +93,28 @@ A room card has two tap zones, as in Google Home:
 - Risk to know: a plug counts. A plug that feeds a router, a freezer or a NAS goes off with the room. Room-level choice of which devices
   the switch moves is not built.
 
+### Settings sheet layout (2026-12-23)
+
+Three tabs shown as symbols only, centred in the header: a screen (Display), network bars (Setup), an "i" in a circle (About). Each is 108 x 64 px.
+Without text they rely on the sheet's subtitle ("Changes are saved at once", "About this panel"); a screen reader gets no label from them, which is open.
+
+Grid used by all three tabs (pixels, sheet top at y 96):
+
+| Rule | Value |
+|---|---|
+| Side margins | 32 left and right; the close button too (76 px round, right edge at 1247) |
+| Header | tab strip and close button 76 px tall, 6 px below the sheet's top edge; the strip centred on the screen |
+| Label to its control | 16 px (a 32 px bold dim label, then the control) |
+| Control to the next label | 32 px |
+| Gutter between two columns | 12 px, the same as the gap between buttons; rows fill the width to the pixel |
+| Text inside a card or row | starts 28 px in; dividers start there too |
+| Control heights | 80 (buttons, switch row), 64 (tabs), 48 (About rows) |
+| Radii | buttons 16, cards and rows 20 |
+| Bottom | 32 px of margin to the screen edge for anything that sits at the bottom (Set up again) |
+
+About: two cards (this panel; its connections). In a row the name, value and detail share one baseline. The licence and the expanded name sit under the cards,
+on the left margin. Seven taps on the Version row (no hint) play the start-up sequence ([07 §9a](07-provisioning.md)).
+
 ### Control sheet (bottom sheet, 480 px)
 
 Dimmed scrim; tap outside or ✕ to close.

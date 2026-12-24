@@ -1,18 +1,27 @@
 # tab5-home-assistant
 
-A Home Assistant wall panel for the M5Stack Tab5 (ESP32-P4, 1280x720 touch display), built with
-PlatformIO and the Arduino framework on the pioarduino platform.
+**Gundam Tab**: a Home Assistant wall panel for the M5Stack Tab5 (ESP32-P4, 1280x720 touch display), built with
+PlatformIO and the Arduino framework on the pioarduino platform. (G.U.N.D.A.M.: General Unified Network for Domotics &
+Automated Management. A personal project, GPL-3.0.)
 
 ## Status
 
-This is a work in progress. The shipping firmware (`env:tab5`) is still the old dashboard. The new panel is
-`env:live_home`: a home screen built from a saved profile, on live Home Assistant data. It runs on the
-device but has no provisioning UI yet, so Wi-Fi and the token still come from `.env`.
+This is a work in progress. The panel that runs on the wall is `env:panel`: a home screen built from a saved
+profile, on live Home Assistant data, set up from a phone (the panel starts its own Wi-Fi network and a setup page, so
+no `.env` is compiled in). `env:tab5` is still the old hard-coded dashboard. `env:live_home` is the same application
+as `env:panel` with Wi-Fi and the token from `.env`, for development.
+
+What the panel does today: a card per room, with a quick switch on its left (all lamps and plugs of the room on or
+off) and the rest of the card opening the room; control sheets for climate, lights, media, humidifier, purifier and
+vacuum; a clock screen as screensaver; alerts and banners for doors and lost connections; a Settings sheet with Display,
+Setup (Set up again, setup from a computer behind a PIN) and About tabs; a start-up screen with failure cards.
 
 | Target | What it is | State |
 |---|---|---|
 | `env:tab5` (`src/`) | Hard-coded dashboard that polls the Home Assistant REST API. Rooms and entities are listed in `include/config.h`. | The only shipping firmware. Scheduled to be replaced by `env:live_home`. |
-| `env:live_home` (`live/home_main.cpp`) | The new panel. A card per room; a card opens a modal of that room's tiles in three groups (Room, Devices, Scenes). Climate, light, media, humidifier, purifier and vacuum tiles open a control sheet; plugs, fans, humidifiers and scenes also act on a tap. A clock screen with time, date, weather and today's high and low is the screensaver (after `panel.dim_after_s` without a touch) and can be the start screen; it has the time at boot from the board's RTC. A Settings sheet (button on the status card) sets the start screen, the dim timeout and the brightness. A top-right ribbon of symbols shows Home Assistant, Wi-Fi strength and battery, and opens a details card. With no saved profile it builds one from the registries and saves it (`live/provision.h`). `env:live_home_selftest` walks rooms, sheets, a Wi-Fi drop and the clock by itself and sends nothing. `env:live_home_clock` starts on the clock screen. | Working prototype on the device. Tapping by finger is only partly checked: see section 7 of the implementation map. |
+| `env:panel` (`live/home_main.cpp`) | The panel on the wall: `env:live_home` without `.env` secrets. Wi-Fi and the token are saved on the board by the setup page ([docs/design/07-provisioning.md](docs/design/07-provisioning.md)); its files are prefixed `p.` so it never overwrites `env:live_home`'s profile. | In daily use. Not done: managing devices on the panel, the camera scan, an overnight soak. |
+| `env:setuptest` (`live/setup_main.cpp`) | The setup flow alone (access point, captive portal, page), without the panel. | Check. |
+| `env:live_home` (`live/home_main.cpp`) | The panel with Wi-Fi and the token from `.env`. A card per room; a card opens a modal of that room's tiles in three groups (Room, Devices, Scenes). Climate, light, media, humidifier, purifier and vacuum tiles open a control sheet; plugs, fans, humidifiers and scenes also act on a tap. A clock screen with time, date, weather and today's high and low is the screensaver (after `panel.dim_after_s` without a touch) and can be the start screen; it has the time at boot from the board's RTC. A Settings sheet (button on the status card) sets the start screen, the dim timeout and the brightness. A top-right ribbon of symbols shows Home Assistant, Wi-Fi strength and battery, and opens a details card. With no saved profile it builds one from the registries and saves it (`live/provision.h`). `env:live_home_selftest` walks rooms, sheets, a Wi-Fi drop and the clock by itself and sends nothing. `env:live_home_clock` starts on the clock screen. | Working prototype on the device. Tapping by finger is only partly checked: see section 7 of the implementation map. |
 | `env:gallery` (`gallery/`) | On-device LVGL 9.6 test bench: 10 device control sheets, asset checks, fps and heap logs over serial. | Prototype. Not connected to Home Assistant. |
 | `env:live` (`live/main.cpp`) | The gallery's thermostat sheet on live Home Assistant data: finds the first `climate.*` entity, shows its state and sends the sheet's changes back as service calls. `env:live_selftest` adds three calls that set the thermostat to the values it already has. | Prototype. One entity, one sheet. |
 | `env:live_lamp` (`live/lamp_main.cpp`) | The same for the lamp sheet: the first dimmable light that is not a group. `env:live_lamp_selftest` is the scripted variant. | Prototype. One entity, one sheet. |
@@ -20,10 +29,10 @@ device but has no provisioning UI yet, so Wi-Fi and the token still come from `.
 | `env:probe` (`probe/`) | M1 spike. Joins Wi-Fi, authenticates to Home Assistant over WebSocket, fetches the registries and `get_states`, runs the device suggestion rules, subscribes to the chosen entities, and prints sizes, timings and heap over serial. | Spike. Prints numbers, no UI. |
 | `env:native` | Host unit tests (Unity). No board needed. | Working. |
 
-The new design is a registry-driven panel: connect to Home Assistant, pick what to show, build the
+The design is a registry-driven panel: connect to Home Assistant, pick what to show, build the
 UI from that selection. The pure logic is in `lib/hacore` and tested on the host, the connection is
-in `lib/hows`, and `env:live_home` puts them behind the gallery's widget toolkit. Not written: the
-provisioning UI (choosing rooms and entities, entering Wi-Fi and the token on the device). Plugs and
+in `lib/hows`, and `env:panel` puts them behind the gallery's widget toolkit. Provisioning is done from a phone
+or a computer; managing devices on the panel itself is not written. Plugs and
 door sensors have no sheet on purpose: a tap toggles a plug and a door sensor is read-only, so a sheet
 would add nothing to the tile (their mocks stay in `env:gallery`).
 Nothing in `gallery/`, `live/`, `probe/` or `lib/` is linked into `env:tab5`. Per-milestone status and the list of what
@@ -43,8 +52,10 @@ Credentials live in a gitignored `.env` at the repo root. Copy `.env.example` an
 | `WIFI_SSID` | Wi-Fi network name |
 | `WIFI_PASSWORD` | Wi-Fi password |
 
+`env:panel` needs none of this: it is configured from a phone after flashing. The rest is for the development builds.
+
 `extra_script.py` runs before every device build and turns `.env` into `include/secrets.h`, which is
-also gitignored. If `HOMEASSISTANT_URL`, `HOMEASSISTANT_API_KEY` or `WIFI_SSID` is missing, it prints
+also gitignored. It also writes `include/build_info.h` (git revision, date, "local changes"), shown on the About tab. If `HOMEASSISTANT_URL`, `HOMEASSISTANT_API_KEY` or `WIFI_SSID` is missing, it prints
 a warning and the firmware builds but cannot connect. `env:native` does not use credentials.
 
 ## Build, flash, test
@@ -58,7 +69,9 @@ pio run -e tab5 -t upload        # flash it
 pio run -e gallery               # build the LVGL gallery
 pio run -e gallery -t upload     # flash it
 
-pio run -e live_home             # build the new home screen app
+pio run -e panel                 # build the panel (no secrets in the binary)
+pio run -e panel -t upload       # flash it; then join its Wi-Fi network from a phone and follow the setup page
+pio run -e live_home             # build the same app with Wi-Fi and token from .env
 pio run -e live_home -t upload   # flash it
 pio run -e live_home_selftest -t upload   # scripted walk-through, sends nothing to Home Assistant
 pio run -e live_home_clock -t upload      # starts on the clock screen
@@ -69,6 +82,9 @@ pio run -e probe -t upload       # flash it
 
 pio test -e native               # host tests, no board
 ```
+
+The start-up screen can show a picture behind its text. The picture is not in the repository: `tools/make_boot_art.py <png>`
+turns a line-art PNG into `live/boot_art.h` (gitignored). Without that file the code builds and the screen is plain.
 
 Serial output is 115200 baud for every firmware. Capture it with:
 
@@ -100,11 +116,11 @@ What to look for:
 ```text
 src/                  legacy dashboard (env:tab5): ha.cpp (REST polling), ui.cpp (M5GFX), main.cpp
 include/              config.h, ha.h, ui.h (legacy); lv_conf.h (LVGL config used by the gallery);
-                      secrets.h is generated and gitignored
+                      branding.h (product name, version, licence); secrets.h and build_info.h are generated and gitignored
 gallery/              LVGL test bench (env:gallery) and the UI that env:live_home reuses: display and
                       touch glue, widget toolkit, 10 control sheets (three have live drivers:
                       thermostat, lamp, media, and one for humidifier, purifier and vacuum), the home screen (home.*), the clock screen
-                      (clock.*), asset checks, scene runner
+                      (clock.*), the About page's start-up sequence (egg.*), asset checks, scene runner
 probe/                M1 spike firmware (env:probe)
 live/                 firmware on live data: home_main.cpp (env:live_home, the panel), main.cpp
                       (env:live, thermostat), lamp_main.cpp (env:live_lamp), provision.h (builds
@@ -141,11 +157,12 @@ Design documents are in [docs/design/](docs/design/README.md):
 | [04-fonts.md](docs/design/04-fonts.md) | Fonts, type scale and the font pipeline |
 | [05-implementation-map.md](docs/design/05-implementation-map.md) | What exists today, layers, measured baselines, what is not verified |
 | [06-performance.md](docs/design/06-performance.md) | Every memory and speed optimization, the reason for each, measurements, rejected experiments |
+| [07-provisioning.md](docs/design/07-provisioning.md) | Setting up a panel from a phone: access point, setup page, start-up screen, Settings, About |
 
-The roadmap (milestones M0 to M6) is in section 6 of
+The roadmap (milestones M0 to M6; M7, the About page, is in [07-provisioning.md](docs/design/07-provisioning.md)) is in section 6 of
 [02-architecture.md](docs/design/02-architecture.md#6-milestones); current status per milestone is in
 section 1 of [05-implementation-map.md](docs/design/05-implementation-map.md).
 
 ## License
 
-See [LICENSE](LICENSE).
+GPL-3.0. See [LICENSE](LICENSE).

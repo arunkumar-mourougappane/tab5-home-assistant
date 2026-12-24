@@ -216,7 +216,7 @@ the low point drifting down over hours). The page is 13.5 KB, 4.9 KB gzipped, in
 | M3e | QR from a photo in the page | a photo of the real dialog fills the token |
 | M3f | Manage devices on the panel (show/hide, stale save refused) | edit on both sides, the second save is refused |
 | M3g | Camera spike (`env:camtest`), then the scan screen | see section 9 |
-| M7 | About page and the boot easter egg | tapping Version seven times plays the sequence in section 9a |
+| M7 | About page and the boot easter egg | **Built, seen on the panel by screenshot** (2026-12-23): tapping Version seven times plays the sequence in section 9a. Seven real finger taps not yet done |
 
 ## 9. Camera, later
 
@@ -236,7 +236,9 @@ artwork, nothing taken from the anime); a tap or Close returns to About. Mockup:
   1.0 s). Then each line is filled in, one letter at a time, fast, from the left (0.05 s a letter, 0.7 s a line, from 1.7 s):
   General, Unified, Network, Domotics, Automated, Management. The full expansion, General Unified Network for Domotics &
   Automated Management, appears under it.
-- Right: readout bars (core load, heap, PSRAM, link, render time); bottom: a progress bar and SYSTEM READY, at about 7 s.
+- Right: readout bars (heap, PSRAM, link, render time; **core load is not built**, nothing measures it); bottom: a progress bar and SYSTEM READY, at about 7 s.
+  The Gundam head used on the start-up screen fades in alone first when the picture file is present on the build machine.
+- **As built:** no Close button; a tap anywhere closes it. The About tab is two cards plus the licence and the expanded name (see 03 "Settings sheet layout").
 - With reduced motion on, everything is shown at once.
 - Built with LVGL animations on objects that already exist; it costs nothing in normal use.
 
