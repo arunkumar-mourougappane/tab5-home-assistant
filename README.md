@@ -14,12 +14,12 @@ as `env:panel` with Wi-Fi and the token from `.env`, for development.
 What the panel does today: a card per room, with a quick switch on its left (all lamps and plugs of the room on or
 off) and the rest of the card opening the room; control sheets for climate, lights, media, humidifier, purifier and
 vacuum; a clock screen as screensaver; alerts and banners for doors and lost connections; a Settings sheet with Display,
-Setup (Set up again, setup from a computer behind a PIN) and About tabs; a start-up screen with failure cards.
+Setup (Set up again, setup from a computer behind a PIN, Erase everything), About and Devices (show or hide) tabs; a start-up screen with failure cards.
 
 | Target | What it is | State |
 |---|---|---|
 | `env:tab5` (`src/`) | Hard-coded dashboard that polls the Home Assistant REST API. Rooms and entities are listed in `include/config.h`. | The only shipping firmware. Scheduled to be replaced by `env:live_home`. |
-| `env:panel` (`live/home_main.cpp`) | The panel on the wall: `env:live_home` without `.env` secrets. Wi-Fi and the token are saved on the board by the setup page ([docs/design/07-provisioning.md](docs/design/07-provisioning.md)); its files are prefixed `p.` so it never overwrites `env:live_home`'s profile. | In daily use. Not done: managing devices on the panel, the camera scan, an overnight soak. |
+| `env:panel` (`live/home_main.cpp`) | The panel on the wall: `env:live_home` without `.env` secrets. Wi-Fi and the token are saved on the board by the setup page ([docs/design/07-provisioning.md](docs/design/07-provisioning.md)); its files are prefixed `p.` so it never overwrites `env:live_home`'s profile. | In daily use. Not done: adding devices from the panel (hiding and showing is built), the camera scan, an overnight soak. |
 | `env:setuptest` (`live/setup_main.cpp`) | The setup flow alone (access point, captive portal, page), without the panel. | Check. |
 | `env:live_home` (`live/home_main.cpp`) | The panel with Wi-Fi and the token from `.env`. A card per room; a card opens a modal of that room's tiles in three groups (Room, Devices, Scenes). Climate, light, media, humidifier, purifier and vacuum tiles open a control sheet; plugs, fans, humidifiers and scenes also act on a tap. A clock screen with time, date, weather and today's high and low is the screensaver (after `panel.dim_after_s` without a touch) and can be the start screen; it has the time at boot from the board's RTC. A Settings sheet (button on the status card) sets the start screen, the dim timeout and the brightness. A top-right ribbon of symbols shows Home Assistant, Wi-Fi strength and battery, and opens a details card. With no saved profile it builds one from the registries and saves it (`live/provision.h`). `env:live_home_selftest` walks rooms, sheets, a Wi-Fi drop and the clock by itself and sends nothing. `env:live_home_clock` starts on the clock screen. | Working prototype on the device. Tapping by finger is only partly checked: see section 7 of the implementation map. |
 | `env:gallery` (`gallery/`) | On-device LVGL 9.6 test bench: 10 device control sheets, asset checks, fps and heap logs over serial. | Prototype. Not connected to Home Assistant. |
@@ -32,7 +32,7 @@ Setup (Set up again, setup from a computer behind a PIN) and About tabs; a start
 The design is a registry-driven panel: connect to Home Assistant, pick what to show, build the
 UI from that selection. The pure logic is in `lib/hacore` and tested on the host, the connection is
 in `lib/hows`, and `env:panel` puts them behind the gallery's widget toolkit. Provisioning is done from a phone
-or a computer; managing devices on the panel itself is not written. Plugs and
+or a computer; the panel itself can hide and show devices but not add new ones. Plugs and
 door sensors have no sheet on purpose: a tap toggles a plug and a door sensor is read-only, so a sheet
 would add nothing to the tile (their mocks stay in `env:gallery`).
 Nothing in `gallery/`, `live/`, `probe/` or `lib/` is linked into `env:tab5`. Per-milestone status and the list of what
