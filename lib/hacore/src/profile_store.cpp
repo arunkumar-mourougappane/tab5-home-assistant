@@ -25,4 +25,6 @@ bool profile_save(Storage& st, const Profile& p, StoreInfo* info) {
   }, profile_serialize(p), info);
 }
 
+bool profile_erase(Storage& st) { return slot_erase(st, kSpec); }
+
 }  // namespace hacore

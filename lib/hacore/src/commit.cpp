@@ -44,4 +44,10 @@ const char* commit_code(CommitResult r) {
   return "save_failed";
 }
 
+bool erase_all(Storage& st) {
+  const bool c = config_erase(st);
+  const bool p = profile_erase(st);
+  return c && p;
+}
+
 }  // namespace hacore

@@ -34,6 +34,12 @@ class FsStorage : public hacore::Storage {
     f.close();   // close flushes; a short count means the partition is full
     return n == data.size();
   }
+  bool remove(const char* name) override {
+    if (!ok_) return false;
+    const String p = path(name);
+    if (!LittleFS.exists(p)) return true;   // nothing to delete
+    return LittleFS.remove(p) && !LittleFS.exists(p);
+  }
 
  private:
   static String path(const char* name) { return String("/") + name; }

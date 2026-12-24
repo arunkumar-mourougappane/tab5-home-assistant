@@ -28,7 +28,7 @@ struct Mem : Storage {
       case SilentFlip: files[n] = d; files[n][d.size() - 3] ^= 0x10; return true;   // accepted, not held
       default: files[n] = d; return true;
     }
-  }
+  }  bool remove(const char* n) override { files.erase(n); return true; }
 };
 
 static Profile make(const char* panel_name, int n) {

@@ -24,5 +24,7 @@ SlotParse config_parse(const std::string& json, DeviceConfig& out);   // TooNew:
 LoadStatus config_load(Storage& st, DeviceConfig& out, StoreInfo* info = nullptr);
 // False on a failed or unreadable write, or when the newest copy is TooNew.
 bool config_save(Storage& st, const DeviceConfig& c, StoreInfo* info = nullptr);
+// Deletes both slots (true when both are gone).
+bool config_erase(Storage& st);
 
 }  // namespace hacore

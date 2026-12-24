@@ -87,4 +87,10 @@ bool slot_save(Storage& st, const SlotSpec& spec, const SlotParseFn& probe, cons
   return true;
 }
 
+bool slot_erase(Storage& st, const SlotSpec& spec) {
+  const bool a = st.remove(spec.file_a);
+  const bool b = st.remove(spec.file_b);
+  return a && b;
+}
+
 }  // namespace hacore

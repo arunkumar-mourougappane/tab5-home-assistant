@@ -18,6 +18,7 @@ class Storage {
   virtual ~Storage() = default;
   virtual bool read(const char* name, std::string& out) = 0;   // false when the file does not exist
   virtual bool write(const char* name, const std::string& data) = 0;   // replaces the file; false on any error
+  virtual bool remove(const char* name) = 0;   // true when the file is gone afterwards (it did not exist, or was deleted); false on any error
 };
 
 enum class LoadStatus {
@@ -47,5 +48,7 @@ using SlotParseFn = std::function<SlotParse(const std::string& json)>;
 LoadStatus slot_load(Storage& st, const SlotSpec& spec, const SlotParseFn& parse, StoreInfo* info);
 // `probe` parses the newest copy that is on flash into a scratch object: a TooNew copy is never overwritten (false).
 bool slot_save(Storage& st, const SlotSpec& spec, const SlotParseFn& probe, const std::string& json, StoreInfo* info);
+// Deletes both files of the store (true when both are gone). Both are tried even when the first fails.
+bool slot_erase(Storage& st, const SlotSpec& spec);
 
 }  // namespace hacore

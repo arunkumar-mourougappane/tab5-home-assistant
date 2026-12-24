@@ -36,6 +36,11 @@ CommitResult apply_commit(Storage& st, const DeviceConfig& cfg, const Profile& p
 // NoProfile when there is none to keep (missing or damaged); a profile from newer firmware is kept too, it is left alone either way.
 CommitResult apply_keep(Storage& st, const DeviceConfig& cfg);
 
+// Factory reset: deletes the device configuration (Wi-Fi, Home Assistant address and token) and the profile (devices, rooms, panel settings),
+// both slots of each, so the next start finds nothing and opens the setup mode. Both stores are always tried. True only when all four files are gone;
+// false means something may be left and the person is told. Home Assistant itself is not touched.
+bool erase_all(Storage& st);
+
 // The code the page receives, e.g. "changed_elsewhere"; "" for Ok.
 const char* commit_code(CommitResult r);
 
@@ -45,6 +50,7 @@ class PrefixStorage : public Storage {
   PrefixStorage(Storage& inner, std::string prefix) : inner_(inner), prefix_(std::move(prefix)) {}
   bool read(const char* name, std::string& out) override { return inner_.read((prefix_ + name).c_str(), out); }
   bool write(const char* name, const std::string& data) override { return inner_.write((prefix_ + name).c_str(), data); }
+  bool remove(const char* name) override { return inner_.remove((prefix_ + name).c_str()); }
 
  private:
   Storage& inner_;

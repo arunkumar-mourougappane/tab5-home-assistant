@@ -53,4 +53,6 @@ bool config_save(Storage& st, const DeviceConfig& c, StoreInfo* info) {
   return slot_save(st, kSpec, [](const std::string& json) { DeviceConfig scratch; return config_parse(json, scratch); }, config_serialize(c), info);
 }
 
+bool config_erase(Storage& st) { return slot_erase(st, kSpec); }
+
 }  // namespace hacore

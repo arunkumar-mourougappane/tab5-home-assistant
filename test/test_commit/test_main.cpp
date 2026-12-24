@@ -33,7 +33,8 @@ struct Mem : Storage {
     if (fault == TruncateAndFail) { files[n] = d.substr(0, 20); return false; }
     files[n] = d;
     return true;
-  }
+  }  std::string stuck;   // a file name that cannot be deleted
+  bool remove(const char* n) override { if (stuck == n) return false; files.erase(n); return true; }
 };
 
 
@@ -358,6 +359,44 @@ void test_prefixed_storage_never_touches_the_real_files() {
   TEST_ASSERT_TRUE(m.files.count("config.a") == 0);
 }
 
+void test_a_factory_reset_leaves_nothing_to_load() {
+  Mem m;
+  TEST_ASSERT_EQUAL((int)CommitResult::Ok, (int)apply_commit(m, config(), Profile(), 0));
+  TEST_ASSERT_TRUE(profile_save(m, Profile()));   // the second slot of the profile is written too
+  m.files["profile.b"] = "TAB5P9 3 4 00000000\nxxxx";   // a copy from newer firmware goes as well
+  TEST_ASSERT_TRUE(erase_all(m));
+  DeviceConfig c;
+  Profile p;
+  TEST_ASSERT_EQUAL((int)LoadStatus::Missing, (int)config_load(m, c));
+  TEST_ASSERT_EQUAL((int)LoadStatus::Missing, (int)profile_load(m, p));
+  TEST_ASSERT_EQUAL(0, (int)m.files.size());
+  TEST_ASSERT_TRUE(erase_all(m));   // nothing there is not an error
+}
+
+void test_a_factory_reset_through_a_prefix_leaves_the_other_files() {
+  Mem m;
+  TEST_ASSERT_EQUAL((int)CommitResult::Ok, (int)apply_commit(m, config(), Profile(), 0));
+  PrefixStorage t(m, "p.");
+  TEST_ASSERT_EQUAL((int)CommitResult::Ok, (int)apply_commit(t, config(), Profile(), 0));
+  TEST_ASSERT_TRUE(erase_all(t));
+  TEST_ASSERT_TRUE(m.files.count("config.a") == 1);
+  TEST_ASSERT_TRUE(m.files.count("profile.a") == 1);
+  TEST_ASSERT_TRUE(m.files.count("p.config.a") == 0);
+  TEST_ASSERT_TRUE(m.files.count("p.profile.a") == 0);
+}
+
+void test_a_factory_reset_that_cannot_delete_says_so_and_still_deletes_the_rest() {
+  Mem m;
+  TEST_ASSERT_EQUAL((int)CommitResult::Ok, (int)apply_commit(m, config(), Profile(), 0));
+  m.stuck = "config.a";   // the token is the file that must go
+  TEST_ASSERT_FALSE(erase_all(m));
+  TEST_ASSERT_TRUE(m.files.count("config.a") == 1);
+  TEST_ASSERT_TRUE(m.files.count("profile.a") == 0);   // the profile was still tried and deleted
+  m.stuck.clear();
+  TEST_ASSERT_TRUE(erase_all(m));   // a second try finishes the job
+  TEST_ASSERT_EQUAL(0, (int)m.files.size());
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_the_list_offers_what_the_rules_keep_and_counts_the_rest);
@@ -381,5 +420,8 @@ int main() {
   RUN_TEST(test_commit_codes);
   RUN_TEST(test_every_commit_code_has_wording_in_the_page);
   RUN_TEST(test_prefixed_storage_never_touches_the_real_files);
+  RUN_TEST(test_a_factory_reset_leaves_nothing_to_load);
+  RUN_TEST(test_a_factory_reset_through_a_prefix_leaves_the_other_files);
+  RUN_TEST(test_a_factory_reset_that_cannot_delete_says_so_and_still_deletes_the_rest);
   return UNITY_END();
 }
