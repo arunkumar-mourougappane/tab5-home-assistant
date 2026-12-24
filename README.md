@@ -27,7 +27,7 @@ Setup (Set up again, setup from a computer behind a PIN, Erase everything), Abou
 | `env:live_lamp` (`live/lamp_main.cpp`) | The same for the lamp sheet: the first dimmable light that is not a group. `env:live_lamp_selftest` is the scripted variant. | Prototype. One entity, one sheet. |
 | `env:storetest` (`probe/store_test.cpp`) | Saves a 70-entity profile to the board's flash, reads it back, damages the newest copy and loads again. | Check. Writes only `profile.a` and `profile.b`. |
 | `env:probe` (`probe/`) | M1 spike. Joins Wi-Fi, authenticates to Home Assistant over WebSocket, fetches the registries and `get_states`, runs the device suggestion rules, subscribes to the chosen entities, and prints sizes, timings and heap over serial. | Spike. Prints numbers, no UI. |
-| `env:camtest` (`camtest/main.cpp`) | The camera spike: live picture from the front camera, QR decoding with ZXing-cpp, counters, freeze on a read. Third-party code in `camtest/zxing/` keeps its own licence (Apache-2.0). | Spike. Result in [docs/design/07-provisioning.md](docs/design/07-provisioning.md) section 9. |
+| `env:camtest` (`camtest/main.cpp`) | The camera spike (the panel's scan screen is `live/scan_token.h`, same decoder): live picture from the front camera, QR decoding with ZXing-cpp, counters, freeze on a read. Third-party code in `lib/zxing/src/` keeps its own licence (Apache-2.0). | Spike. Result in [docs/design/07-provisioning.md](docs/design/07-provisioning.md) section 9. |
 | `env:native` | Host unit tests (Unity). No board needed. | Working. |
 
 The design is a registry-driven panel: connect to Home Assistant, pick what to show, build the

@@ -215,11 +215,11 @@ the low point drifting down over hours). The page is 13.5 KB, 4.9 KB gzipped, in
 | M3d | Start-up screen with its failure cards (section 2a), Set up again, panel screens, Settings switch, PIN | photographed on the panel; a panel with a deleted token and one with the router off each reach their card and a way back; self-test covers the switch |
 | M3e | QR from a photo in the page | a photo of the real dialog fills the token |
 | M3f | Manage devices on the panel (show/hide, stale save refused) | **Built 2026-12-23** (Settings > Devices; the stale-save refusal is host-tested); not yet tried: edit on both sides with a real computer edit, and the restart after Save |
-| M3g | Camera spike (`env:camtest`), then the scan screen | **Spike done 2026-12-23**: the camera reads Home Assistant's real token code with ZXing-cpp (quirc does not); the formal 8 of 10 count was not measured. Scan screen not built (section 9) |
+| M3g | Camera spike (`env:camtest`), then the scan screen | **Spike done 2026-12-23, scan screen built 2026-12-24** (start-up card > Scan new token; section 9): read, check with Home Assistant, save, restart, cancel by touch and the 45 s timeout all seen on the panel. Not done: the Settings entry, the formal 8 of 10 count, glare, a phone screen, a dim room |
 | M6 part | Factory reset (Settings > Setup > Erase everything) | built 2026-12-23; the panel returns to the setup mode; not yet run on the wall panel |
 | M7 | About page and the boot easter egg | **Built, seen on the panel by screenshot** (2026-12-23): tapping Version seven times plays the sequence in section 9a. Seven real finger taps not yet done |
 
-## 9. Camera: spike done (2026-12-23), scan screen not built
+## 9. Camera: spike done (2026-12-23), scan screen built (2026-12-24)
 
 The Tab5's front camera is an **SC202CS** (the espp and esp-bsp board packages say so; some M5Stack pages say SC2356), MIPI-CSI, 1280x720, about 4 frames
 a second. The prebuilt Arduino libraries already contain `esp_video` and the SC202CS driver, so no custom IDF build was needed. `env:camtest`
@@ -239,7 +239,7 @@ a second. The prebuilt Arduino libraries already contain `esp_video` and the SC2
   zoomed to 250 %. Every failure was "ECC failure": the code was found, the data could not be recovered. That code is version 13 (69 x 69) with the Home Assistant shield
   **logo in the middle**, which uses up part of the error correction. Upscaling, sharpening, blurring and more regions did not help.
 - Apple's own detector read the same saved camera frame, so the picture was good enough (about 7 camera pixels per module at 20 to 40 cm).
-- **ZXing-cpp 3.2.2** (Apache-2.0, QR reader only, vendored unmodified in `camtest/zxing/`) read the real code on every frame in which it was in view: 41 of 41 frames with a code, 0 not readable,
+- **ZXing-cpp 3.2.2** (Apache-2.0, QR reader only, vendored unmodified in `lib/zxing/src/`) read the real code on every frame in which it was in view: 41 of 41 frames with a code, 0 not readable,
   the full 183-character token with the same checksum every time, and no wrong read: over 160 reads in four runs, the checksum was the same within each run. It reads on the first decoded frame once the code is steady.
 - Cost: about 0.7 s a frame with a code in view, up to 1.5 s on an empty scene (tryHarder), on core 0; the preview keeps the camera's pace. About 1.35 MB of flash for the spike.
 
@@ -247,9 +247,15 @@ a second. The prebuilt Arduino libraries already contain `esp_video` and the SC2
 camera never finds the code leaves no trace, and a brightness-based try counter was unreliable. What was seen: every frame with the code in view was read; a hold in which nothing read happened once, when the
 panel was probably too close or the code cut off. Not tried: glare at other screen brightness, a phone screen, a dim room, a code on paper.
 
-**For the scan screen (M3g, next):** the page shows "hold the panel 20 to 40 cm from the code, the whole code in the picture, steady"; the picture freezes with brackets on the read (as in the spike); the token
-is verified against Home Assistant before it is saved; Cancel always works. Needs: take the I2C bus back after the camera, ZXing-cpp in the real build (flash, and its heap use next to LVGL's), a decision about
-where the camera runs while the setup access point is up (radio and memory), and the touch panel while the camera is on (the spike had none).
+**The scan screen (built 2026-12-24, `live/scan_token.h`, flow in `scan_new_token()` of `live/home_main.cpp`).** Screens and copy: [03-ux-spec.md](03-ux-spec.md) "Scan a new token on the panel"; mockups: <https://claude.ai/artifact/Xvo5uPcjn2H6cRYXRrVWKn> (private).
+- **Entry:** the **Scan new token** button of the token-refused card. It starts with a "get the token ready" screen (touch works), then the camera.
+- **Decoding:** ZXing-cpp from `lib/zxing/` (moved there from `camtest/`; `env:camtest` now uses the same copy). The decoder runs on core 0 in its own task; the picture is composed in a sprite so overlays do not flicker.
+- **The token is checked before it is saved:** `fetch_registries` with the scanned token; only on success `hacore::replace_token` writes it (`lib/hacore/src/token.cpp`, host-tested: 6 cases, the whole suite is 320). Wi-Fi, address and layout are untouched.
+- **Every exit restarts the panel.** `esp_video` cannot be shut down in this IDF and M5Unified's touch is gone once the camera has the I2C bus.
+- **Cancel** is read from the touch controller's interrupt pin (GPIO 23): any touch pulls it low. It arms after the pin has been high for 0.6 s. First try failed: the tap on **Start camera** left the pin low (an unread report), so the intro screen now waits for the finger to lift and reads the controller until it is quiet (300 ms) before the camera starts. Seen working after that.
+- **Seen on the panel (debug builds with `-DBOOT_FAKE=3`, which fakes a refused token on every boot; `-DSCAN_AUTOSTART` skips the intro):** a real token read, accepted and saved (several times; each one wrote the same new token over itself), a fake code refused by Home Assistant, a Wi-Fi code reported as not a token, the 45 s timeout, cancel by touch, the button flash. The person confirmed the button flash; **not looked at**: overlap or clipping on every screen, the result cards other than by the log.
+- **Not built or not tried:** a Settings > Setup entry; the camera while the setup access point is up; the NoCamera card; "Back" on the intro screen; reading from a phone screen, glare, a dim room; the formal 8 of 10 count.
+- **Accessibility (checked by calculation, not with a person):** all text 6.7:1 or better on the panel's dark colours, the button edge 4.1:1, buttons 72 px, state never by colour alone (tick, cross, number), no flashing (the press flash is once, 150 ms), the spinner stops after 5 s. The 45 s limit and the 6 to 8 s result cards cannot be extended; the countdown is always shown and **Scan new token** can be tried again.
 The photo path in the browser stays as the other way.
 
 ## 9a. About page and boot easter egg

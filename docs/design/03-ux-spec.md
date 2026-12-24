@@ -29,12 +29,35 @@ Seven steps in a left stepper; the content area changes, the stepper never moves
 | 6 Devices | Room rail with selected/total counts; sections by type with Select all/Clear; large checkable cards; "Show hidden items" toggle; footer count; Reset to suggested | Suggested set is pre-selected; noise (diagnostic, config, trackers, automation switches) hidden; offline devices shown unchecked with an "Offline" tag; room groups tagged "Group" | Empty home: explain and offer Retry |
 | 7 Finish | Panel name, start screen (Home or Rooms), dim timer | Open dashboard | Profile save failure: run from RAM, warn once |
 
-### Scan the token's QR code on the panel (not built; spike done, see 07 section 9)
+### Scan a new token on the panel (built 2026-12-24)
 
-Where the token is entered, a **Scan** button next to Paste. The scan screen shows the camera picture (rotated, brightened, about 960 x 540) and one line: "Hold the panel 20 to 40 cm from the code, the whole code in view".
-Nothing else moves while looking. On a read the picture **freezes on the frame that was read, with green corner brackets `[ ]` round the code and "Read" under it**, for about 4 s, then the token is checked against
-Home Assistant and the screen goes back to the form with the token filled (never shown in full). No read after 30 s: "Could not read the code. Hold it steadier, or paste the token instead." Cancel is always on screen.
+Entry: **Scan new token** on the start-up card "Home Assistant refused the token" (stacked above **Set up again**). A Settings > Setup entry is not built (it would
+need a restart into a scan mode, since the camera cannot be shut down). Mockups: boards C1 to C12 of <https://claude.ai/artifact/Xvo5uPcjn2H6cRYXRrVWKn> (private); the firmware is `live/scan_token.h`.
+
+**Screens** (plain M5GFX drawing like the start-up screen, 1280 x 720):
+1. **Get the token ready on your computer** (touch works): three numbered steps (open your profile, create a long-lived token named Gundam Tab, leave the Token created window open),
+   a note that the touch screen stops while the camera is on, buttons **Start camera** and **Back** (72 px, they light up for 150 ms when touched).
+2. **Scan a new token**: heading and two lines ("Show the token's QR code on your computer." / "Hold the panel 20 to 40 cm away, whole code in the picture, steady."), the camera picture 960 x 540
+   with white viewfinder corners, a four-step list on the right (Show the code, Read the code, Check with Home Assistant, Save the token; done = green tick, active = cyan number, failed = red cross,
+   so state is never colour alone), a countdown ring (45 s) and a **Cancel** button. Touching anywhere cancels: with the camera on the touch controller cannot give a position, only a signal on its interrupt pin.
+3. **Code read**: the picture freezes on the frame that was read, with green brackets round the code and a green bar "Code read", for 1.4 s.
+4. **A code that isn't a token** (a Wi-Fi code, a web link): amber brackets and a bar "That code isn't a token. Show the token's QR code and try again." for 4 s; scanning goes on.
+5. **Result cards** over the picture dimmed to a quarter (icon, title, one line, and where the panel restarts a bar and "The panel restarts in N s").
+
+| Card | Title | Line | Shown |
+|---|---|---|---|
+| Checking | Checking with Home Assistant | The token is tried before it is saved. | until Home Assistant answers (the spinner stops after 5 s) |
+| Saved | Token saved. Restarting. | Your layout, Wi-Fi and address are kept. | 3 s, then restart |
+| Refused | Home Assistant refused this token. | Create a new long-lived token and scan it. | 8 s, then restart |
+| No answer | No answer from Home Assistant. | The token wasn't saved. Check it's running, then try again. | 8 s, then restart |
+| Not saved | Couldn't save the token. | The old one is still there. Try again. (or: The saved settings can't take it. Choose Set up again.) | 8 s, then restart |
+| Timed out | No code read in 45 seconds. | Try again, or choose Set up again. | 6 s, then restart |
+| No camera | The camera didn't start. | Restart is automatic. Try again, or choose Set up again. | 6 s, then restart |
+
+**Rules.** Every way out restarts the panel, because the camera driver cannot be shut down and the touch controller is not usable afterwards; the start-up card comes back after the boot.
+Only the token is replaced (Wi-Fi, address and layout stay), and only after Home Assistant accepted it. The token is never printed or logged, only its length.
 The code on the computer should be as large as the screen allows and not behind glare. It reads codes with a logo in the middle, but not one that is cut off.
+A "Too dark" hint was designed and dropped: the camera's exposure follows a dim screen (the brightest 5 % of the picture stayed at 150 to 250 in dim tests), so brightness is not what stops a read.
 
 ### Suggestion rules (what is pre-selected)
 
