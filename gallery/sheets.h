@@ -48,6 +48,9 @@ void thermo_live_rejected(const char* code);
 void thermo_live_status(const char* text, bool online);
 // Width in pixels of `text` in the header status font, to check the strings fit.
 int thermo_live_status_width(const char* text);
+#ifdef THERMO_SELFTEST
+int thermo_live_selftest();   // the thermostat sheet driven by a script with fake states and recording hooks; returns failures
+#endif
 #ifdef LIVE_SELFTEST
 void thermo_live_simulate(int what);   // 0 tap on the veil, 1 the + button, 2 a tap on an unavailable chip
 // An edit as a finger would make it, with nothing sent: 0 leaves HA showing the old value (the hold ends in a verdict),

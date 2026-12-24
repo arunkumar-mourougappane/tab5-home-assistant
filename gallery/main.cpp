@@ -6,6 +6,7 @@
 
 #include "lv_port.h"
 #include "scenes.h"
+#include "sheets.h"
 #include "applog.h"
 
 static int g_scene = -1;
@@ -118,6 +119,12 @@ void setup() {
 
   const int fails = run_asset_checks();
   LOGI("check", "SUMMARY %s (%d failing)", fails ? "FAIL" : "PASS", fails);
+#ifdef THERMO_SELFTEST
+  {
+    const int tf = thermo_live_selftest();
+    LOGI("check", "THERMO SELFTEST %s (%d failing)", tf ? "FAIL" : "PASS", tf);
+  }
+#endif
 
   lv_obj_set_style_bg_color(lv_screen_active(), lv_color_hex(0x0D1017), 0);
   g_hud = lv_obj_create(lv_layer_top());  // empty anchor so the perf monitor stays on top

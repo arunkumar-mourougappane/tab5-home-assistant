@@ -114,6 +114,7 @@ static bool g_press_scale_on = true;
 static lv_style_transition_dsc_t g_press_tr;
 static bool g_press_tr_ready = false;
 void ui_press_scale_enable(bool on) { g_press_scale_on = on; }
+bool ui_motion_on() { return g_press_scale_on; }
 void ui_press_scale(lv_obj_t* o) {
   if (!g_press_tr_ready) {
     static const lv_style_prop_t props[] = {LV_STYLE_TRANSFORM_SCALE_X, LV_STYLE_TRANSFORM_SCALE_Y, LV_STYLE_PROP_INV};

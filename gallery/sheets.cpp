@@ -6,6 +6,7 @@
 
 #include "capabilities.h"
 #include "climate_view.h"
+#include "thermo_range.h"
 #include "light_view.h"
 #include "lv_port.h"
 #include "scenes.h"
@@ -297,34 +298,47 @@ void scene_sh_group(lv_obj_t* root) { s_is_group = true; run_sheet(root, "light_
 // ---- thermostat -----------------------------------------------------------------------------------------------
 // One dial, two setpoints in Auto. Heat and Cool show one handle; Auto shows two (target_temp_low and target_temp_high,
 // at least GAP apart) and the middle of the dial becomes two selector chips that say which one the dial and the
-// +/- buttons move. Three display-only arcs share one geometry: a band (track + coloured span) under two knob-only arcs.
-// Touch is handled here, not by lv_arc, so the nearest handle can be picked up.
-static const int T_MIN = 45, T_MAX = 80, T_GAP = 2;
-static lv_obj_t *t_band, *t_klo, *t_khi, *t_hit, *t_val, *t_lead, *t_pair, *t_now, *t_mode, *t_fan, *t_slider, *t_sw[3];
-static int t_lo = 72, t_hi = 74, t_cur = 73, t_m = 1, t_sel = 0, t_drag = 0;   // t_m: 0 off, 1 heat, 2 cool, 3 auto
+// +/- buttons move. Two display-only arcs draw the bands (Heat: coral up to the handle, Cool: sky from the handle, Auto: both,
+// with the quiet middle between them) under two knob-only arcs. Touch is handled here, not by lv_arc, so the nearest handle can
+// be picked up.
+//
+// What the dial spans and what each handle may take come from the thermostat (the entity's min_temp / max_temp, and in Auto
+// what was learned in Heat and Cool), cut to the panel's own 65 to 85: hacore::handle_range / dial_scale (thermo_range.h). The arcs
+// all run 0 to 270 and hold an angle, so the scale can change (a mode change) while the handle glides to its new place.
+//
+// A mode change goes out alone. The dial then waits for the thermostat to report the new mode ("switching": it is locked and
+// says the mode's name, not a number, because the target and the range of the new mode are not known yet) and only then
+// can a setpoint be set, inside the limits that report brought. A number is shown only once the thermostat has reported it.
+static const int T_GAP = 2;
+static const int T_UNKNOWN = hacore::ClimateView::kUnknown;
+static lv_obj_t *t_band, *t_band2, *t_klo, *t_khi, *t_hit, *t_val, *t_lead, *t_pair, *t_now, *t_mode, *t_fan, *t_slider, *t_sw[3];
+static lv_obj_t *t_end_lo, *t_end_hi, *t_ring, *t_wdot, *t_bminus, *t_bplus;
+static int t_lo = 72, t_hi = 74, t_cur = 73, t_m = 1, t_sel = 0, t_drag = 0;   // t_m: the mode the dial shows: 0 off, 1 heat, 2 cool, 3 auto
 static bool t_start_auto = false;
 
 // Live mode (see thermo_live_show): the same sheet, fed by Home Assistant and reporting the user's changes through hooks.
 static ThermoHooks t_hk;
 static bool t_live_on = false;
 static lv_obj_t *t_in, *t_hum;
-static int t_act = -1;                  // live: 0 idle, 1 heating, 2 cooling, 3 other, -1 unknown. Demo derives it from the temperatures.
+static int t_act = -1;                  // live: 0 idle, 1 heating, 2 cooling, 3 other, -1 unknown (hacore::shown_action). Demo derives it from the temperatures.
 static uint32_t t_hold_until = 0;       // after a local edit HA's state does not overwrite the edit until this time or its echo
-static int t_sent_mode = -1;
 // A thermostat that has been asked for heat or cool and is not delivering it (hacore::unmet_demand), and since when. Shown as "Waiting to
 // start" once it has lasted T_WAIT_AFTER_MS and until T_WAIT_UNTIL_MS: an HVAC protection delay (Sensi's A/C Protection, a compressor's
 // minimum off time) looks like this, and an idle thermostat would otherwise read as a command that did nothing.
-static int t_lim_lo = T_MIN, t_lim_hi = T_MAX;   // what the entity says it takes (its min_temp/max_temp), inside the dial's 45 to 80
+static hacore::LearnedLimits t_learned;                       // the limits last seen in Heat and in Cool
+static int t_ent_min = T_UNKNOWN, t_ent_max = T_UNKNOWN;      // the entity's min_temp / max_temp for the mode the dial shows
+static int t_switch = -1;               // a mode change has gone out and the thermostat has not reported it yet: the mode asked for, else -1
+static bool t_sent = false;             // the pending edit has been sent (it is not waiting for the 700 ms of +/- taps)
 static int t_unmet = 0;
 static uint32_t t_unmet_since = 0;
 static const uint32_t T_WAIT_AFTER_MS = 4000, T_WAIT_UNTIL_MS = 300000;
 static bool t_dirty = false;            // a setpoint was changed locally and not yet sent
 static lv_timer_t* t_commit_timer = nullptr;
-static const int T_UNKNOWN = hacore::ClimateView::kUnknown;
 // After the user changes something, what HA reports is ignored for this long or until it matches the edit. If it still
 // differs when the time is up, the thermostat did not take the change: the sheet goes back to what HA says and says so.
-// Not measured on a real thermostat; the echo time is logged ("[sheet] echo") to tune it.
-static const uint32_t T_HOLD_MS = 6000;
+// Real echoes took 0.4 to 2.5 s on a Sensi (a refusal 1.8 s); this is four times the slowest, because reverting just before a slow
+// echo reads as a failure and then jumps. The echo time is logged ("[sheet] echo") to tune it.
+static const uint32_t T_HOLD_MS = 10000;
 static const uint32_t T_NOTE_MS = 5000;
 static bool t_online = false;           // the session is live; until then the controls are under a veil
 static bool t_waiting() {
@@ -356,38 +370,249 @@ static void t_note(const char* text) {
 static bool t_note_on() { return t_note_until && (int32_t)(t_note_until - millis()) > 0; }
 
 static int t_hand() { return t_m == 3 ? t_sel : (t_m == 2 ? 1 : 0); }
-static int t_ang(int v) { return (v - T_MIN) * 270 / (T_MAX - T_MIN); }
+static hacore::Range t_range(int h) { return hacore::handle_range(t_m, h, t_ent_min, t_ent_max, t_learned); }
+// What the dial spans now, and the angle (0 to 270 degrees round the arc) of a setpoint on it.
+static int t_s_lo = hacore::kPanelMin, t_s_hi = hacore::kPanelMax;
+static int t_ang(int v) {
+  const int span = LV_MAX(1, t_s_hi - t_s_lo);
+  return LV_CLAMP(0, ((v - t_s_lo) * 270 + span / 2) / span, 270);
+}
+// While a mode change is on its way, or the thermostat is Off, the dial and the +/- buttons do nothing (live only: the demo has no thermostat to wait for).
+static bool t_locked() { return t_live_on && (t_switch >= 0 || t_m == 0); }
+
 static void t_set(int h, int v) {
-  if (t_live_on && (v < t_lim_lo || v > t_lim_hi) && !t_note_on()) {   // a drag past the end: say why the handle stops
+  const hacore::Range r = t_range(h);
+  if (t_live_on && (v < r.lo || v > r.hi) && !t_note_on()) {   // a drag past the end: say why the handle stops, and whose limit it is
     char text[48];
-    snprintf(text, sizeof text, v < t_lim_lo ? "Thermostat's lowest is %d°" : "Thermostat's highest is %d°", v < t_lim_lo ? t_lim_lo : t_lim_hi);
+    if (v < r.lo) snprintf(text, sizeof text, r.lo_panel ? "Lowest allowed here is %d°" : "Thermostat's lowest is %d°", r.lo);
+    else snprintf(text, sizeof text, r.hi_panel ? "Highest allowed here is %d°" : "Thermostat's highest is %d°", r.hi);
     t_note(text);
   }
-  const hacore::Setpoints s = hacore::move_handle({t_lo, t_hi}, h == 0 ? hacore::Handle::Lo : hacore::Handle::Hi, v, t_lim_lo, t_lim_hi, t_m == 3, T_GAP);
+  const hacore::Setpoints s = hacore::move_setpoint({t_lo, t_hi}, h, v, t_range(0), t_range(1), t_m == 3, T_GAP);
   t_lo = s.lo;
   t_hi = s.hi;
 }
-static void t_refresh() {
+
+// ---- motion: the handle glides, the colour cross-fades, an unanswered command pulses a ring, an answer pops the handle ------------
+// 220 ms glide and 200 ms colour fade, a 1.3 s ring while waiting, a 240 ms pop on the answer (docs/design/03-ux-spec.md, "Thermostat dial").
+// The pulse is only an eye-catcher: the header line and the lead word ("Setting to", "Switching to") carry the meaning. With Reduced motion
+// on, everything lands at once and the ring stays on, still.
+static int t_a1 = 0, t_a2 = 270;                 // the angles the two handles are drawn at, mid-glide while they move
+static int t_f1 = 0, t_f2 = 270, t_g1 = -1, t_g2 = -1;   // a glide's start and end (t_g1 is also the animation's variable)
+static bool t_snap = true;                       // true while a finger drags the handle: it follows at once
+struct TBand { lv_obj_t* arc; lv_color_t from, to, cur; bool init; };
+static TBand t_bc[2];
+static int t_ring_size = 28, t_ring_opa = 0;
+static bool t_pulsing = false, t_popping = false;
+static lv_obj_t* t_mp_btn = nullptr;             // the mode button that is pulsing
+
+static void t_ring_place(int size, int opa) {
+  t_ring_size = size;
+  t_ring_opa = opa;
+  const int a = (t_m == 3 && t_sel == 1) ? t_a2 : t_a1;
+  const float th = (135 + a) * 0.0174533f;
+  const int cx = 36 + 145 + (int)lroundf(134.0f * cosf(th)), cy = 4 + 145 + (int)lroundf(134.0f * sinf(th));
+  lv_obj_set_size(t_ring, size, size);
+  lv_obj_set_pos(t_ring, cx - size / 2, cy - size / 2);
+  lv_obj_set_style_border_opa(t_ring, (lv_opa_t)opa, 0);
+}
+static void t_paint() {
   const bool aut = t_m == 3, off = t_m == 0;
-  const lv_color_t col = off ? K_DIM : t_m == 1 ? K_CORAL : t_m == 2 ? K_SKY : K_MINT;
+  lv_arc_set_value(t_klo, t_a1);
+  lv_arc_set_value(t_khi, t_a2);
+  lv_obj_set_style_arc_opa(t_band, off ? LV_OPA_TRANSP : LV_OPA_COVER, LV_PART_INDICATOR);
+  lv_obj_set_style_arc_opa(t_band2, aut ? LV_OPA_COVER : LV_OPA_TRANSP, LV_PART_INDICATOR);
+  if (t_m == 2) lv_arc_set_angles(t_band, t_a1, 270); else lv_arc_set_angles(t_band, 0, t_a1);
+  lv_arc_set_angles(t_band2, t_a2, 270);
+  if (t_ring_opa) t_ring_place(t_ring_size, t_ring_opa);
+}
+static void t_glide_exec(void*, int32_t k) {
+  t_a1 = t_f1 + (t_g1 - t_f1) * k / 1000;
+  t_a2 = t_f2 + (t_g2 - t_f2) * k / 1000;
+  t_paint();
+}
+static void t_go(int to1, int to2, bool glide) {
+  if (to1 == t_g1 && to2 == t_g2) return;      // there already, or on the way
+  lv_anim_delete(&t_g1, t_glide_exec);
+  t_f1 = t_a1; t_f2 = t_a2; t_g1 = to1; t_g2 = to2;
+  if (!glide || !ui_motion_on() || (t_f1 == t_g1 && t_f2 == t_g2)) { t_a1 = to1; t_a2 = to2; t_paint(); return; }
+  lv_anim_t a;
+  lv_anim_init(&a);
+  lv_anim_set_var(&a, &t_g1);
+  lv_anim_set_exec_cb(&a, t_glide_exec);
+  lv_anim_set_values(&a, 0, 1000);
+  lv_anim_set_duration(&a, 220);
+  lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+  lv_anim_start(&a);
+}
+static void t_band_exec(void* v, int32_t k) {
+  TBand* b = (TBand*)v;
+  b->cur = lv_color_mix(b->to, b->from, (lv_opa_t)k);
+  lv_obj_set_style_arc_color(b->arc, b->cur, LV_PART_INDICATOR);
+}
+static void t_band_color(int i, lv_color_t to) {
+  TBand* b = &t_bc[i];
+  if (b->init && lv_color_eq(b->to, to)) return;
+  lv_anim_delete(b, t_band_exec);
+  const bool first = !b->init;
+  b->from = first ? to : b->cur;
+  b->to = to;
+  b->init = true;
+  if (first || !ui_motion_on()) { b->cur = to; lv_obj_set_style_arc_color(b->arc, to, LV_PART_INDICATOR); return; }
+  lv_anim_t a;
+  lv_anim_init(&a);
+  lv_anim_set_var(&a, b);
+  lv_anim_set_exec_cb(&a, t_band_exec);
+  lv_anim_set_values(&a, 0, 255);
+  lv_anim_set_duration(&a, 200);
+  lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+  lv_anim_start(&a);
+}
+static void t_pulse_exec(void*, int32_t k) { t_ring_place(28 + k * 36 / 1000, 190 * (1000 - k) / 1000); }
+static void t_pulse(bool on) {
+  if (on == t_pulsing) return;
+  t_pulsing = on;
+  lv_anim_delete(&t_pulsing, t_pulse_exec);
+  if (!on) { t_ring_place(28, 0); return; }
+  if (!ui_motion_on()) { t_ring_place(48, 150); return; }   // Reduced motion: the ring stays on, still
+  lv_anim_t a;
+  lv_anim_init(&a);
+  lv_anim_set_var(&a, &t_pulsing);
+  lv_anim_set_exec_cb(&a, t_pulse_exec);
+  lv_anim_set_values(&a, 0, 1000);
+  lv_anim_set_duration(&a, 1300);
+  lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+  lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+  lv_anim_start(&a);
+}
+static void t_pop_exec(void* o, int32_t k) { lv_obj_set_style_pad_all((lv_obj_t*)o, k, LV_PART_KNOB); }
+static void t_pop_done(lv_anim_t*) { t_popping = false; }
+static void t_pop() {   // the answer arrived: the handle swells once and settles
+  if (!ui_motion_on() || !t_klo) return;
+  lv_obj_t* k = (t_m == 3 && t_sel == 1) ? t_khi : t_klo;
+  const int base = (t_m == 3 && t_sel == (k == t_khi ? 1 : 0)) ? 5 : 2;
+  t_popping = true;
+  lv_anim_delete(k, t_pop_exec);
+  lv_anim_t a;
+  lv_anim_init(&a);
+  lv_anim_set_var(&a, k);
+  lv_anim_set_exec_cb(&a, t_pop_exec);
+  lv_anim_set_values(&a, base, base + 9);
+  lv_anim_set_duration(&a, 120);
+  lv_anim_set_reverse_duration(&a, 120);
+  lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+  lv_anim_set_completed_cb(&a, t_pop_done);
+  lv_anim_start(&a);
+}
+static void t_breathe_exec(void*, int32_t k) { if (t_wdot) lv_obj_set_style_bg_opa(t_wdot, (lv_opa_t)k, 0); }
+static bool t_breathing = false;
+static void t_dot(bool on, lv_color_t col) {
+  if (!t_wdot || !g_sh) return;
+  lv_obj_set_style_bg_color(t_wdot, col, 0);
+  lv_obj_set_style_pad_left(g_sh->sub, on ? 24 : 0, 0);
+  if (on == t_breathing) return;
+  t_breathing = on;
+  lv_anim_delete(&t_breathing, t_breathe_exec);
+  if (!on) { lv_obj_add_flag(t_wdot, LV_OBJ_FLAG_HIDDEN); return; }
+  lv_obj_remove_flag(t_wdot, LV_OBJ_FLAG_HIDDEN);
+  if (!ui_motion_on()) { lv_obj_set_style_bg_opa(t_wdot, LV_OPA_COVER, 0); return; }
+  lv_anim_t a;
+  lv_anim_init(&a);
+  lv_anim_set_var(&a, &t_breathing);
+  lv_anim_set_exec_cb(&a, t_breathe_exec);
+  lv_anim_set_values(&a, 90, 255);
+  lv_anim_set_duration(&a, 800);
+  lv_anim_set_reverse_duration(&a, 800);
+  lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out);
+  lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+  lv_anim_start(&a);
+}
+static void t_modepulse_exec(void* b, int32_t k) {
+  lv_obj_set_style_outline_pad((lv_obj_t*)b, k * 14 / 1000, 0);
+  lv_obj_set_style_outline_opa((lv_obj_t*)b, (lv_opa_t)(150 * (1000 - k) / 1000), 0);
+}
+static void t_modepulse(int idx) {   // the mode button of a change that has not been answered; -1 stops it
+  lv_obj_t* b = idx >= 0 ? lv_obj_get_child(t_mode, idx) : nullptr;
+  if (b == t_mp_btn) return;
+  if (t_mp_btn) { lv_anim_delete(t_mp_btn, t_modepulse_exec); lv_obj_set_style_outline_width(t_mp_btn, 0, 0); }
+  t_mp_btn = b;
+  if (!b) return;
+  lv_obj_set_style_outline_width(b, 4, 0);
+  lv_obj_set_style_outline_color(b, lv_color_white(), 0);
+  if (!ui_motion_on()) { lv_obj_set_style_outline_pad(b, 6, 0); lv_obj_set_style_outline_opa(b, 130, 0); return; }
+  lv_anim_t a;
+  lv_anim_init(&a);
+  lv_anim_set_var(&a, b);
+  lv_anim_set_exec_cb(&a, t_modepulse_exec);
+  lv_anim_set_values(&a, 0, 1000);
+  lv_anim_set_duration(&a, 1300);
+  lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+  lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+  lv_anim_start(&a);
+}
+static void t_motion_stop() {   // before the sheet's objects go
+  lv_anim_delete(&t_g1, t_glide_exec);
+  lv_anim_delete(&t_pulsing, t_pulse_exec);
+  lv_anim_delete(&t_breathing, t_breathe_exec);
+  lv_anim_delete(&t_bc[0], t_band_exec);
+  lv_anim_delete(&t_bc[1], t_band_exec);
+  if (t_klo) lv_anim_delete(t_klo, t_pop_exec);
+  if (t_khi) lv_anim_delete(t_khi, t_pop_exec);
+  if (t_mp_btn) lv_anim_delete(t_mp_btn, t_modepulse_exec);
+  t_pulsing = t_breathing = t_popping = false;
+  t_mp_btn = nullptr;
+}
+
+static void t_refresh() {
+  const bool aut = t_m == 3, off = t_m == 0, sw = t_switch >= 0;
+  static const char* const kModeName[] = {"Off", "Heat", "Cool", "Auto"};
+  static const char* const kLead[] = {"Thermostat", "Heat to", "Cool to", "Cool to"};
+  {
+    const hacore::Range s = hacore::dial_scale(t_m, t_ent_min, t_ent_max, t_learned, t_lo, t_hi);
+    if (s.lo != t_s_lo || s.hi != t_s_hi) { t_s_lo = s.lo; t_s_hi = s.hi; LOGI("sheet", "dial range %d to %d", s.lo, s.hi); }
+  }
   const int h = t_hand(), v = h ? t_hi : t_lo;
-  lv_obj_set_style_arc_color(t_band, col, LV_PART_INDICATOR);
-  if (aut) lv_arc_set_angles(t_band, t_ang(t_lo), t_ang(t_hi)); else lv_arc_set_angles(t_band, 0, off ? 0 : t_ang(v));
-  lv_arc_set_value(t_klo, aut ? t_lo : v);
-  lv_arc_set_value(t_khi, t_hi);
+  const bool busy = t_pending || sw;
+  // the bands: Heat and Auto's low side are coral, Cool and Auto's high side sky
+  t_band_color(0, off ? K_DIM : t_m == 2 ? K_SKY : K_CORAL);
+  t_band_color(1, K_SKY);
+  const int one = aut ? t_lo : v;
+  t_go(one == T_UNKNOWN ? 0 : t_ang(one), t_hi == T_UNKNOWN ? 270 : t_ang(t_hi), !t_snap);
+  lv_obj_set_style_opa(t_klo, one == T_UNKNOWN || off ? LV_OPA_TRANSP : LV_OPA_COVER, LV_PART_KNOB);
+  lv_obj_set_style_opa(t_khi, t_hi == T_UNKNOWN ? LV_OPA_TRANSP : LV_OPA_COVER, LV_PART_KNOB);
   if (aut) lv_obj_remove_flag(t_khi, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(t_khi, LV_OBJ_FLAG_HIDDEN);
   lv_obj_set_style_border_width(t_klo, aut ? 6 : 0, LV_PART_KNOB);
-  lv_obj_set_style_pad_all(t_klo, aut && t_sel == 0 ? 5 : 2, LV_PART_KNOB);
-  lv_obj_set_style_pad_all(t_khi, t_sel == 1 ? 5 : 2, LV_PART_KNOB);
-  if (aut) { lv_obj_add_flag(t_val, LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(t_lead, LV_OBJ_FLAG_HIDDEN); lv_obj_remove_flag(t_pair, LV_OBJ_FLAG_HIDDEN); }
+  if (!t_popping) {
+    lv_obj_set_style_pad_all(t_klo, aut && t_sel == 0 ? 5 : 2, LV_PART_KNOB);
+    lv_obj_set_style_pad_all(t_khi, t_sel == 1 ? 5 : 2, LV_PART_KNOB);
+  }
+  // the middle of the dial: the number, or in Auto the two chips; while a mode change is on its way the mode's name
+  const bool pair = aut && !sw;
+  if (pair) { lv_obj_add_flag(t_val, LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(t_lead, LV_OBJ_FLAG_HIDDEN); lv_obj_remove_flag(t_pair, LV_OBJ_FLAG_HIDDEN); }
   else { lv_obj_remove_flag(t_val, LV_OBJ_FLAG_HIDDEN); lv_obj_remove_flag(t_lead, LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(t_pair, LV_OBJ_FLAG_HIDDEN); }
-  if (off) lv_label_set_text(t_val, "Off"); else lv_label_set_text_fmt(t_val, "%d°", v);
-  lv_label_set_text(t_lead, off ? "Thermostat" : t_m == 1 ? "Heat to" : "Cool to");
+  if (sw) lv_label_set_text(t_val, kModeName[t_switch]);
+  else if (off) lv_label_set_text(t_val, "Off");
+  else if (v == T_UNKNOWN) lv_label_set_text(t_val, "--°");
+  else lv_label_set_text_fmt(t_val, "%d°", v);
+  lv_label_set_text(t_lead, sw ? "Switching to" : off ? kLead[0] : busy ? "Setting to" : kLead[t_m]);
+  lv_obj_set_style_text_opa(t_val, busy ? 158 : LV_OPA_COVER, 0);   // 62%: not yet the thermostat's number
+  lv_obj_set_style_opa(t_pair, busy ? 190 : LV_OPA_COVER, 0);
   if (aut) {
-    lv_label_set_text_fmt(lv_obj_get_child(lv_obj_get_child(t_pair, 0), 1), "%d°", t_lo);   // children: [label, value]
-    lv_label_set_text_fmt(lv_obj_get_child(lv_obj_get_child(t_pair, 1), 1), "%d°", t_hi);
+    if (t_lo == T_UNKNOWN) lv_label_set_text(lv_obj_get_child(lv_obj_get_child(t_pair, 0), 1), "--°");
+    else lv_label_set_text_fmt(lv_obj_get_child(lv_obj_get_child(t_pair, 0), 1), "%d°", t_lo);   // children: [label, value]
+    if (t_hi == T_UNKNOWN) lv_label_set_text(lv_obj_get_child(lv_obj_get_child(t_pair, 1), 1), "--°");
+    else lv_label_set_text_fmt(lv_obj_get_child(lv_obj_get_child(t_pair, 1), 1), "%d°", t_hi);
     ui_group_set(t_pair, t_sel, true);
   }
+  // the ends of the arc, so the scale is read and not guessed
+  lv_label_set_text_fmt(t_end_lo, "%d", t_s_lo);
+  lv_label_set_text_fmt(t_end_hi, "%d", t_s_hi);
+  if (off) { lv_obj_add_flag(t_end_lo, LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(t_end_hi, LV_OBJ_FLAG_HIDDEN); }
+  else { lv_obj_remove_flag(t_end_lo, LV_OBJ_FLAG_HIDDEN); lv_obj_remove_flag(t_end_hi, LV_OBJ_FLAG_HIDDEN); }
+  const bool lock = t_locked();
+  lv_obj_set_style_opa(t_bminus, lock ? 115 : LV_OPA_COVER, 0);
+  lv_obj_set_style_opa(t_bplus, lock ? 115 : LV_OPA_COVER, 0);
+
   static const char* const kAct[] = {"Idle", "Heating", "Cooling", "Fan"};
   const char* act = off ? "Off" : t_live_on ? (t_waiting() ? "Waiting to start" : t_act >= 0 && t_act < 4 ? kAct[t_act] : "")
                                            : (t_cur < t_lo && t_m != 2) ? "Heating" : (t_cur > t_hi && t_m != 1) ? "Cooling" : "Idle";
@@ -398,29 +623,54 @@ static void t_refresh() {
   else if (t_live_on && !t_online) lv_label_set_text_fmt(t_now, "Last %d°", t_cur);
   else if (t_cur == T_UNKNOWN) lv_label_set_text(t_now, "Now --°");
   else lv_label_set_text_fmt(t_now, "Now %d°", t_cur);
-  lv_obj_set_y(t_now, aut ? 238 : 204);
+  lv_obj_set_y(t_now, pair ? 238 : 204);
+
+  // the ring pulses on the handle that is waiting for its answer, the mode button pulses while the mode is
+  lv_obj_set_style_border_color(t_ring, sw ? (t_switch == 0 ? K_DIM : t_switch == 2 ? K_SKY : K_CORAL) : (aut ? (t_sel ? K_SKY : K_CORAL) : (off ? K_DIM : t_m == 2 ? K_SKY : K_CORAL)), 0);
+  t_pulse(busy && t_online);
+  t_modepulse(sw && t_online ? t_switch : -1);
+  bool dot = false;
+  lv_color_t dotc = K_TEXT;
   if (g_sh) {
     if (t_note_on()) {
       lv_label_set_text(g_sh->sub, t_note_text);
       lv_obj_set_style_text_color(g_sh->sub, K_CORAL, 0);
+    } else if (sw) {
+      lv_obj_set_style_text_color(g_sh->sub, K_TEXT, 0);
+      sheet_sub(g_sh, "Switching to %s. Waiting for the thermostat", kModeName[t_switch]);
+      dot = true;
+    } else if (t_pending) {
+      lv_obj_set_style_text_color(g_sh->sub, K_TEXT, 0);
+      sheet_sub(g_sh, t_sent ? "Setting. Waiting for the thermostat" : "Setting. Not sent yet");
+      dot = true;
     } else {
       lv_obj_set_style_text_color(g_sh->sub, K_DIM, 0);
-      sheet_sub(g_sh, off ? "Off" : aut ? "%s · heat %d° · cool %d°" : "%s · target %d°F", *act ? act : "On", aut ? t_lo : v, aut ? t_hi : 0);
+      const bool known = aut ? (t_lo != T_UNKNOWN && t_hi != T_UNKNOWN) : v != T_UNKNOWN;
+      if (off) sheet_sub(g_sh, "Off");
+      else if (!known) sheet_sub(g_sh, "%s", *act ? act : "On");
+      else if (aut) sheet_sub(g_sh, "%s · target %d to %d°F", *act ? act : "On", t_lo, t_hi);
+      else sheet_sub(g_sh, "%s · target %d°F", *act ? act : "On", v);
+      if (t_live_on && t_waiting() && !off) { dot = true; dotc = K_CORAL; }
     }
   }
+  t_dot(dot, dotc);
 }
 static int t_nearest(int v) { return hacore::nearest_handle({t_lo, t_hi}, v) == hacore::Handle::Lo ? 0 : 1; }
 
-// Logic checks for the setpoint rules, without touching any widget. Returns failures.
+// Logic checks for the setpoint rules, without touching any widget. Returns failures. (The rules themselves are tested on the host,
+// test_climate; this runs them through the sheet's own state, with no thermostat limits known: the panel's 65 to 85.)
 int sheets_selftest() {
   int f = 0;
-  const int sm = t_m, sl = t_lo, sh = t_hi;
+  const int sm = t_m, sl = t_lo, sh = t_hi, se = t_ent_min, sx = t_ent_max;
+  const hacore::LearnedLimits slearn = t_learned;
+  t_ent_min = t_ent_max = T_UNKNOWN;
+  t_learned = hacore::LearnedLimits{};
   struct C { int mode, lo, hi, which, v, expect_lo, expect_hi; const char* what; };
   const C cases[] = {
-    {3, 72, 74, 0, 100, 72, 74, "auto: heat cannot pass cool minus 2"},   {3, 72, 74, 1, 0, 72, 74, "auto: cool cannot go below heat plus 2"},
-    {3, 72, 74, 0, 0, 45, 74, "auto: heat floors at 45"},                  {3, 72, 74, 1, 200, 72, 80, "auto: cool caps at 80"},
-    {3, 60, 70, 0, 69, 68, 70, "auto: heat stops 2 below cool"},          {1, 72, 74, 0, 100, 80, 74, "heat: single target caps at 80"},
-    {2, 72, 74, 1, 10, 72, 45, "cool: single target floors at 45"},
+    {3, 72, 74, 0, 100, 83, 85, "auto: heat tops out at 85 and cool gives way"},   {3, 72, 74, 1, 0, 65, 67, "auto: cool floors at 65 and heat gives way"},
+    {3, 72, 74, 0, 0, 65, 74, "auto: heat floors at 65"},                           {3, 72, 74, 1, 200, 72, 85, "auto: cool caps at 85"},
+    {3, 60, 70, 0, 69, 69, 71, "auto: heat pushes cool 2 above"},                   {1, 72, 74, 0, 100, 85, 74, "heat: single target caps at 85"},
+    {2, 72, 74, 1, 10, 72, 65, "cool: single target floors at 65"},
   };
   for (const C& c : cases) {
     t_m = c.mode; t_lo = c.lo; t_hi = c.hi;
@@ -430,27 +680,32 @@ int sheets_selftest() {
   t_lo = 72; t_hi = 76;
   const int near[][2] = {{60, 0}, {73, 0}, {75, 1}, {74, 0}, {80, 1}};
   for (auto& n : near) if (t_nearest(n[0]) != n[1]) { f++; LOGE("check", "FAIL thermostat nearest handle for %d: got %d want %d", n[0], t_nearest(n[0]), n[1]); }
-  t_m = sm; t_lo = sl; t_hi = sh;
-  LOGI("check", "%s thermostat setpoint rules (gap %d, range %d to %d, nearest handle)", f ? "FAIL" : "PASS", T_GAP, T_MIN, T_MAX);
+  t_m = sm; t_lo = sl; t_hi = sh; t_ent_min = se; t_ent_max = sx; t_learned = slearn;
+  LOGI("check", "%s thermostat setpoint rules (gap %d, panel range %d to %d, nearest handle)", f ? "FAIL" : "PASS", T_GAP, hacore::kPanelMin, hacore::kPanelMax);
   return f;
 }
 
-// Sends the local edit to Home Assistant: the mode first if it changed, then the setpoint(s). The panel does not wait for
-// an answer; the state HA reports back is what the sheet ends up showing.
+// Sends the local setpoint edit to Home Assistant. A mode change is not sent from here: it goes out the moment it is tapped (t_mode_cb), alone,
+// and the setpoint can only be edited once the thermostat has reported the mode. The panel does not wait for an answer; the state HA
+// reports back is what the sheet ends up showing.
 static void t_commit() {
   if (!t_live_on) return;
   if (t_commit_timer) { lv_timer_delete(t_commit_timer); t_commit_timer = nullptr; }
-  if (!t_dirty && t_m == t_sent_mode) return;
+  if (!t_dirty || t_switch >= 0 || t_m == 0) return;
+  if ((t_m != 2 && t_lo == T_UNKNOWN) || (t_m != 1 && t_hi == T_UNKNOWN)) { t_dirty = false; t_pending = false; return; }   // nothing the thermostat reported to build on
   t_edit();
-  if (t_m != t_sent_mode) { if (t_hk.mode) t_hk.mode(t_m); t_sent_mode = t_m; }
-  if (t_dirty && t_m != 0 && t_hk.setpoint) t_hk.setpoint(t_m, t_lo, t_hi);
+  if (t_hk.setpoint) t_hk.setpoint(t_m, t_lo, t_hi);
+  t_sent = true;
   t_dirty = false;
+  t_refresh();
 }
 static void t_commit_cb(lv_timer_t*) { t_commit_timer = nullptr; t_commit(); }
 static void t_commit_soon() {   // +/- taps: wait for the last one
   if (!t_live_on) return;
   t_dirty = true;
+  t_sent = false;
   t_edit();
+  t_refresh();   // at once: the header says "Not sent yet" and the number dims, not 0.7 s later
   if (t_commit_timer) { lv_timer_reset(t_commit_timer); return; }
   t_commit_timer = lv_timer_create(t_commit_cb, 700, nullptr);
   lv_timer_set_repeat_count(t_commit_timer, 1);
@@ -458,14 +713,17 @@ static void t_commit_soon() {   // +/- taps: wait for the last one
 
 // A touch or drag at a dial value: pick the nearest handle on press (Auto), then move it.
 static void t_pick(int v, bool press) {
+  if (t_locked()) return;
   if (press) {
-    if (t_m == 0) { t_m = 1; ui_group_set(t_mode, 1, true); }
+    if (t_m == 0) { t_m = 1; ui_group_set(t_mode, 1, true); }   // demo only: live is locked while Off
     if (t_m == 3) t_sel = t_nearest(v);
     t_drag = t_hand();
   }
   t_set(t_drag, v);
-  if (t_live_on) { t_dirty = true; t_edit(); }
+  if (t_live_on) { t_dirty = true; t_sent = false; t_edit(); }
+  t_snap = true;   // under a finger the handle follows at once
   t_refresh();
+  t_snap = false;
 }
 static void t_touch(lv_event_t* e) {
   lv_indev_t* in = lv_indev_active();
@@ -478,35 +736,50 @@ static void t_touch(lv_event_t* e) {
   if (dx * dx + dy * dy < 90.0f * 90.0f) return;   // the middle belongs to the chips
   float rel = fmodf(atan2f(dy, dx) * 57.29578f - 135.0f + 720.0f, 360.0f);
   if (rel > 270) rel = rel > 315 ? 0 : 270;
-  t_pick(T_MIN + (int)lroundf(rel / 270.0f * (T_MAX - T_MIN)), lv_event_get_code(e) == LV_EVENT_PRESSED);
+  t_pick(t_s_lo + (int)lroundf(rel / 270.0f * (t_s_hi - t_s_lo)), lv_event_get_code(e) == LV_EVENT_PRESSED);
 }
 static void t_release(lv_event_t*) { t_commit(); }   // the finger left the dial: send where it stopped
 static void t_step_by(int d) {
-  if (t_m == 0) { t_m = 1; ui_group_set(t_mode, 1, true); }
+  if (t_locked()) return;
+  if (t_m == 0) { t_m = 1; ui_group_set(t_mode, 1, true); }   // demo only
   const int h = t_hand();
+  if ((h ? t_hi : t_lo) == T_UNKNOWN) return;                 // nothing the thermostat reported to step from
   t_set(h, (h ? t_hi : t_lo) + d);
-  t_refresh();
-  t_commit_soon();
+  if (t_live_on) t_commit_soon(); else t_refresh();   // live: commit_soon repaints with the edit marked pending
 }
 static void t_step(lv_event_t* e) { t_step_by((int)(intptr_t)lv_event_get_user_data(e)); }
-static void t_mode_cb(int idx, bool, void*) { t_m = idx; t_refresh(); t_commit(); }
+// Live: the mode goes out now, alone, and the dial waits for the thermostat to report it. Demo: it simply changes.
+static void t_mode_cb(int idx, bool, void*) {
+  if (!t_live_on) { t_m = idx; t_refresh(); return; }
+  if (t_switch >= 0) { ui_group_set(t_mode, t_switch, true); return; }   // one change at a time
+  if (idx == t_m) { ui_group_set(t_mode, t_m, true); return; }
+  t_switch = idx;
+  t_dirty = false;
+  if (t_commit_timer) { lv_timer_delete(t_commit_timer); t_commit_timer = nullptr; }
+  t_edit();
+  t_sent = true;
+  if (t_hk.mode) t_hk.mode(idx);
+  t_refresh();
+}
 static void t_fan_cb(int idx, bool, void*) { if (t_live_on) { t_edit(); if (t_hk.fan) t_hk.fan(idx); } }
-static void t_sel_cb(int idx, bool, void*) { t_sel = idx; t_refresh(); }
+static void t_sel_cb(int idx, bool, void*) { if (t_locked()) return; t_sel = idx; t_refresh(); }
 
 // Does the sheet show what HA reports? Fields HA leaves out (the setpoint it does not use in this mode) are not compared.
+// While a mode change is on its way only the mode counts: the new mode's target is the thermostat's to report.
 static bool t_matches(const hacore::ClimateView& v) {
+  if (t_switch >= 0) return v.mode == t_switch;
   if (v.mode != T_UNKNOWN && v.mode != t_m) return false;
   if (v.lo != T_UNKNOWN && v.lo != t_lo) return false;
   if (v.hi != T_UNKNOWN && v.hi != t_hi) return false;
   if (v.fan != T_UNKNOWN && v.fan != ui_group_sel(t_fan)) return false;
   return true;
 }
-// Make the controls show what HA reports.
+// Make the controls show what HA reports. A setpoint outside the panel's range is shown as it is (the scale widens to hold it).
 static void t_adopt(const hacore::ClimateView& v) {
-  if (v.mode != T_UNKNOWN) { t_m = v.mode; t_sent_mode = v.mode; ui_group_set(t_mode, t_m, true); }
-  if (v.lo != T_UNKNOWN) t_lo = LV_CLAMP(T_MIN, v.lo, T_MAX);
-  if (v.hi != T_UNKNOWN) t_hi = LV_CLAMP(T_MIN, v.hi, T_MAX);
-  if (t_m == 3 && t_hi < t_lo + T_GAP) t_hi = LV_MIN(T_MAX, t_lo + T_GAP);
+  if (v.mode != T_UNKNOWN) { t_m = v.mode; t_ent_min = v.min_t; t_ent_max = v.max_t; ui_group_set(t_mode, t_m, true); }
+  if (v.lo != T_UNKNOWN) t_lo = v.lo;
+  if (v.hi != T_UNKNOWN) t_hi = v.hi;
+  if (t_m == 3 && t_lo != T_UNKNOWN && t_hi != T_UNKNOWN && t_hi < t_lo + T_GAP) t_hi = t_lo + T_GAP;
   if (v.fan != T_UNKNOWN) ui_group_set(t_fan, v.fan, true);
 }
 // 4 times a second: end a note, and judge an edit whose time ran out without HA showing it.
@@ -516,12 +789,16 @@ static void t_tick(lv_timer_t*) {
   if (t_note_until && !t_note_on()) { t_note_until = 0; t_refresh(); }
   if (t_pending && t_online && (int32_t)(t_hold_until - millis()) <= 0) {
     t_pending = false;
+    t_sent = false;
+    const bool was_switch = t_switch >= 0;
     if (t_have_last && !t_matches(t_last)) {
-      LOGI("sheet", "edit not applied after %u ms: showing what the thermostat reports", (unsigned)(millis() - t_edit_at));
+      LOGI("sheet", "%s not applied after %u ms: showing what the thermostat reports", was_switch ? "mode change" : "edit", (unsigned)(millis() - t_edit_at));
+      t_switch = -1;
       t_adopt(t_last);
       t_note("Thermostat did not apply that change");
-      t_refresh();
     }
+    t_switch = -1;
+    t_refresh();
   }
 }
 
@@ -532,7 +809,7 @@ static lv_obj_t* t_arc_make(lv_obj_t* p, bool knob_only) {
   lv_obj_remove_flag(a, LV_OBJ_FLAG_CLICKABLE);
   lv_arc_set_rotation(a, 135);
   lv_arc_set_bg_angles(a, 0, 270);
-  lv_arc_set_range(a, T_MIN, T_MAX);
+  lv_arc_set_range(a, 0, 270);   // an angle: the scale (what degrees it stands for) changes with the mode
   lv_obj_set_style_arc_width(a, 22, LV_PART_MAIN);
   lv_obj_set_style_arc_width(a, 22, LV_PART_INDICATOR);
   lv_obj_set_style_arc_color(a, K_RAISE, LV_PART_MAIN);
@@ -581,14 +858,30 @@ static void thermo_setup(lv_obj_t* root) {
   static const char* tabs[2] = {"Control", "Settings"};
   // Live: one tab. The Settings rows are the demo's; the thermostat's own switches need sibling entities, not wired yet.
   g_sh = sheet_new(root, "gauge", K_CORAL, "Thermostat", tabs, t_live_on ? 1 : 2, nullptr);
-  t_m = t_start_auto ? 3 : 1; t_lo = 72; t_hi = 74; t_sel = 0; t_cur = t_live_on ? T_UNKNOWN : 73; t_act = -1; t_unmet = 0; t_unmet_since = 0; t_lim_lo = T_MIN; t_lim_hi = T_MAX; t_hold_until = 0; t_sent_mode = -1; t_dirty = false;
+  lv_obj_update_layout(g_sh->sheet);
+  t_wdot = ui_box(g_sh->sheet, lv_obj_get_x(g_sh->sub) + 2, lv_obj_get_y(g_sh->sub) + (lv_obj_get_height(g_sh->sub) - 12) / 2, 12, 12, K_TEXT, LV_RADIUS_CIRCLE);
+  lv_obj_add_flag(t_wdot, LV_OBJ_FLAG_HIDDEN);
+  // A number is shown only once the thermostat has reported it, so a live sheet starts with none (the demo has made-up ones).
+  t_m = t_start_auto ? 3 : 1; t_lo = t_live_on ? T_UNKNOWN : 72; t_hi = t_live_on ? T_UNKNOWN : 74; t_sel = 0; t_cur = t_live_on ? T_UNKNOWN : 73; t_act = -1; t_unmet = 0; t_unmet_since = 0; t_hold_until = 0; t_dirty = false;
+  t_learned = hacore::LearnedLimits{}; t_ent_min = t_ent_max = T_UNKNOWN; t_switch = -1; t_sent = false;
   t_pending = false; t_online = false; t_have_last = false; t_note_until = 0; t_veil = nullptr; t_tick_timer = nullptr; t_commit_timer = nullptr;
+  t_s_lo = hacore::kPanelMin; t_s_hi = hacore::kPanelMax; t_a1 = 0; t_a2 = 270; t_g1 = t_g2 = -1; t_snap = true;
+  t_pulsing = t_breathing = t_popping = false; t_mp_btn = nullptr; t_ring_opa = 0; t_ring_size = 28; t_klo = t_khi = nullptr; t_wdot = nullptr;
   lv_obj_t* p = g_sh->panes[0];
   t_band = t_arc_make(p, false);
   lv_obj_set_style_bg_opa(t_band, LV_OPA_TRANSP, LV_PART_KNOB);
+  t_band2 = t_arc_make(p, true);   // Auto's high side: an indicator only
+  lv_obj_set_style_bg_opa(t_band2, LV_OPA_TRANSP, LV_PART_KNOB);
+  t_bc[0] = TBand{t_band, K_CORAL, K_CORAL, K_CORAL, false};
+  t_bc[1] = TBand{t_band2, K_SKY, K_SKY, K_SKY, false};
   lv_obj_t* lo = t_arc_make(p, true);  t_klo = lo;  lv_obj_set_style_border_color(lo, K_CORAL, LV_PART_KNOB);
   lv_obj_t* hi = t_arc_make(p, true);  t_khi = hi;  lv_obj_set_style_border_color(hi, K_SKY, LV_PART_KNOB);
   lv_obj_set_style_radius(hi, 8, LV_PART_KNOB);   // a rounded square, so heat and cool differ by shape and not only by colour
+  t_ring = ui_box(p, 0, 0, 28, 28, K_SHEET, LV_RADIUS_CIRCLE);   // the ring that pulses on the handle while its command is unanswered
+  lv_obj_set_style_bg_opa(t_ring, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(t_ring, 4, 0);
+  lv_obj_set_style_border_opa(t_ring, LV_OPA_TRANSP, 0);
+  lv_obj_remove_flag(t_ring, LV_OBJ_FLAG_CLICKABLE);
   t_hit = ui_box(p, 36, 4, 290, 290, K_BG, LV_RADIUS_CIRCLE);
   lv_obj_set_style_bg_opa(t_hit, LV_OPA_TRANSP, 0);
   lv_obj_add_flag(t_hit, LV_OBJ_FLAG_CLICKABLE);
@@ -614,8 +907,11 @@ static void thermo_setup(lv_obj_t* root) {
   t_now = ui_label(p, "", &tab5_inter_m_26, K_DIM, 36, 204);
   lv_obj_set_width(t_now, 290);
   lv_obj_set_style_text_align(t_now, LV_TEXT_ALIGN_CENTER, 0);
-  ui_button(p, 36, 300, 138, 80, "", "minus", false, K_CORAL, t_step, (void*)(intptr_t)-1);
-  ui_button(p, 188, 300, 138, 80, "", "plus", false, K_CORAL, t_step, (void*)(intptr_t)1);
+  t_end_lo = ui_label(p, "", &tab5_inter_m_22, K_DIM, 36 + 20, 4 + 252);   // the two ends of the scale
+  t_end_hi = ui_label(p, "", &tab5_inter_m_22, K_DIM, 36 + 210, 4 + 252);
+  for (lv_obj_t* l : {t_end_lo, t_end_hi}) { lv_obj_set_width(l, 60); lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0); }
+  t_bminus = ui_button(p, 36, 300, 138, 80, "", "minus", false, K_CORAL, t_step, (void*)(intptr_t)-1);
+  t_bplus = ui_button(p, 188, 300, 138, 80, "", "plus", false, K_CORAL, t_step, (void*)(intptr_t)1);
 
   static const Item modes[] = {{"Off", nullptr, "power"}, {"Heat", nullptr, "flame"}, {"Cool", nullptr, "snow"}, {"Auto", nullptr, "auto"}};
   GroupSpec m;
@@ -645,6 +941,7 @@ static void thermo_setup(lv_obj_t* root) {
     ui_on_blocked = [](lv_obj_t*, int) { t_note("Not available on this thermostat"); };
     t_tick_timer = lv_timer_create(t_tick, 250, nullptr);
     t_refresh();
+    t_snap = false;
     return;
   }
   static const Row rows[] = {
@@ -660,6 +957,7 @@ static void thermo_setup(lv_obj_t* root) {
   settings_rows(g_sh->panes[1], rows, 6, 3, &b);
   t_sw[0] = b.w[2]; t_slider = b.w[3]; t_sw[1] = b.w[4]; t_sw[2] = b.w[5];
   t_refresh();
+  t_snap = false;
 }
 
 static void thermo_step(int n) {
@@ -672,16 +970,16 @@ static void thermo_step(int n) {
       if (n % 2 == 0) ui_group_click(t_pair, (n / 2) % 2);
       const int h = t_sel;
       const int centre = h ? t_hi : t_lo;
-      t_pick(LV_CLAMP(T_MIN, centre + tri(n, 8, -3, 3), T_MAX), true);
-      t_pick(LV_CLAMP(T_MIN, centre + tri(n + 1, 8, -4, 4), T_MAX), false);
+      t_pick(LV_CLAMP(t_s_lo, centre + tri(n, 8, -3, 3), t_s_hi), true);
+      t_pick(LV_CLAMP(t_s_lo, centre + tri(n + 1, 8, -4, 4), t_s_hi), false);
     } else {
       // Heat, then Cool, then Auto with both handles, so the three looks are all exercised
       if (k == 0 || k == 3 || k == 5) ui_group_click(t_mode, k == 0 ? 1 : k == 3 ? 2 : 3);
       if (t_m == 3) {
         if (k >= 5 && k % 2 == 1) ui_group_click(t_pair, (k / 2) % 2);
-        t_pick(tri(n, 12, 55, 76), true);
+        t_pick(tri(n, 12, 62, 84), true);
       } else {
-        t_pick(tri(n, 14, 55, 78), true);
+        t_pick(tri(n, 14, 62, 86), true);
       }
     }
     if (n % 3 == 0) ui_group_click(t_fan, (n / 3) % 3);
@@ -727,7 +1025,7 @@ void thermo_live_status(const char* text, bool online) {
     else {
       lv_obj_remove_flag(t_veil, LV_OBJ_FLAG_HIDDEN);
       // An edit that was not sent is gone: show what the thermostat last reported, not the edit.
-      t_pending = false; t_dirty = false; t_hold_until = 0;
+      t_pending = false; t_dirty = false; t_sent = false; t_switch = -1; t_hold_until = 0;
       if (t_commit_timer) { lv_timer_delete(t_commit_timer); t_commit_timer = nullptr; }
       if (t_have_last) t_adopt(t_last);
     }
@@ -743,6 +1041,149 @@ void thermo_live_simulate(int what) {
   if (what == 0) lv_obj_send_event(t_veil, LV_EVENT_CLICKED, nullptr);               // a tap on the veil
   else if (what == 1) t_step_by(1);                                                   // the + button
   else if (what == 2) { if (ui_on_blocked) ui_on_blocked(t_mode, 0); }                // a tap on an unavailable chip
+}
+#endif
+
+#ifdef THERMO_SELFTEST
+// ---- the thermostat sheet driven by a script: fake states in, recording hooks out. Nothing reaches Home Assistant or a thermostat. ----
+// Runs in real time (about 40 s, the 10 s hold is part of it) with the sheet on screen, so the animations run too.
+static struct { int n_mode, n_sp, n_fan; int mode[8]; int sp[8][3]; } T_rec;
+static void tr_mode(int m) { if (T_rec.n_mode < 8) T_rec.mode[T_rec.n_mode] = m; T_rec.n_mode++; }
+static void tr_sp(int m, int lo, int hi) { if (T_rec.n_sp < 8) { T_rec.sp[T_rec.n_sp][0] = m; T_rec.sp[T_rec.n_sp][1] = lo; T_rec.sp[T_rec.n_sp][2] = hi; } T_rec.n_sp++; }
+static void tr_fan(int) { T_rec.n_fan++; }
+static void tr_pump(uint32_t ms) { const uint32_t t = millis(); while (millis() - t < ms) { lv_timer_handler(); delay(5); } }
+static hacore::ClimateView tr_view(int mode, int lo, int hi, int cur, int act, int mn, int mx) {
+  hacore::ClimateView v;
+  v.mode = mode; v.lo = lo; v.hi = hi; v.cur = cur; v.humidity = 40; v.action = act; v.fan = 0; v.min_t = mn; v.max_t = mx;
+  return v;
+}
+static const char* tr_sub() { return lv_label_get_text(g_sh->sub); }
+static const char* tr_val() { return lv_label_get_text(t_val); }
+
+int thermo_live_selftest() {
+  int f = 0;
+  auto ck = [&](bool ok, const char* what) { if (!ok) { f++; LOGE("check", "FAIL thermostat live: %s (sub '%s', value '%s')", what, g_sh ? tr_sub() : "-", g_sh ? tr_val() : "-"); } };
+  const ThermoHooks hk = {tr_mode, tr_sp, tr_fan};
+  lv_obj_t* root = lv_obj_create(lv_screen_active());
+  lv_obj_remove_style_all(root);
+  lv_obj_set_size(root, 1280, 720);
+  lv_obj_set_style_bg_color(root, lv_color_hex(0x0D1017), 0);
+  lv_obj_set_style_bg_opa(root, LV_OPA_COVER, 0);
+  lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
+  t_learned = hacore::LearnedLimits{};
+  memset(&T_rec, 0, sizeof T_rec);
+  thermo_live_show(root, "Thermostat", hk, false);
+  thermo_live_status("Connected", true);
+  tr_pump(400);
+
+  // 1. Nothing the thermostat has reported yet: no number, nothing to send.
+  ck(!strcmp(tr_val(), "--°"), "no number before the thermostat reports");
+  t_step_by(1);
+  tr_pump(1000);
+  ck(T_rec.n_sp == 0, "no setpoint sent without a reported one");
+
+  // 2. Cool, the thermostat's limits 65 to 99: the dial shows 65 to 85 (the panel's cap) and the thermostat's number.
+  thermo_live_apply(tr_view(2, hacore::ClimateView::kUnknown, 71, 70, 0, 65, 99));
+  tr_pump(300);
+  ck(!strcmp(tr_val(), "71°"), "Cool shows the reported target");
+  ck(t_s_lo == 65 && t_s_hi == 85, "Cool scale is 65 to 85");
+  ck(!strncmp(tr_sub(), "Idle", 4), "Cool idle reads Idle");
+
+  // 3. A + tap: it says it is not sent yet, goes out after 0.7 s, waits for the echo, and the echo settles it.
+  t_step_by(1);
+  tr_pump(150);
+  ck(!strcmp(tr_sub(), "Setting. Not sent yet") && T_rec.n_sp == 0, "a tap is not sent at once");
+  tr_pump(900);
+  ck(T_rec.n_sp == 1 && T_rec.sp[0][0] == 2 && T_rec.sp[0][2] == 72, "one Cool setpoint of 72 went out");
+  ck(!strcmp(tr_sub(), "Setting. Waiting for the thermostat"), "sent, waiting for the thermostat");
+  thermo_live_apply(tr_view(2, hacore::ClimateView::kUnknown, 72, 70, 0, 65, 99));
+  tr_pump(400);
+  ck(!t_pending && !strncmp(tr_sub(), "Idle", 4), "the echo settles the edit");
+
+  // 4. A drag past the end stops at 85 and says whose limit it is.
+  t_set(1, 200);
+  ck(t_hi == 85 && !strcmp(tr_sub(), "Highest allowed here is 85°"), "Cool stops at the panel's 85 and says so");
+  thermo_live_apply(tr_view(2, hacore::ClimateView::kUnknown, 72, 70, 0, 65, 99));   // put the dial back; this edit was never made
+  tr_pump(6000);   // the note ends
+
+  // 5. A mode change goes out alone, the dial locks and names the mode, and no setpoint can go out until the thermostat has reported it.
+  const int sp0 = T_rec.n_sp;
+  t_mode_cb(1, true, nullptr);
+  tr_pump(200);
+  ck(T_rec.n_mode == 1 && T_rec.mode[0] == 1, "the mode went out");
+  ck(!strcmp(tr_val(), "Heat") && !strcmp(lv_label_get_text(t_lead), "Switching to"), "the dial names the mode while switching");
+  ck(!strcmp(tr_sub(), "Switching to Heat. Waiting for the thermostat"), "header says the mode change is waiting");
+  ck(t_ring_opa > 0 && lv_anim_get(&t_pulsing, t_pulse_exec), "the ring pulses while the mode change is unanswered");
+  t_step_by(1);
+  t_pick(80, true);
+  tr_pump(1000);
+  ck(T_rec.n_sp == sp0, "no setpoint goes out while the mode change is unanswered");
+  thermo_live_apply(tr_view(1, 68, hacore::ClimateView::kUnknown, 70, 0, 45, 80));
+  tr_pump(400);
+  ck(!strcmp(tr_val(), "68°") && t_switch < 0, "Heat shows the thermostat's number after its echo");
+  ck(t_s_lo == 65 && t_s_hi == 80, "Heat scale is 65 to the thermostat's 80");
+  ck(T_rec.n_sp == sp0, "the mode echo sent no setpoint");
+
+  // 6. An action left over from the previous mode reads Idle.
+  thermo_live_apply(tr_view(1, 68, hacore::ClimateView::kUnknown, 70, 2, 45, 80));
+  tr_pump(200);
+  ck(!strncmp(tr_sub(), "Idle", 4), "Cooling while in Heat reads Idle");
+
+  // 7. Auto: each handle keeps what was learned in Heat (max 80) and Cool (min 65), and the other handle gives way.
+  t_mode_cb(3, true, nullptr);
+  thermo_live_apply(tr_view(3, 70, 74, 70, 0, 45, 99));
+  tr_pump(400);
+  ck(t_range(0).hi == 80 && t_range(1).lo == 65 && t_range(1).hi == 85, "Auto handle ranges come from what was learned");
+  t_set(0, 79);
+  ck(t_lo == 79 && t_hi == 81, "the cool handle gives way to keep the 2 degree gap");
+  thermo_live_apply(tr_view(3, 70, 74, 70, 0, 45, 99));
+  ck(t_lo == 70 && t_hi == 74, "an unsent edit gives way to the thermostat's numbers");
+
+  // 8. An edit the thermostat never shows reverts after the 10 s hold, with a note.
+  const int sp1 = T_rec.n_sp;
+  const uint32_t t0 = millis();
+  t_step_by(1);
+  tr_pump(1000);
+  ck(T_rec.n_sp == sp1 + 1 && T_rec.sp[(sp1) % 8][0] == 3 && T_rec.sp[sp1 % 8][1] == 71, "the Auto edit went out as 71 to 74");
+  while (t_pending && millis() - t0 < 14000) tr_pump(100);
+  const uint32_t held = millis() - t0;
+  ck(held > 9500 && held < 11500, "the hold lasts about 10 s");
+  ck(!t_pending && t_lo == 70 && !strcmp(tr_sub(), "Thermostat did not apply that change"), "it reverts and says so");
+  LOGI("check", "thermostat live: unanswered edit reverted after %u ms", (unsigned)held);
+  tr_pump(5500);
+
+  // 9. A refusal reverts at once.
+  t_step_by(1);
+  tr_pump(1000);
+  thermo_live_rejected("service_validation_error");
+  ck(!t_pending && t_lo == 70 && !strcmp(tr_sub(), "Thermostat won't take that value"), "a refusal reverts at once");
+  tr_pump(5500);
+
+  // 10. Off: no number, and the dial does nothing.
+  thermo_live_apply(tr_view(0, hacore::ClimateView::kUnknown, hacore::ClimateView::kUnknown, 70, 0, 45, 99));
+  tr_pump(300);
+  const int sp2 = T_rec.n_sp;
+  t_step_by(1);
+  tr_pump(1000);
+  ck(!strcmp(tr_val(), "Off") && T_rec.n_sp == sp2, "Off locks the dial");
+
+  // 11. Reduced motion: the same states, landing at once (the ring stays on, still).
+  const bool motion = ui_motion_on();
+  ui_press_scale_enable(false);
+  thermo_live_apply(tr_view(2, hacore::ClimateView::kUnknown, 72, 70, 0, 65, 99));
+  t_mode_cb(1, true, nullptr);
+  tr_pump(100);
+  ck(t_ring_opa > 0 && !lv_anim_get(&t_pulsing, t_pulse_exec), "reduced motion: the ring is on and does not pulse");
+  thermo_live_apply(tr_view(1, 68, hacore::ClimateView::kUnknown, 70, 0, 45, 80));
+  tr_pump(100);
+  ui_press_scale_enable(motion);
+
+  live_sheet_close();
+  tr_pump(800);
+  ck(!live_sheet_open(), "the sheet closes and is deleted");
+  lv_obj_delete(root);
+  LOGI("check", "%s thermostat on live data, scripted (mode first, limits, hold, refusal, Off, reduced motion): %d hooks mode, %d setpoint", f ? "FAIL" : "PASS", T_rec.n_mode, T_rec.n_sp);
+  return f;
 }
 #endif
 
@@ -763,6 +1204,8 @@ int thermo_live_status_width(const char* text) {
 void thermo_live_rejected(const char* code) {
   if (!g_sh || !t_live_on || !t_pending) return;
   t_pending = false;
+  t_sent = false;
+  t_switch = -1;
   t_hold_until = 0;
   t_dirty = false;
   if (t_have_last) t_adopt(t_last);
@@ -779,12 +1222,9 @@ void thermo_live_apply(const hacore::ClimateView& v) {
   t_have_last = true;
   const bool holding = (int32_t)(t_hold_until - millis()) > 0;
   t_cur = v.cur;
-  t_act = v.action == ClimateView::kUnknown ? -1 : v.action;
-  {
-    const int lo = v.min_t == ClimateView::kUnknown ? T_MIN : LV_CLAMP(T_MIN, v.min_t, T_MAX);
-    const int hi = v.max_t == ClimateView::kUnknown ? T_MAX : LV_CLAMP(T_MIN, v.max_t, T_MAX);
-    if (hi >= lo && (lo != t_lim_lo || hi != t_lim_hi)) { t_lim_lo = lo; t_lim_hi = hi; LOGI("sheet", "setpoint limits %d to %d", lo, hi); }
-  }
+  const int act = hacore::shown_action(v);   // an action that cannot be true of the mode (the previous mode's, still being reported) reads as Idle
+  t_act = act == ClimateView::kUnknown ? -1 : act;
+  hacore::learn_limits(t_learned, v);          // Heat's maximum and Cool's minimum are only reported in their own mode: keep the last seen
   const int unmet = hacore::unmet_demand(v);
   if (unmet != t_unmet) {
     t_unmet = unmet;
@@ -798,13 +1238,18 @@ void thermo_live_apply(const hacore::ClimateView& v) {
 
   // Does what HA reports match what the user just set? Then its echo has arrived and the hold can end.
   const bool echo = t_matches(v);
+  bool answered = false;
   if (holding && t_pending && echo) {
-    LOGI("sheet", "echo after %u ms", (unsigned)(millis() - t_edit_at));
+    LOGI("sheet", "echo after %u ms%s", (unsigned)(millis() - t_edit_at), t_switch >= 0 ? " (mode)" : "");
     t_hold_until = 0;
     t_pending = false;
+    t_sent = false;
+    t_switch = -1;
+    answered = true;
   }
   if (!holding || echo) t_adopt(v);
   t_refresh();
+  if (answered) t_pop();
 }
 
 // The bookkeeping every live sheet needs, in one place: a veil while offline, a hold after an edit so Home Assistant's old
@@ -1002,9 +1447,12 @@ static void live_destroy(void*) {
     if (t_tick_timer) lv_timer_delete(t_tick_timer);
     if (t_commit_timer) lv_timer_delete(t_commit_timer);
     t_tick_timer = t_commit_timer = nullptr;
+    t_motion_stop();
     t_live_on = false;
     t_veil = nullptr;
     t_pending = false;
+    t_switch = -1;
+    t_ring = t_wdot = nullptr;
   } else if (g_live_kind == 2) {
     lc_stop(l_c);
   } else if (g_live_kind == 3) {
