@@ -258,13 +258,14 @@ static void grp_del(lv_event_t* e) {
 lv_obj_t* ui_group(lv_obj_t* p, const Item* items, int n, int sel, const GroupSpec& s, GroupCb cb, void* ud) {
   const int cols = s.cols > 0 ? s.cols : n;
   const int rows = s.scroll && s.rows > 0 ? s.rows : (n + cols - 1) / cols;
-  const int pad = s.well ? 6 : 0;
+  const int pad = s.well ? 6 : 0;   // from the well's outer edge: its 2 px border plus 4 px; children are placed from inside the border, hence `off`
+  const int off = s.well ? pad - 2 : pad;
   int bw = s.bw;
   if (!bw) bw = (s.w - 2 * pad - (cols - 1) * s.gx) / cols;
   // Without a fixed button width the row fills the group to the pixel: the leftover pixels are spread over the buttons (never 3 px short of the edge).
   const bool fill = !s.bw && !s.scroll;
   const int inner = s.w - 2 * pad;
-  auto cell_x = [&](int c) { return pad + (c * (inner + s.gx) + cols / 2) / cols; };
+  auto cell_x = [&](int c) { return off + (c * (inner + s.gx) + cols / 2) / cols; };
   const int ch = rows * s.bh + (rows - 1) * s.gy + 2 * pad;
   lv_obj_t* g = s.well ? ui_box(p, s.x, s.y, s.w, ch, K_WELL, 24) : lv_obj_create(p);
   if (!s.well) {
@@ -289,10 +290,10 @@ lv_obj_t* ui_group(lv_obj_t* p, const Item* items, int n, int sel, const GroupSp
     const int col = s.scroll && s.rows > 0 ? i / rows : i % cols;
     const int row = s.scroll && s.rows > 0 ? i % rows : i / cols;
     lv_obj_t* b = lv_obj_create(g);
-    const int bx = fill ? cell_x(col) : pad + col * (bw + s.gx);
+    const int bx = fill ? cell_x(col) : off + col * (bw + s.gx);
     const int bwi = fill ? cell_x(col + 1) - s.gx - bx : bw;
     btn_base(b, bwi, s.bh, c->base, s.well ? s.radius - 2 : s.radius);
-    lv_obj_set_pos(b, bx, pad + row * (s.bh + s.gy));
+    lv_obj_set_pos(b, bx, off + row * (s.bh + s.gy));
     lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLL_CHAIN_HOR);
     if (s.vertical) lv_obj_set_flex_flow(b, LV_FLEX_FLOW_COLUMN);

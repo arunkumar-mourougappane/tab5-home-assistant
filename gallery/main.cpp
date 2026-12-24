@@ -119,6 +119,9 @@ void setup() {
 
   const int fails = run_asset_checks();
   LOGI("check", "SUMMARY %s (%d failing)", fails ? "FAIL" : "PASS", fails);
+#ifdef THERMO_SHOTS
+  thermo_live_shots();
+#endif
 #ifdef THERMO_SELFTEST
   {
     const int tf = thermo_live_selftest();

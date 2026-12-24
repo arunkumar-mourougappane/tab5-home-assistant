@@ -532,26 +532,30 @@ static void t_dot(bool on, lv_color_t col) {
   lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
   lv_anim_start(&a);
 }
-static void t_modepulse_exec(void* b, int32_t k) {
-  lv_obj_set_style_outline_pad((lv_obj_t*)b, k * 14 / 1000, 0);
-  lv_obj_set_style_outline_opa((lv_obj_t*)b, (lv_opa_t)(150 * (1000 - k) / 1000), 0);
+static void t_modepulse_exec(void* b, int32_t k) {   // the border breathes between its own colour and white
+  lv_obj_set_style_border_color((lv_obj_t*)b, lv_color_mix(lv_color_white(), K_EDGE, (uint8_t)(k * 255 / 1000)), 0);
+}
+static void t_modepulse_end(lv_obj_t* b) {
+  lv_obj_remove_local_style_prop(b, LV_STYLE_BORDER_COLOR, 0);
+  lv_obj_remove_local_style_prop(b, LV_STYLE_BORDER_WIDTH, 0);
 }
 static void t_modepulse(int idx) {   // the mode button of a change that has not been answered; -1 stops it
   lv_obj_t* b = idx >= 0 ? lv_obj_get_child(t_mode, idx) : nullptr;
   if (b == t_mp_btn) return;
-  if (t_mp_btn) { lv_anim_delete(t_mp_btn, t_modepulse_exec); lv_obj_set_style_outline_width(t_mp_btn, 0, 0); }
+  if (t_mp_btn) { lv_anim_delete(t_mp_btn, t_modepulse_exec); t_modepulse_end(t_mp_btn); }
   t_mp_btn = b;
   if (!b) return;
-  lv_obj_set_style_outline_width(b, 4, 0);
-  lv_obj_set_style_outline_color(b, lv_color_white(), 0);
-  if (!ui_motion_on()) { lv_obj_set_style_outline_pad(b, 6, 0); lv_obj_set_style_outline_opa(b, 130, 0); return; }
+  lv_obj_set_style_border_width(b, 4, 0);
+  lv_obj_set_style_border_color(b, lv_color_white(), 0);
+  if (!ui_motion_on()) return;   // Reduced motion: a still white border
   lv_anim_t a;
   lv_anim_init(&a);
   lv_anim_set_var(&a, b);
   lv_anim_set_exec_cb(&a, t_modepulse_exec);
-  lv_anim_set_values(&a, 0, 1000);
-  lv_anim_set_duration(&a, 1300);
-  lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+  lv_anim_set_values(&a, 1000, 0);
+  lv_anim_set_duration(&a, 650);
+  lv_anim_set_reverse_duration(&a, 650);
+  lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out);
   lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
   lv_anim_start(&a);
 }
@@ -580,8 +584,9 @@ static void t_refresh() {
   const bool busy = t_pending || sw;
   // the bands: Heat and Auto's low side are coral, Cool and Auto's high side sky
   // While a mode change waits for the thermostat the dial is greyed: its range, handle and colour belong to the old mode and nothing on it can be set.
-  t_band_color(0, off || sw ? K_DIM : t_m == 2 ? K_SKY : K_CORAL);
-  t_band_color(1, sw ? K_DIM : K_SKY);
+  const lv_color_t muted = lv_color_mix(K_DIM, K_SHEET, 100);   // text grey is brighter than the track; this one is only just above it
+  t_band_color(0, off ? K_DIM : sw ? muted : t_m == 2 ? K_SKY : K_CORAL);
+  t_band_color(1, sw ? muted : K_SKY);
   const int one = aut ? t_lo : v;
   t_go(one == T_UNKNOWN ? 0 : t_ang(one), t_hi == T_UNKNOWN ? 270 : t_ang(t_hi), !t_snap);
   lv_obj_set_style_opa(t_klo, one == T_UNKNOWN || off ? LV_OPA_TRANSP : sw ? 70 : LV_OPA_COVER, LV_PART_KNOB);
@@ -631,7 +636,7 @@ static void t_refresh() {
   else if (t_live_on && !t_online) lv_label_set_text_fmt(t_now, "Last %d°", t_cur);
   else if (t_cur == T_UNKNOWN) lv_label_set_text(t_now, "Now --°");
   else lv_label_set_text_fmt(t_now, "Now %d°", t_cur);
-  lv_obj_set_y(t_now, pair ? 238 : 204);
+  lv_obj_set_y(t_now, pair ? 252 : 204);   // in Auto it shares a baseline with the scale's end numbers
 
   // the ring pulses on the handle that is waiting for its answer, the mode button pulses while the mode is
   lv_obj_set_style_border_color(t_ring, sw ? (t_switch == 0 ? K_DIM : t_switch == 2 ? K_SKY : K_CORAL) : (aut ? (t_sel ? K_SKY : K_CORAL) : (off ? K_DIM : t_m == 2 ? K_SKY : K_CORAL)), 0);
@@ -882,7 +887,7 @@ static void thermo_setup(lv_obj_t* root) {
   t_learned = hacore::LearnedLimits{}; t_ent_min = t_ent_max = T_UNKNOWN; t_switch = -1; t_sent = false;
   t_pending = false; t_online = false; t_have_last = false; t_note_until = 0; t_veil = nullptr; t_tick_timer = nullptr; t_commit_timer = nullptr;
   t_s_lo = hacore::kPanelMin; t_s_hi = hacore::kPanelMax; t_a1 = 0; t_a2 = 270; t_g1 = t_g2 = -1; t_snap = true;
-  t_pulsing = t_breathing = t_popping = false; t_mp_btn = nullptr; t_ring_opa = 0; t_ring_size = 28; t_klo = t_khi = nullptr; t_wdot = nullptr;
+  t_pulsing = t_breathing = t_popping = false; t_mp_btn = nullptr; t_ring_opa = 0; t_ring_size = 28; t_klo = t_khi = nullptr;
   lv_obj_t* p = g_sh->panes[0];
   t_band = t_arc_make(p, false);
   lv_obj_set_style_bg_opa(t_band, LV_OPA_TRANSP, LV_PART_KNOB);
@@ -934,18 +939,20 @@ static void thermo_setup(lv_obj_t* root) {
   m.x = 380; m.y = 16; m.w = 868; m.cols = 4; m.bh = 120; m.gx = 12; m.vertical = true; m.radius = 24; m.accent = K_CORAL; m.font = &tab5_inter_b_26;
   t_mode = ui_group(p, modes, 4, t_m, m, t_mode_cb, nullptr);
 
-  ui_label(p, "Fan", &tab5_inter_b_26, K_TEXT, 380, 184);
+  ui_label(p, "Fan", &tab5_inter_b_26, K_TEXT, 380, 181);
   static const Item fan[] = {{"Auto", nullptr, nullptr}, {"On", nullptr, nullptr}, {"Circulate", nullptr, nullptr}};
   GroupSpec f;
   f.x = 480; f.y = 148; f.w = 768; f.bh = 88; f.font = &tab5_inter_b_26; f.well = true; f.gx = 6; f.radius = 17; f.accent = K_TEXT; f.on_fg = K_DARK; f.off_fg = K_DIM;
   t_fan = ui_group(p, fan, 3, 0, f, t_live_on ? t_fan_cb : nullptr, nullptr);
 
-  lv_obj_t* c1 = ui_box(p, 380, 250, 424, 126, K_SURF, 22);
-  ui_label(c1, "Indoor", &tab5_inter_m_26, K_DIM, 24, 14);
-  t_in = ui_label(c1, t_live_on ? "--" : "71°F", &tab5_disp_b_56, K_TEXT, 24, 52);
-  lv_obj_t* c2 = ui_box(p, 824, 250, 424, 126, K_SURF, 22);
-  ui_label(c2, "Humidity", &tab5_inter_m_26, K_DIM, 24, 14);
-  t_hum = ui_label(c2, t_live_on ? "--" : "44%", &tab5_disp_b_56, K_TEXT, 24, 52);
+  // The cards sit on the same 12 px grid as the rows above (mode buttons 12 apart, 12 to the Fan row, 12 to the cards), each as wide as two
+  // mode buttons and the gap between them, and end level with the +/- buttons (380).
+  lv_obj_t* c1 = ui_box(p, 380, 260, 428, 120, K_SURF, 22);
+  ui_label(c1, "Indoor", &tab5_inter_m_26, K_DIM, 24, 9);
+  t_in = ui_label(c1, t_live_on ? "--" : "71°F", &tab5_disp_b_56, K_TEXT, 24, 47);
+  lv_obj_t* c2 = ui_box(p, 820, 260, 428, 120, K_SURF, 22);
+  ui_label(c2, "Humidity", &tab5_inter_m_26, K_DIM, 24, 9);
+  t_hum = ui_label(c2, t_live_on ? "--" : "44%", &tab5_disp_b_56, K_TEXT, 24, 47);
 
   if (t_live_on) {
     live_header(g_sh);
@@ -1060,7 +1067,7 @@ void thermo_live_simulate(int what) {
 }
 #endif
 
-#ifdef THERMO_SELFTEST
+#if defined(THERMO_SELFTEST) || defined(THERMO_SHOTS)
 // ---- the thermostat sheet driven by a script: fake states in, recording hooks out. Nothing reaches Home Assistant or a thermostat. ----
 // Runs in real time (about 2 minutes: the 60 s hold is part of it) with the sheet on screen, so the animations run too.
 static struct { int n_mode, n_sp, n_fan; int mode[8]; int sp[8][3]; } T_rec;
@@ -1076,6 +1083,8 @@ static hacore::ClimateView tr_view(int mode, int lo, int hi, int cur, int act, i
 static const char* tr_sub() { return lv_label_get_text(g_sh->sub); }
 static const char* tr_val() { return lv_label_get_text(t_val); }
 
+#endif
+#ifdef THERMO_SELFTEST
 int thermo_live_selftest() {
   int f = 0;
   auto ck = [&](bool ok, const char* what) { if (!ok) { f++; LOGE("check", "FAIL thermostat live: %s (sub '%s', value '%s')", what, g_sh ? tr_sub() : "-", g_sh ? tr_val() : "-"); } };
@@ -1091,6 +1100,20 @@ int thermo_live_selftest() {
   thermo_live_show(root, "Thermostat", hk, false);
   thermo_live_status("Connected", true);
   tr_pump(400);
+
+  // 0. Layout the pixels showed to be off: the Fan pills sit centred in their well, the cards are 12 px under it and level with +/-.
+  {
+    lv_obj_update_layout(t_fan);
+    lv_obj_t *a = lv_obj_get_child(t_fan, 0), *z = lv_obj_get_child(t_fan, 2);
+    const int cw = lv_obj_get_content_width(t_fan), chh = lv_obj_get_content_height(t_fan);
+    ck(lv_obj_get_x(a) == cw - (lv_obj_get_x(z) + lv_obj_get_width(z)), "Fan pills have the same inset left and right");
+    ck(lv_obj_get_y(a) == chh - (lv_obj_get_y(a) + lv_obj_get_height(a)), "Fan pills have the same inset above and below");
+    lv_obj_t* card = lv_obj_get_parent(t_in);
+    lv_area_t fa, ca, ba;
+    lv_obj_get_coords(t_fan, &fa); lv_obj_get_coords(card, &ca); lv_obj_get_coords(t_bplus, &ba);
+    ck(ca.y1 - fa.y2 - 1 == 12, "the cards are 12 px under the Fan row");
+    ck(ca.y2 == ba.y2, "the cards end level with the +/- buttons");
+  }
 
   // 1. Nothing the thermostat has reported yet: no number, nothing to send.
   ck(!strcmp(tr_val(), "--°"), "no number before the thermostat reports");
@@ -1130,6 +1153,7 @@ int thermo_live_selftest() {
   ck(!strcmp(tr_val(), "Heat") && !strcmp(lv_label_get_text(t_lead), "Switching to"), "the dial names the mode while switching");
   ck(!strcmp(tr_sub(), "Switching to Heat. Waiting for the thermostat"), "header says the mode change is waiting");
   ck(t_ring_opa > 0 && lv_anim_get(&t_pulsing, t_pulse_exec), "the ring pulses while the mode change is unanswered");
+  ck(t_wdot && !lv_obj_has_flag(t_wdot, LV_OBJ_FLAG_HIDDEN) && lv_obj_get_style_pad_left(g_sh->sub, LV_PART_MAIN) == 24, "the waiting dot is shown and the text makes room for it");
   ck(lv_obj_get_style_opa(t_klo, LV_PART_KNOB) < 100 && lv_obj_get_style_text_opa(t_end_lo, LV_PART_MAIN) < 100, "the dial is greyed while the mode change waits");
   t_step_by(1);
   ck(!strcmp(tr_sub(), "Switching to Heat. Wait for the thermostat"), "a tap while switching says why nothing happened");
@@ -1224,6 +1248,47 @@ int thermo_live_selftest() {
   lv_obj_delete(root);
   LOGI("check", "%s thermostat on live data, scripted (mode first, limits, hold, refusal, Off, reduced motion): %d hooks mode, %d setpoint", f ? "FAIL" : "PASS", T_rec.n_mode, T_rec.n_sp);
   return f;
+}
+#endif
+#ifdef THERMO_SHOTS
+#include "../live/screen_dump.h"
+// The sheet in each state it can be in, as pixels over serial (SHOT_BEGIN ... SHOT_END, in this order), for a tool to turn into pictures.
+// Fake states only; nothing is sent anywhere.
+void thermo_live_shots() {
+  const ThermoHooks hk = {tr_mode, tr_sp, tr_fan};
+  lv_obj_t* root = lv_obj_create(lv_screen_active());
+  lv_obj_remove_style_all(root);
+  lv_obj_set_size(root, 1280, 720);
+  lv_obj_set_style_bg_color(root, lv_color_hex(0x0D1017), 0);
+  lv_obj_set_style_bg_opa(root, LV_OPA_COVER, 0);
+  lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
+  thermo_live_show(root, "Thermostat", hk, false);
+  thermo_live_status("Connected", true);
+  tr_pump(800);
+  auto shot = [&](const char* what, uint32_t settle) { tr_pump(settle); LOGI("shots", "dump: %s", what); live::dump_screen(); };
+  auto cool = [&](int fan) { hacore::ClimateView v = tr_view(2, hacore::ClimateView::kUnknown, 72, 70, 0, 65, 99); v.fan = fan; return v; };
+  thermo_live_apply(cool(0));              shot("1 cool, fan Auto", 700);
+  thermo_live_apply(cool(1));              shot("2 cool, fan On", 700);
+  thermo_live_apply(cool(2));              shot("3 cool, fan Circulate", 700);
+  { hacore::ClimateView v = cool(0); v.fan_ok[2] = false; thermo_live_apply(v); }   shot("4 cool, Circulate not available", 700);
+  { hacore::ClimateView v = tr_view(1, 68, hacore::ClimateView::kUnknown, 70, 1, 45, 80); v.fan = 0; thermo_live_apply(v); }   shot("5 heat 68, heating", 700);
+  { hacore::ClimateView v = tr_view(3, 70, 74, 70, 0, 45, 99); v.fan = 0; thermo_live_apply(v); }   shot("6 auto 70 to 74", 700);
+  t_sel = 1; t_refresh();                  shot("7 auto, cool handle selected", 500);
+  thermo_live_apply(tr_view(2, hacore::ClimateView::kUnknown, 72, 70, 0, 65, 99));
+  tr_pump(500);
+  t_step_by(1);                            shot("8 cool, +1 not sent yet", 200);
+  tr_pump(1200);                           shot("9 cool, sent, waiting for the thermostat", 100);
+  thermo_live_apply(tr_view(2, hacore::ClimateView::kUnknown, 73, 70, 0, 65, 99));
+  tr_pump(500);
+  t_mode_cb(1, true, nullptr);             shot("10 switching to Heat", 500);
+  thermo_live_apply(tr_view(1, 68, hacore::ClimateView::kUnknown, 70, 0, 45, 80));
+  tr_pump(300);
+  t_set(0, 200);                           shot("11 heat at the top, note", 400);
+  thermo_live_apply(tr_view(0, hacore::ClimateView::kUnknown, hacore::ClimateView::kUnknown, 70, 0, 45, 99));
+  shot("12 off", 700);
+  thermo_live_status("Reconnecting…", false);
+  shot("13 offline", 700);
+  LOGI("shots", "DONE");
 }
 #endif
 

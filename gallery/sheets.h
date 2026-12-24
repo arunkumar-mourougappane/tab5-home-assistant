@@ -51,6 +51,9 @@ int thermo_live_status_width(const char* text);
 #ifdef THERMO_SELFTEST
 int thermo_live_selftest();   // the thermostat sheet driven by a script with fake states and recording hooks; returns failures
 #endif
+#ifdef THERMO_SHOTS
+void thermo_live_shots();   // the sheet in each state, dumped as pixels over serial
+#endif
 #ifdef LIVE_SELFTEST
 void thermo_live_simulate(int what);   // 0 tap on the veil, 1 the + button, 2 a tap on an unavailable chip
 // An edit as a finger would make it, with nothing sent: 0 leaves HA showing the old value (the hold ends in a verdict),
