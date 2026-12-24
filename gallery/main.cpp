@@ -144,7 +144,8 @@ void loop() {
     if (next >= kSceneCount) {
       end_scene();
       heap_report("cycle end");
-      LOGI("gallery", "CYCLE %u DONE", (unsigned)++g_cycle);
+      ++g_cycle;
+      LOGI("gallery", "CYCLE %u DONE", (unsigned)g_cycle);
       g_scene = -1;
       start_scene(0);
     } else {

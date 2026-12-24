@@ -136,7 +136,8 @@ void setup() {
   // Without a connection there is no entity to show yet; retry until HA answers. (Provisioning will store the id.)
   uint32_t tries = 0;
   while (!live::find_entity(g_entity, [](const Capabilities& c) { return c.domain == Domain::Climate; })) {
-    LOGI("live", "no climate entity yet (try %u)", (unsigned)++tries);
+    ++tries;
+    LOGI("live", "no climate entity yet (try %u)", (unsigned)tries);
     delay(2000);
     if (tries >= 5) break;
   }

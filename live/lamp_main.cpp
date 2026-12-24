@@ -103,7 +103,8 @@ void setup() {
   live::wifi_up();
   uint32_t tries = 0;
   while (!live::find_entity(g_entity, [](const Capabilities& c) { return c.domain == Domain::Light && !c.group && !c.onoff_only && c.state != "unavailable"; }, &g_caps)) {
-    LOGI("live", "no usable light yet (try %u)", (unsigned)++tries);
+    ++tries;
+    LOGI("live", "no usable light yet (try %u)", (unsigned)tries);
     delay(2000);
     if (tries >= 5) break;
   }

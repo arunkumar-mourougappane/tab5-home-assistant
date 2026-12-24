@@ -5,9 +5,9 @@
 // The line is formatted once and sent in a single write, so lines from two tasks do not mix. Never put a token or a device's
 // name in a message. The camera and screen dumps are binary and keep using Serial.write directly.
 //
-// APPLOG_LEVEL (a build flag, default 3): 0 no lines, 1 errors, 2 plus warnings, 3 plus info. env:prod sets 0. The arguments of a
-// LOGx call are still evaluated at any level, because some of them do the work (g_client.call_service(...), g_client.begin(...));
-// only the formatting and the write are skipped, and the compiler removes them when the level is a constant.
+// APPLOG_LEVEL (a build flag, default 3): 0 no lines, 1 errors, 2 plus warnings, 3 plus info. env:prod sets 0.
+// RULE: no side effects in the arguments of a LOGx call (no call_service(), begin(), save, ++): run the work first, log its result.
+// A LOGx call is a real no-op at level 0 and its arguments are not evaluated.
 #pragma once
 #include <Arduino.h>
 #include <esp_timer.h>
@@ -61,6 +61,9 @@ inline void write(char level, const char* tag, const char* fmt, ...) {
 
 }  // namespace applog
 
-#define LOGI(tag, ...) ::applog::write('I', tag, __VA_ARGS__)
-#define LOGW(tag, ...) ::applog::write('W', tag, __VA_ARGS__)
-#define LOGE(tag, ...) ::applog::write('E', tag, __VA_ARGS__)
+// if constexpr: below the level the call is dropped at compile time, arguments included (they are checked, never evaluated).
+#define APPLOG_(lv, tag, ...) \
+  do { if constexpr (::hacore::log_enabled(lv, APPLOG_LEVEL)) ::applog::write(lv, tag, __VA_ARGS__); } while (0)
+#define LOGI(tag, ...) APPLOG_('I', tag, __VA_ARGS__)
+#define LOGW(tag, ...) APPLOG_('W', tag, __VA_ARGS__)
+#define LOGE(tag, ...) APPLOG_('E', tag, __VA_ARGS__)

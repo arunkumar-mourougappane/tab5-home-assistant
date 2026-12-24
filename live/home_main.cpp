@@ -126,11 +126,13 @@ void heap(const char* tag) {
 const std::string& active_id() { return g_profile.entities[g_active].id; }
 void send_climate(const ServiceCall& c, const char* what) {
   if (g_active < 0 || c.service.empty()) return;
-  LOGI("live", "cmd %s %s queued=%d", what, c.service.c_str(), g_client.call_service("climate", c.service, active_id(), c.data));
+  const bool queued = g_client.call_service("climate", c.service, active_id(), c.data);
+  LOGI("live", "cmd %s %s queued=%d", what, c.service.c_str(), queued);
 }
 void send_light(const LightCall& c, const char* what) {
   if (g_active < 0 || c.service.empty()) return;
-  LOGI("live", "cmd %s %s %s queued=%d", what, c.service.c_str(), c.data.c_str(), g_client.call_service("light", c.service, active_id(), c.data));
+  const bool queued = g_client.call_service("light", c.service, active_id(), c.data);
+  LOGI("live", "cmd %s %s %s queued=%d", what, c.service.c_str(), c.data.c_str(), queued);
 }
 void t_mode(int m) { send_climate(climate_cmd_mode(g_active_caps, m), "mode"); }
 void t_setpoint(int m, int lo, int hi) { send_climate(climate_cmd_target(m, lo, hi), "target"); }
@@ -144,7 +146,8 @@ void l_effect(int i) { send_light(light_cmd_effect(g_active_caps, i), "effect");
 const LampHooks kLamp = {l_power, l_brightness, l_kelvin, l_hs, l_effect};
 void send_media(const MediaCall& c, const char* what) {
   if (g_active < 0 || c.service.empty()) return;
-  LOGI("live", "cmd %s %s %s queued=%d", what, c.service.c_str(), c.data.c_str(), g_client.call_service("media_player", c.service, active_id(), c.data));
+  const bool queued = g_client.call_service("media_player", c.service, active_id(), c.data);
+  LOGI("live", "cmd %s %s %s queued=%d", what, c.service.c_str(), c.data.c_str(), queued);
 }
 void m_power(bool on) { send_media(media_cmd_power(on), "power"); }
 void m_play_pause(bool playing) { send_media(media_cmd_play_pause(playing), "play_pause"); }
@@ -160,7 +163,8 @@ void c_cmd(int control, int value) {
   if (g_active < 0) return;
   const CtlCall c = ctl_cmd(g_active_caps, g_csheet, control, value);
   if (c.service.empty()) return;
-  LOGI("live", "cmd %s %s %s queued=%d", c.domain.c_str(), c.service.c_str(), c.data.c_str(), g_client.call_service(c.domain, c.service, active_id(), c.data));
+  const bool queued = g_client.call_service(c.domain, c.service, active_id(), c.data);
+  LOGI("live", "cmd %s %s %s queued=%d", c.domain.c_str(), c.service.c_str(), c.data.c_str(), queued);
 }
 const CtlHooks kCtl = {c_cmd};
 bool is_ctl(Kind k) { return k == Kind::Humidifier || k == Kind::Fan || k == Kind::Vacuum; }
@@ -371,7 +375,8 @@ void on_tap(int i) {
     if (kind_has_sheet(pe.kind)) open_sheet(i);
     return;
   }
-  LOGI("live", "tap kind=%s -> %s.%s queued=%d", kind_name(pe.kind), t.domain.c_str(), t.service.c_str(), g_client.call_service(t.domain, t.service, pe.id));
+  const bool queued = g_client.call_service(t.domain, t.service, pe.id);
+  LOGI("live", "tap kind=%s -> %s.%s queued=%d", kind_name(pe.kind), t.domain.c_str(), t.service.c_str(), queued);
 }
 void on_more(int i) { open_sheet(i); }
 // The quick switch on a room card: one lamp or plug on or off. A debug build with -DPOWER_DEMO changes only what the panel shows and sends nothing.
@@ -948,7 +953,8 @@ void setup() {
       return;
     }
     StoreInfo saved;
-    LOGI("live", "profile save: %d (%u entities)", mounted && profile_save(g_store, g_profile, &saved), (unsigned)g_profile.entities.size());
+    const bool stored = mounted && profile_save(g_store, g_profile, &saved);
+    LOGI("live", "profile save: %d (%u entities)", stored, (unsigned)g_profile.entities.size());
   } else if (ls == LoadStatus::TooNew) {
     LOGW("live", "profile is from newer firmware: using it, not overwriting");
   }
@@ -959,7 +965,8 @@ void setup() {
     if (live::find_entity(id, [](const Capabilities& c) { return c.entity_id.rfind("weather.", 0) == 0 && c.state != "unavailable"; })) {
       g_profile.panel.weather = id;
       StoreInfo saved;
-      LOGI("live", "weather entity found; profile save: %d", mounted && profile_save(g_store, g_profile, &saved));
+      const bool stored = mounted && profile_save(g_store, g_profile, &saved);
+      LOGI("live", "weather entity found; profile save: %d", stored);
     } else {
       LOGI("live", "no weather entity");
     }
@@ -999,7 +1006,8 @@ void setup() {
   update_weather();
   const uint32_t t0 = millis();
   g_client.set_forecast_entity(g_weather_id);
-  LOGI("live", "client begin: %s", g_client.begin(live::creds().url, live::creds().token, ids) ? "ok" : "FAIL");
+  const bool began = g_client.begin(live::creds().url, live::creds().token, ids);
+  LOGI("live", "client begin: %s", began ? "ok" : "FAIL");
   LOGI("live", "home built, %u entities, %d objects, %u ms", (unsigned)ids.size(), ui_count(lv_screen_active()), (unsigned)(millis() - t0));
   heap("home shown");
   LOGI("live", "motion setting: %s", g_profile.panel.motion.c_str());
