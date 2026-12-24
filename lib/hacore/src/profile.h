@@ -25,6 +25,7 @@ struct ProfileEntity {
   std::string id, room, name;
   Kind kind = Kind::None;
   bool group = false;
+  int at = 0;   // only for a hidden device (Profile::off): how many shown devices came before it, so showing it again puts it back in place
 };
 
 inline constexpr const char* kNoRoom = "_none";
@@ -36,7 +37,8 @@ struct Profile {
   std::string ha_url, ha_uuid;
   std::vector<ProfileRoom> rooms;
   std::vector<ProfileEntity> entities;
-  std::vector<std::string> favourite_scenes, hidden;
+  std::vector<ProfileEntity> off;   // devices the person hid on the panel (Manage devices): kept whole so they can be shown again without asking Home Assistant
+  std::vector<std::string> favourite_scenes, hidden;   // hidden: candidates the setup page left out, ids only
   std::string extra;   // top-level fields this firmware does not know, as a JSON object; written back unchanged
 
   const ProfileEntity* find(const std::string& id) const;
