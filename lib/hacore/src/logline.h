@@ -3,13 +3,42 @@
 #include <cstdarg>
 #include <cstddef>
 #include <cstdint>
+#include <cctype>
 #include <cstdio>
+#include <cstring>
+#include <string>
 
 namespace hacore {
 
 // Rank of a level for filtering: E 1, W 2, I 3. A message is kept when its rank is at most the configured maximum (0 keeps none).
 constexpr int log_rank(char level) { return level == 'E' ? 1 : level == 'W' ? 2 : 3; }
 constexpr bool log_enabled(char level, int max_level) { return log_rank(level) <= max_level; }
+
+// Home Assistant's error text can name an entity ("climate.living_room"). Replaces the object part of any `domain.object` for the
+// domains the panel handles with `*`, so the text can be logged. A leftover id with an unlisted domain stays: log only what you must.
+inline std::string redact_entity_ids(const std::string& in) {
+  static const char* const kDomains[] = {"climate", "light", "media_player", "fan", "humidifier", "vacuum", "weather", "sensor", "binary_sensor",
+                                         "switch", "cover", "lock", "scene", "script", "automation", "group", "input_boolean", "number", "select"};
+  std::string out;
+  size_t i = 0;
+  while (i < in.size()) {
+    bool hit = false;
+    const bool word_start = i == 0 || !(std::isalnum(static_cast<unsigned char>(in[i - 1])) || in[i - 1] == '_');
+    if (word_start) {
+      for (const char* d : kDomains) {
+        const size_t n = std::strlen(d);
+        if (in.compare(i, n, d) == 0 && i + n < in.size() && in[i + n] == '.') {
+          size_t j = i + n + 1, k = j;
+          while (k < in.size() && (std::isalnum(static_cast<unsigned char>(in[k])) || in[k] == '_')) ++k;
+          if (k > j) { out.append(d).append(".*"); i = k; hit = true; }
+          break;
+        }
+      }
+    }
+    if (!hit) out.push_back(in[i++]);
+  }
+  return out;
+}
 
 // Writes the whole line, newline included, into buf (cap bytes, always NUL-terminated) and returns the length the full line
 // needs, like snprintf: a result >= cap means the line was cut. Level is one of I, W, E. The seconds field widens past 6 digits

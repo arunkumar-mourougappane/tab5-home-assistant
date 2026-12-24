@@ -59,7 +59,7 @@ class HaSession {
   using ChangedFn = std::function<void(const std::vector<std::string>& ids)>;
   using StateFn = std::function<void(SessionState)>;
   // A service call's reply: its id, whether it succeeded, and HA's error code when it did not ("" otherwise).
-  using CallResultFn = std::function<void(uint32_t id, bool ok, const std::string& code)>;
+  using CallResultFn = std::function<void(uint32_t id, bool ok, const std::string& code, const std::string& message)>;   // code and message are empty on success
   using ForecastFn = std::function<void(const Forecast&)>;
 
   HaSession(HaLink& link, StateStore& store, SessionConfig cfg = {}) : link_(link), store_(store), cfg_(cfg) {}

@@ -1,5 +1,7 @@
 #include "ha_client.h"
 
+#include "applog.h"
+#include "logline.h"
 #include "url.h"
 
 #ifdef TASK_PSRAM
@@ -48,7 +50,13 @@ bool HaClient::begin(const std::string& base_url, const std::string& token, cons
   session_->on_state([this](hacore::SessionState) { version_++; });
   session_->set_forecast(forecast_entity_);
   session_->on_forecast([this](const hacore::Forecast& f) { forecast_ = f; version_++; });   // inside deliver(), which holds mu_
-  session_->on_call_result([this](uint32_t, bool ok, const std::string&) { if (!ok) calls_failed_++; });
+  session_->on_call_result([this](uint32_t, bool ok, const std::string& code, const std::string& message) {
+    if (ok) return;
+    calls_failed_++;
+    snprintf(last_reject_, sizeof last_reject_, "%s", code.c_str());
+    version_++;   // the open sheet hears of it through the status
+    LOGW("live", "Home Assistant rejected a service call: %s: %s", code.empty() ? "(no code)" : code.c_str(), hacore::redact_entity_ids(message).c_str());
+  });
   ws_.on_message([this](const char* m, size_t n) { deliver(m, n); });
   if (!session_->begin(token, entity_ids)) return false;
 
@@ -92,6 +100,7 @@ void HaClient::publish_status() {
   status_.stale = session_->stale();
   status_.attempts = session_->attempts();
   status_.calls_failed = calls_failed_;
+  snprintf(status_.last_reject, sizeof status_.last_reject, "%s", last_reject_);
 }
 
 void HaClient::run() {

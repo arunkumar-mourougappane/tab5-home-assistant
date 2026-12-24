@@ -196,6 +196,7 @@ void HaSession::on_message(const char* msg, size_t len) {
   filter["id"] = true;
   filter["success"] = true;
   filter["error"]["code"] = true;
+  filter["error"]["message"] = true;
   if (deserializeJson(doc, msg, DeserializationOption::Filter(filter))) return;
   const char* type = doc["type"] | "";
 
@@ -226,7 +227,9 @@ void HaSession::on_message(const char* msg, size_t len) {
     } else if (rid == fc_id_ && fc_id_ != 0) {
       // the forecast subscription: a refusal (an entity without forecasts) only means there is none
     } else if (rid != 0 && call_fn_) {
-      call_fn_(rid, doc["success"] | false, std::string(doc["error"]["code"] | ""));
+      std::string message = doc["error"]["message"] | "";
+      if (message.size() > 200) message.resize(200);
+      call_fn_(rid, doc["success"] | false, std::string(doc["error"]["code"] | ""), message);
     }
   } else if (!strcmp(type, "event")) {
     if (fc_id_ != 0 && (doc["id"] | 0u) == fc_id_) { apply_forecast(msg, len); return; }

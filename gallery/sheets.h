@@ -39,6 +39,10 @@ struct ThermoHooks {
 // is deleted after it closes; live_sheet_on_closed() is told.
 void thermo_live_show(lv_obj_t* root, const char* name, const ThermoHooks& hooks, bool pinned = true);
 void thermo_live_apply(const hacore::ClimateView& view);
+// Home Assistant refused a service call (not "no answer": a refusal comes back in tens of milliseconds). If an edit is waiting for
+// its echo it will never get one, so the sheet goes back to what the thermostat reports now, at once. `code` is the error code
+// Home Assistant gave; it decides the wording ("value not allowed" and "the thermostat did not take it" are different advice).
+void thermo_live_rejected(const char* code);
 // `text` is the header status (nullptr: "Connected"). While not online the controls are covered by a veil, the readings
 // show as last known, and a tap says the change was not sent.
 void thermo_live_status(const char* text, bool online);

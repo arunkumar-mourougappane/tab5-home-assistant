@@ -127,7 +127,7 @@ const std::string& active_id() { return g_profile.entities[g_active].id; }
 void send_climate(const ServiceCall& c, const char* what) {
   if (g_active < 0 || c.service.empty()) return;
   const bool queued = g_client.call_service("climate", c.service, active_id(), c.data);
-  LOGI("live", "cmd %s %s queued=%d", what, c.service.c_str(), queued);
+  LOGI("live", "cmd %s %s %s queued=%d", what, c.service.c_str(), c.data.c_str(), queued);
 }
 void send_light(const LightCall& c, const char* what) {
   if (g_active < 0 || c.service.empty()) return;
@@ -170,6 +170,26 @@ const CtlHooks kCtl = {c_cmd};
 bool is_ctl(Kind k) { return k == Kind::Humidifier || k == Kind::Fan || k == Kind::Vacuum; }
 
 // ---- state -> screen --------------------------------------------------------------------------------------------
+// What the thermostat's entity reports, for tuning the sheet to real equipment (HVAC protection delays show up here as setpoints that
+// call for heat or cool while the action stays idle): the attribute names once, then one line each time the mode, setpoints, action or
+// preset change. Values only, never the entity's id or name.
+void log_climate(const EntityState& e, const Capabilities& c, const ClimateView& v) {
+  static bool keys_said = false;
+  if (!keys_said) {
+    keys_said = true;
+    std::string keys;
+    for (JsonPairConst kv : e.attrs.as<JsonObjectConst>()) { if (!keys.empty()) keys += ","; keys += kv.key().c_str(); }
+    LOGI("climate", "attributes: %s", keys.c_str());
+  }
+  static int m = -2, lo = -2, hi = -2, act = -2, mn = -2, mx = -2;
+  static std::string raw, preset;
+  const JsonObjectConst a = e.attrs.as<JsonObjectConst>();
+  const std::string r = a["hvac_action"] | "(none)", p = a["preset_mode"] | "(none)";
+  if (v.mode == m && v.lo == lo && v.hi == hi && v.action == act && v.min_t == mn && v.max_t == mx && r == raw && p == preset) return;
+  m = v.mode; lo = v.lo; hi = v.hi; act = v.action; mn = v.min_t; mx = v.max_t; raw = r; preset = p;
+  LOGI("climate", "state=%s mode=%d lo=%d hi=%d cur=%d action=%d hvac_action=%s preset=%s fan=%d limits=%d..%d step=%g", e.state.c_str(), v.mode, v.lo, v.hi, v.cur, v.action, r.c_str(), p.c_str(), v.fan, v.min_t, v.max_t, c.temp_step);
+}
+
 // Feed the open sheet from the store. `status` is the connection as the header shows it.
 void apply_sheet(const hows::HaClient::Status& st) {
   if (g_active < 0) return;
@@ -177,7 +197,7 @@ void apply_sheet(const hows::HaClient::Status& st) {
   EntityState e;
   Capabilities c;
   if (g_client.read(pe.id, e, &c)) {
-    if (pe.kind == Kind::Climate && climate_view(c, e.attrs.as<JsonObjectConst>(), g_cview)) { g_active_caps = c; g_have_view = true; }
+    if (pe.kind == Kind::Climate && climate_view(c, e.attrs.as<JsonObjectConst>(), g_cview)) { g_active_caps = c; g_have_view = true; log_climate(e, c, g_cview); }
     if (pe.kind == Kind::Light && light_view(c, e.attrs.as<JsonObjectConst>(), g_lview)) { g_active_caps = c; g_have_view = true; }
     if (is_ctl(pe.kind) && ctl_sheet(c, g_csheet) && ctl_view(c, g_csheet, e.attrs.as<JsonObjectConst>(), g_ctlview)) { g_active_caps = c; g_have_view = true; }
     if (pe.kind == Kind::Media && media_view(c, e.attrs.as<JsonObjectConst>(), g_mview)) {
@@ -188,6 +208,8 @@ void apply_sheet(const hows::HaClient::Status& st) {
     }
   }
   if (pe.kind == Kind::Climate) {
+    static uint32_t failed_seen = 0;
+    if (st.calls_failed != failed_seen) { failed_seen = st.calls_failed; thermo_live_rejected(st.last_reject); }
     thermo_live_status(live::status_text(st), st.live);
     if (g_have_view) thermo_live_apply(g_cview);
   } else if (is_ctl(pe.kind)) {
@@ -246,7 +268,10 @@ void apply(bool force) {
   static SessionError last_err = SessionError::None;
   const hows::HaClient::Status st = g_client.status();
   const uint32_t v = g_client.version();
-  const bool status_changed = st.live != last_live || st.stale != last_stale || st.error != last_err;
+  static uint32_t last_failed = 0;
+  const bool call_failed = st.calls_failed != last_failed;   // a refused service call has to reach the open sheet even when no entity changed
+  last_failed = st.calls_failed;
+  const bool status_changed = st.live != last_live || st.stale != last_stale || st.error != last_err || call_failed;
   if (!force && v == last_version && !status_changed) return;
   last_version = v;
   if (status_changed || first) {

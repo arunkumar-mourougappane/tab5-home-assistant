@@ -579,3 +579,20 @@ Not done:
 - **Duplicates** are detected by name across integrations. A TV that exposes three players keeps the one with the most
   features and takes a room from a duplicate; whether that is the one you want to control is a UI choice not yet offered.
 - **No websocket client yet.** Registry payloads are tested from saved JSON, not fetched by the firmware.
+
+## Thermostat on a real Sensi: what the entity does (measured 2026-12-24)
+
+Four serial captures of the thermostat sheet against a Sensi through Home Assistant, which shaped three behaviours.
+
+- **HVAC protection looks like an idle thermostat.** The entity reports `hvac_action` (`idle`, `heating`, `cooling`) and no lockout attribute. After a
+  setpoint that calls for cool (room 71, cool to 70) the action stayed `idle` for 28 s; after Cool to Heat it kept reporting `cooling` for 30 s. The
+  mode and setpoint echo came back in 0.4 to 2.5 s throughout, so the 6 s hold is not the problem. `hacore::unmet_demand` names the case (the setpoints ask for
+  heat or cool and the reported action is not it) and the sheet writes **Waiting to start** in the status line after 4 s of it, for up to 5 minutes. It is an
+  inference: a thermostat's own differential looks the same, and an entity without `hvac_action` gets no label.
+- **The entity's limits depend on the mode.** `min_temp`/`max_temp` were 45 to 80 in Heat and **70 to 99 in Cool**. The dial ignored them and offered
+  68, which Home Assistant refused (`service_validation_error`, in 15 to 30 ms). `ClimateView` now carries the limits, the handle stops at them, and a drag
+  past one says "Thermostat's lowest is 70°".
+- **A refusal is not a missing echo.** A refused call is answered at once, so the sheet no longer waits out the hold: it reverts as soon as the result
+  arrives, worded by the error code. `service_validation_error` is "Thermostat won't take that value"; `home_assistant_error` is "Thermostat didn't accept
+  it. Try again". One of those was `Unable to set temperature to 70.0. Forbidden`, 1.8 s after the call, and the mode then flipped back to Heat in the next
+  state: the Sensi cloud, not a bad value. A retry has not been built; this is the case it would be for.

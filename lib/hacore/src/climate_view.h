@@ -16,9 +16,18 @@ struct ClimateView {
   int humidity = kUnknown;            // current humidity
   int action = kUnknown;              // 0 idle or off, 1 heating, 2 cooling, 3 fan, drying or other
   int fan = kUnknown;
+  int min_t = kUnknown, max_t = kUnknown;   // the lowest and highest setpoint the entity takes (its min_temp / max_temp), whole degrees inside them
   bool mode_ok[4] = {true, true, true, true};   // false for modes the entity does not list
   bool fan_ok[3] = {true, true, true};
 };
+
+// Heat (1) or cool (2) that the setpoints ask for and the thermostat's reported action is not delivering, else 0. This is what an HVAC
+// protection delay looks like from here (Sensi's A/C Protection, a compressor's minimum off time): the thermostat accepts the mode and
+// the setpoint at once and starts the equipment later, and after a mode change it can keep reporting the old action for as long.
+// Seen on a Sensi: 28 s idle with the room 1 degree past the setpoint, 30 s of "cooling" after switching to Heat. It cannot tell a
+// delay from a thermostat's own differential (a degree or two of slack before it calls), so the sheet only says "Waiting" after a few
+// seconds of it and stops after five minutes. 0 when the mode is Off, the temperatures are unknown or the action is not reported.
+int unmet_demand(const ClimateView& v);
 
 // `caps` and `attrs` come from the store (StateStore::capabilities and EntityState::attrs). False if `caps` is not a
 // climate entity. Temperatures are rounded to whole degrees: the sheet's dial has one-degree steps.

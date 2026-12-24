@@ -106,6 +106,45 @@ void test_heat_cool_listing_counts_as_auto() {
   TEST_ASSERT_TRUE(v.mode_ok[3]);
 }
 
+static V view(int mode, int lo, int hi, int cur, int action) {
+  V v;
+  v.mode = mode; v.lo = lo; v.hi = hi; v.cur = cur; v.action = action;
+  return v;
+}
+void test_entity_temperature_limits() {
+  Ent heat(kHeat);
+  V v;
+  TEST_ASSERT_TRUE(climate_view(heat.caps, heat.attrs(), v));
+  TEST_ASSERT_EQUAL_INT(45, v.min_t);
+  TEST_ASSERT_EQUAL_INT(80, v.max_t);
+  Ent odd(R"({"entity_id":"climate.t","state":"cool","attributes":{"hvac_modes":["off","cool"],"min_temp":69.5,"max_temp":80.4,"current_temperature":71,"temperature":72}})");
+  TEST_ASSERT_TRUE(climate_view(odd.caps, odd.attrs(), v));
+  TEST_ASSERT_EQUAL_INT(70, v.min_t);   // inside the limits: round the low end up
+  TEST_ASSERT_EQUAL_INT(80, v.max_t);   // and the high end down
+  Ent none(R"({"entity_id":"climate.t","state":"heat","attributes":{"hvac_modes":["off","heat"],"current_temperature":71,"temperature":72}})");
+  TEST_ASSERT_TRUE(climate_view(none.caps, none.attrs(), v));
+  TEST_ASSERT_EQUAL_INT(V::kUnknown, v.min_t);   // the entity lists no limits: the sheet keeps its own
+}
+void test_unmet_demand() {
+  TEST_ASSERT_EQUAL_INT(2, unmet_demand(view(2, V::kUnknown, 70, 71, 0)));    // Cool to 70, room 71, idle: the 28 s seen on the Sensi
+  TEST_ASSERT_EQUAL_INT(0, unmet_demand(view(2, V::kUnknown, 70, 71, 2)));    // and once cooling it is met
+  TEST_ASSERT_EQUAL_INT(1, unmet_demand(view(1, 74, V::kUnknown, 71, 2)));    // Heat to 74 while it still reports cooling: the 30 s seen
+  TEST_ASSERT_EQUAL_INT(0, unmet_demand(view(1, 74, V::kUnknown, 71, 1)));
+  TEST_ASSERT_EQUAL_INT(1, unmet_demand(view(1, 74, V::kUnknown, 71, 3)));    // fan only is not heat
+  TEST_ASSERT_EQUAL_INT(0, unmet_demand(view(1, 70, V::kUnknown, 70, 0)));    // at the setpoint: no demand
+  TEST_ASSERT_EQUAL_INT(0, unmet_demand(view(1, 70, V::kUnknown, 72, 0)));    // warmer than the heat setpoint
+  TEST_ASSERT_EQUAL_INT(0, unmet_demand(view(0, 70, 72, 60, 0)));             // Off
+  TEST_ASSERT_EQUAL_INT(0, unmet_demand(view(2, V::kUnknown, 70, 80, V::kUnknown)));   // action not reported: cannot say
+  TEST_ASSERT_EQUAL_INT(0, unmet_demand(view(2, V::kUnknown, 70, V::kUnknown, 0)));    // no room temperature
+}
+void test_unmet_demand_in_auto() {
+  TEST_ASSERT_EQUAL_INT(1, unmet_demand(view(3, 70, 74, 68, 0)));
+  TEST_ASSERT_EQUAL_INT(2, unmet_demand(view(3, 70, 74, 76, 0)));
+  TEST_ASSERT_EQUAL_INT(0, unmet_demand(view(3, 70, 74, 72, 0)));             // between the setpoints
+  TEST_ASSERT_EQUAL_INT(0, unmet_demand(view(3, 70, 74, 68, 1)));
+  TEST_ASSERT_EQUAL_INT(2, unmet_demand(view(3, 70, 74, 76, 1)));             // heating reported while it needs cooling
+}
+
 void test_not_a_climate_entity() {
   Ent e(R"({"entity_id":"light.a","state":"on","attributes":{}})");
   V v;
@@ -165,6 +204,9 @@ int main() {
   RUN_TEST(test_modes_the_entity_does_not_list_are_not_ok);
   RUN_TEST(test_heat_cool_listing_counts_as_auto);
   RUN_TEST(test_not_a_climate_entity);
+  RUN_TEST(test_entity_temperature_limits);
+  RUN_TEST(test_unmet_demand);
+  RUN_TEST(test_unmet_demand_in_auto);
   RUN_TEST(test_mode_commands);
   RUN_TEST(test_target_commands);
   RUN_TEST(test_fan_commands_use_the_entitys_spelling);

@@ -37,6 +37,10 @@ bool climate_view(const Capabilities& caps, JsonObjectConst a, ClimateView& out)
   if (caps.domain != Domain::Climate) return false;
   ClimateView v;
   v.mode = mode_of(caps.state);
+  if (caps.max_temp > caps.min_temp && caps.max_temp > 0) {   // 0 and 0 when the entity lists none
+    v.min_t = (int)std::ceil(caps.min_temp - 1e-6);
+    v.max_t = (int)std::floor(caps.max_temp + 1e-6);
+  }
   v.cur = whole(a["current_temperature"]);
   v.humidity = whole(a["current_humidity"]);
 
@@ -104,6 +108,15 @@ ServiceCall climate_cmd_fan(const Capabilities& caps, int fan) {
   ServiceCall c{"set_fan_mode", ""};
   serializeJson(d, c.data);
   return c;
+}
+
+int unmet_demand(const ClimateView& v) {
+  constexpr int U = ClimateView::kUnknown;
+  if (v.cur == U || v.action == U || v.mode <= 0) return 0;
+  int want = 0;
+  if ((v.mode == 1 || v.mode == 3) && v.lo != U && v.cur < v.lo) want = 1;
+  else if ((v.mode == 2 || v.mode == 3) && v.hi != U && v.cur > v.hi) want = 2;
+  return want != 0 && v.action != want ? want : 0;
 }
 
 }  // namespace hacore

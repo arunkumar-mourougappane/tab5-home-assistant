@@ -311,6 +311,13 @@ static lv_obj_t *t_in, *t_hum;
 static int t_act = -1;                  // live: 0 idle, 1 heating, 2 cooling, 3 other, -1 unknown. Demo derives it from the temperatures.
 static uint32_t t_hold_until = 0;       // after a local edit HA's state does not overwrite the edit until this time or its echo
 static int t_sent_mode = -1;
+// A thermostat that has been asked for heat or cool and is not delivering it (hacore::unmet_demand), and since when. Shown as "Waiting to
+// start" once it has lasted T_WAIT_AFTER_MS and until T_WAIT_UNTIL_MS: an HVAC protection delay (Sensi's A/C Protection, a compressor's
+// minimum off time) looks like this, and an idle thermostat would otherwise read as a command that did nothing.
+static int t_lim_lo = T_MIN, t_lim_hi = T_MAX;   // what the entity says it takes (its min_temp/max_temp), inside the dial's 45 to 80
+static int t_unmet = 0;
+static uint32_t t_unmet_since = 0;
+static const uint32_t T_WAIT_AFTER_MS = 4000, T_WAIT_UNTIL_MS = 300000;
 static bool t_dirty = false;            // a setpoint was changed locally and not yet sent
 static lv_timer_t* t_commit_timer = nullptr;
 static const int T_UNKNOWN = hacore::ClimateView::kUnknown;
@@ -320,6 +327,11 @@ static const int T_UNKNOWN = hacore::ClimateView::kUnknown;
 static const uint32_t T_HOLD_MS = 6000;
 static const uint32_t T_NOTE_MS = 5000;
 static bool t_online = false;           // the session is live; until then the controls are under a veil
+static bool t_waiting() {
+  if (!t_live_on || !t_online || !t_unmet) return false;
+  const uint32_t d = millis() - t_unmet_since;
+  return d >= T_WAIT_AFTER_MS && d < T_WAIT_UNTIL_MS;
+}
 static bool t_pending = false;          // an edit has been made and HA has not yet shown it
 static uint32_t t_edit_at = 0;
 static lv_obj_t* t_veil = nullptr;
@@ -346,7 +358,12 @@ static bool t_note_on() { return t_note_until && (int32_t)(t_note_until - millis
 static int t_hand() { return t_m == 3 ? t_sel : (t_m == 2 ? 1 : 0); }
 static int t_ang(int v) { return (v - T_MIN) * 270 / (T_MAX - T_MIN); }
 static void t_set(int h, int v) {
-  const hacore::Setpoints s = hacore::move_handle({t_lo, t_hi}, h == 0 ? hacore::Handle::Lo : hacore::Handle::Hi, v, T_MIN, T_MAX, t_m == 3, T_GAP);
+  if (t_live_on && (v < t_lim_lo || v > t_lim_hi) && !t_note_on()) {   // a drag past the end: say why the handle stops
+    char text[48];
+    snprintf(text, sizeof text, v < t_lim_lo ? "Thermostat's lowest is %d°" : "Thermostat's highest is %d°", v < t_lim_lo ? t_lim_lo : t_lim_hi);
+    t_note(text);
+  }
+  const hacore::Setpoints s = hacore::move_handle({t_lo, t_hi}, h == 0 ? hacore::Handle::Lo : hacore::Handle::Hi, v, t_lim_lo, t_lim_hi, t_m == 3, T_GAP);
   t_lo = s.lo;
   t_hi = s.hi;
 }
@@ -372,7 +389,7 @@ static void t_refresh() {
     ui_group_set(t_pair, t_sel, true);
   }
   static const char* const kAct[] = {"Idle", "Heating", "Cooling", "Fan"};
-  const char* act = off ? "Off" : t_live_on ? (t_act >= 0 && t_act < 4 ? kAct[t_act] : "")
+  const char* act = off ? "Off" : t_live_on ? (t_waiting() ? "Waiting to start" : t_act >= 0 && t_act < 4 ? kAct[t_act] : "")
                                            : (t_cur < t_lo && t_m != 2) ? "Heating" : (t_cur > t_hi && t_m != 1) ? "Cooling" : "Idle";
   if (t_live_on && t_cur == T_UNKNOWN) lv_label_set_text(t_now, "Waiting for data");
   else if (t_live_on && !t_online) lv_label_set_text_fmt(t_now, "Last known %d°", t_cur);
@@ -491,6 +508,8 @@ static void t_adopt(const hacore::ClimateView& v) {
 }
 // 4 times a second: end a note, and judge an edit whose time ran out without HA showing it.
 static void t_tick(lv_timer_t*) {
+  static bool was_waiting = false;
+  if (t_waiting() != was_waiting) { was_waiting = !was_waiting; t_refresh(); }   // the wait starts and ends by the clock, not by a message
   if (t_note_until && !t_note_on()) { t_note_until = 0; t_refresh(); }
   if (t_pending && t_online && (int32_t)(t_hold_until - millis()) <= 0) {
     t_pending = false;
@@ -559,7 +578,7 @@ static void thermo_setup(lv_obj_t* root) {
   static const char* tabs[2] = {"Control", "Settings"};
   // Live: one tab. The Settings rows are the demo's; the thermostat's own switches need sibling entities, not wired yet.
   g_sh = sheet_new(root, "gauge", K_CORAL, "Thermostat", tabs, t_live_on ? 1 : 2, nullptr);
-  t_m = t_start_auto ? 3 : 1; t_lo = 72; t_hi = 74; t_sel = 0; t_cur = t_live_on ? T_UNKNOWN : 73; t_act = -1; t_hold_until = 0; t_sent_mode = -1; t_dirty = false;
+  t_m = t_start_auto ? 3 : 1; t_lo = 72; t_hi = 74; t_sel = 0; t_cur = t_live_on ? T_UNKNOWN : 73; t_act = -1; t_unmet = 0; t_unmet_since = 0; t_lim_lo = T_MIN; t_lim_hi = T_MAX; t_hold_until = 0; t_sent_mode = -1; t_dirty = false;
   t_pending = false; t_online = false; t_have_last = false; t_note_until = 0; t_veil = nullptr; t_tick_timer = nullptr; t_commit_timer = nullptr;
   lv_obj_t* p = g_sh->panes[0];
   t_band = t_arc_make(p, false);
@@ -738,6 +757,18 @@ int thermo_live_status_width(const char* text) {
   return w;
 }
 
+void thermo_live_rejected(const char* code) {
+  if (!g_sh || !t_live_on || !t_pending) return;
+  t_pending = false;
+  t_hold_until = 0;
+  t_dirty = false;
+  if (t_have_last) t_adopt(t_last);
+  LOGI("sheet", "edit refused (%s) after %u ms: showing what the thermostat reports", code, (unsigned)(millis() - t_edit_at));
+  t_note(!strcmp(code, "service_validation_error") ? "Thermostat won't take that value"
+         : !strcmp(code, "home_assistant_error")   ? "Thermostat didn't accept it. Try again"
+                                                   : "Home Assistant refused that change");
+}
+
 void thermo_live_apply(const hacore::ClimateView& v) {
   if (!g_sh || !t_live_on) return;
   using hacore::ClimateView;
@@ -746,6 +777,17 @@ void thermo_live_apply(const hacore::ClimateView& v) {
   const bool holding = (int32_t)(t_hold_until - millis()) > 0;
   t_cur = v.cur;
   t_act = v.action == ClimateView::kUnknown ? -1 : v.action;
+  {
+    const int lo = v.min_t == ClimateView::kUnknown ? T_MIN : LV_CLAMP(T_MIN, v.min_t, T_MAX);
+    const int hi = v.max_t == ClimateView::kUnknown ? T_MAX : LV_CLAMP(T_MIN, v.max_t, T_MAX);
+    if (hi >= lo && (lo != t_lim_lo || hi != t_lim_hi)) { t_lim_lo = lo; t_lim_hi = hi; LOGI("sheet", "setpoint limits %d to %d", lo, hi); }
+  }
+  const int unmet = hacore::unmet_demand(v);
+  if (unmet != t_unmet) {
+    t_unmet = unmet;
+    t_unmet_since = unmet ? millis() : 0;
+    LOGI("sheet", "unmet demand: %s", unmet == 1 ? "heat" : unmet == 2 ? "cool" : "none");
+  }
   if (v.humidity != ClimateView::kUnknown) lv_label_set_text_fmt(t_hum, "%d%%", v.humidity); else lv_label_set_text(t_hum, "--");
   if (v.cur != ClimateView::kUnknown) lv_label_set_text_fmt(t_in, "%d°F", v.cur); else lv_label_set_text(t_in, "--");
   for (int i = 0; i < 4; i++) ui_group_enable(t_mode, i, v.mode_ok[i]);

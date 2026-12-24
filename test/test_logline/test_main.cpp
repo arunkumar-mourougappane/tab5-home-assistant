@@ -67,6 +67,15 @@ static void test_percent_in_an_argument_is_not_a_format() {
   TEST_ASSERT_NOT_NULL(strstr(b, "100%s done"));
 }
 
+static void test_entity_ids_are_redacted() {
+  TEST_ASSERT_EQUAL_STRING("Provided temperature 69.0 is not valid. Accepted range is 45 to 80",
+                           hacore::redact_entity_ids("Provided temperature 69.0 is not valid. Accepted range is 45 to 80").c_str());
+  TEST_ASSERT_EQUAL_STRING("Entity climate.* does not support light.*.", hacore::redact_entity_ids("Entity climate.sensi_hall does not support light.desk_1.").c_str());
+  TEST_ASSERT_EQUAL_STRING("xclimate.a stays", hacore::redact_entity_ids("xclimate.a stays").c_str());   // not at a word start
+  TEST_ASSERT_EQUAL_STRING("climate. alone", hacore::redact_entity_ids("climate. alone").c_str());       // no object
+  TEST_ASSERT_EQUAL_STRING("", hacore::redact_entity_ids("").c_str());
+}
+
 static void test_level_filter() {
   TEST_ASSERT_TRUE(hacore::log_enabled('E', 1));
   TEST_ASSERT_FALSE(hacore::log_enabled('W', 1));
@@ -86,5 +95,6 @@ int main() {
   RUN_TEST(test_header_alone_overflows_a_tiny_buffer);
   RUN_TEST(test_percent_in_an_argument_is_not_a_format);
   RUN_TEST(test_level_filter);
+  RUN_TEST(test_entity_ids_are_redacted);
   return UNITY_END();
 }

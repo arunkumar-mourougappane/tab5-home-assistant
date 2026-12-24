@@ -38,6 +38,7 @@ class HaClient {
     bool stale = false;          // not live, but earlier states are still held
     uint32_t attempts = 0;       // failed connection attempts since the last live
     uint32_t calls_failed = 0;   // service calls HA rejected since begin()
+    char last_reject[48] = {};   // the error code of the latest one ("service_validation_error", "home_assistant_error", ...), never its message
   };
 
   ~HaClient() { stop(); }
@@ -93,6 +94,7 @@ class HaClient {
   std::deque<Call> calls_;
   Status status_;
   uint32_t calls_failed_ = 0;
+  char last_reject_[48] = {};
 };
 
 }  // namespace hows

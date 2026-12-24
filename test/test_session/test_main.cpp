@@ -398,7 +398,7 @@ void test_call_service_refused_when_it_cannot_be_sent() {
 void test_call_results_are_reported() {
   Rig r;
   std::vector<std::string> got;
-  r.s.on_call_result([&](uint32_t id, bool ok, const std::string& code) { got.push_back(std::to_string(id) + (ok ? ":ok" : ":" + code)); });
+  r.s.on_call_result([&](uint32_t id, bool ok, const std::string& code, const std::string& message) { got.push_back(std::to_string(id) + (ok ? ":ok" : ":" + code + ":" + message)); });
   go_live(r);
   r.s.call_service("light", "turn_on", "light.a");
   r.s.call_service("light", "turn_on", "light.zzz");
@@ -406,7 +406,7 @@ void test_call_results_are_reported() {
   r.msg(R"({"id":3,"type":"result","success":false,"error":{"code":"not_found","message":"Service not found."}})");
   TEST_ASSERT_EQUAL(2, (int)got.size());
   TEST_ASSERT_EQUAL_STRING("2:ok", got[0].c_str());
-  TEST_ASSERT_EQUAL_STRING("3:not_found", got[1].c_str());
+  TEST_ASSERT_EQUAL_STRING("3:not_found:Service not found.", got[1].c_str());
   TEST_ASSERT_EQUAL(SessionState::Live, r.s.state());     // a failed call does not drop the connection
 }
 
@@ -443,7 +443,7 @@ void test_forecast_without_low_and_refused_subscription() {
   Rig q;
   int results = 0;
   q.s.set_forecast("weather.home");
-  q.s.on_call_result([&](uint32_t, bool, const std::string&) { results++; });
+  q.s.on_call_result([&](uint32_t, bool, const std::string&, const std::string&) { results++; });
   go_live(q);
   q.msg(R"({"id":2,"type":"result","success":false,"error":{"code":"not_supported","message":"no"}})");
   TEST_ASSERT_EQUAL(SessionState::Live, q.s.state());
