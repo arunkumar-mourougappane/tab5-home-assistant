@@ -1,0 +1,55 @@
+// Serial logging with a level, the uptime and a tag:   LOGI("live", "storage mounted=%d", ok);
+//   -> [    12.345][I][live] storage mounted=1
+// A thin layer over Serial.printf, not ESP_LOGx/log_x/printf: those send each character on its own through the USB port
+// (about 2 to 8 ms a line here) while one write of the finished line costs about 35 us. Measured in docs/design/06-performance.md.
+// The line is formatted once and sent in a single write, so lines from two tasks do not mix. Never put a token or a device's
+// name in a message. The camera and screen dumps are binary and keep using Serial.write directly.
+#pragma once
+#include <Arduino.h>
+#include <esp_timer.h>
+
+#include <cstdarg>
+#include <cstdlib>
+
+#include "logline.h"
+
+namespace applog {
+
+// Call instead of Serial.begin. A 4 KB ring takes a burst of lines that the default 256 bytes drop, and a timeout of 0 means a
+// full ring or a port nobody has open never stalls the calling task.
+inline void begin(unsigned long baud = 115200) {
+  Serial.setTxBufferSize(4096);  // before begin(): it creates the ring
+  Serial.begin(baud);
+  Serial.setTxTimeoutMs(0);
+}
+
+inline void write(char level, const char* tag, const char* fmt, ...) __attribute__((format(printf, 3, 4)));
+inline void write(char level, const char* tag, const char* fmt, ...) {
+  const uint64_t ms = static_cast<uint64_t>(esp_timer_get_time()) / 1000;
+  char small[200];
+  va_list ap;
+  va_start(ap, fmt);
+  const int need = hacore::format_log_line(small, sizeof small, ms, level, tag, fmt, ap);
+  va_end(ap);
+  if (need < 0) return;
+  if (static_cast<size_t>(need) < sizeof small) {
+    Serial.write(reinterpret_cast<const uint8_t*>(small), static_cast<size_t>(need));
+    return;
+  }
+  char* big = static_cast<char*>(std::malloc(static_cast<size_t>(need) + 1));
+  if (!big) {  // no memory for a long line: send what fits, cut
+    Serial.write(reinterpret_cast<const uint8_t*>(small), sizeof small - 1);
+    return;
+  }
+  va_start(ap, fmt);
+  hacore::format_log_line(big, static_cast<size_t>(need) + 1, ms, level, tag, fmt, ap);
+  va_end(ap);
+  Serial.write(reinterpret_cast<const uint8_t*>(big), static_cast<size_t>(need));
+  std::free(big);
+}
+
+}  // namespace applog
+
+#define LOGI(tag, ...) ::applog::write('I', tag, __VA_ARGS__)
+#define LOGW(tag, ...) ::applog::write('W', tag, __VA_ARGS__)
+#define LOGE(tag, ...) ::applog::write('E', tag, __VA_ARGS__)

@@ -1,0 +1,80 @@
+// The layout of a serial log line. Pure formatting: no device.
+#include <unity.h>
+
+#include <cstring>
+#include <string>
+
+#include "logline.h"
+
+void setUp() {}
+void tearDown() {}
+
+static int fmt(char* buf, size_t cap, uint64_t ms, char lv, const char* tag, const char* f, ...) {
+  va_list ap;
+  va_start(ap, f);
+  const int n = hacore::format_log_line(buf, cap, ms, lv, tag, f, ap);
+  va_end(ap);
+  return n;
+}
+
+static void test_layout() {
+  char b[128];
+  const int n = fmt(b, sizeof b, 12345, 'I', "live", "storage mounted=%d load=%d", 1, 0);
+  TEST_ASSERT_EQUAL_STRING("[    12.345][I][live] storage mounted=1 load=0\n", b);
+  TEST_ASSERT_EQUAL_INT((int)strlen(b), n);
+}
+
+static void test_milliseconds_are_padded() {
+  char b[64];
+  fmt(b, sizeof b, 3007, 'W', "boot", "x");
+  TEST_ASSERT_EQUAL_STRING("[     3.007][W][boot] x\n", b);
+}
+
+static void test_wide_uptime_widens_not_wraps() {
+  char b[64];
+  fmt(b, sizeof b, 1234567890ULL, 'E', "t", "x");  // about 14 days
+  TEST_ASSERT_EQUAL_STRING("[1234567.890][E][t] x\n", b);
+}
+
+static void test_return_value_is_the_length_needed() {
+  char small[16];
+  const std::string long_text(100, 'a');
+  const int n = fmt(small, sizeof small, 0, 'I', "t", "%s", long_text.c_str());
+  char big[256];
+  const int m = fmt(big, sizeof big, 0, 'I', "t", "%s", long_text.c_str());
+  TEST_ASSERT_EQUAL_INT(m, n);
+  TEST_ASSERT_EQUAL_INT((int)strlen(big), m);
+  TEST_ASSERT_TRUE(n >= (int)sizeof small);
+}
+
+static void test_cut_line_is_terminated_and_ends_the_line() {
+  char b[24];
+  fmt(b, sizeof b, 0, 'I', "t", "%s", "0123456789012345678901234567890");
+  TEST_ASSERT_EQUAL_INT((int)sizeof b - 1, (int)strlen(b));
+  TEST_ASSERT_EQUAL_CHAR('\n', b[sizeof b - 2]);
+}
+
+static void test_header_alone_overflows_a_tiny_buffer() {
+  char b[8];
+  const int n = fmt(b, sizeof b, 0, 'I', "tag", "hello");
+  TEST_ASSERT_TRUE(n >= (int)sizeof b);
+  TEST_ASSERT_EQUAL_INT((int)sizeof b - 1, (int)strlen(b));
+}
+
+static void test_percent_in_an_argument_is_not_a_format() {
+  char b[64];
+  fmt(b, sizeof b, 0, 'I', "t", "%s", "100%s done");
+  TEST_ASSERT_NOT_NULL(strstr(b, "100%s done"));
+}
+
+int main() {
+  UNITY_BEGIN();
+  RUN_TEST(test_layout);
+  RUN_TEST(test_milliseconds_are_padded);
+  RUN_TEST(test_wide_uptime_widens_not_wraps);
+  RUN_TEST(test_return_value_is_the_length_needed);
+  RUN_TEST(test_cut_line_is_terminated_and_ends_the_line);
+  RUN_TEST(test_header_alone_overflows_a_tiny_buffer);
+  RUN_TEST(test_percent_in_an_argument_is_not_a_format);
+  return UNITY_END();
+}

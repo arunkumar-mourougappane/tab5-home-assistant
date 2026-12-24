@@ -263,3 +263,41 @@ PERF_FLAGS="-DSTRIP_ROWS=36 -DLVGL_PSRAM -DJSON_PSRAM -DNEW_PSRAM -DTASK_PSRAM -
 Read the `[perf]` and `[prof]` lines on the serial port (115200). `PERF_FLAGS` must be set (it may be empty); the flags that are
 not in it are off. The Home Assistant connection has to come up for the run to start, so a board whose network is stuck prints
 no `[perf]` lines at all (a power cycle fixed that once).
+
+## 9. Serial logging (measured 2026-12-24)
+
+The firmware logs through `LOGI/LOGW/LOGE(tag, ...)` in `include/applog.h`, a thin layer over `Serial.write`. It adds the uptime and a level
+(`[    12.345][I][live] storage mounted=1`), formats the line once and sends it in one write. `ESP_LOGx`, `log_x` and `printf` were measured and
+rejected. The Tab5 build's `Serial` is the USB-Serial-JTAG port (`HWCDC`), and those three paths send each character on its own, with a USB flush per character.
+
+Cost of one 55-character line, in the calling task (a throwaway benchmark on the panel, 100 to 400 lines per method):
+
+| Path | Per line |
+|---|---|
+| format only (`snprintf`) | 12 us |
+| `Serial.printf` / the `LOGx` macros | 34 us (worst 49 us with a second task logging, no lines lost or mixed) |
+| `printf`, `esp_rom_printf` | 2.0 to 2.1 ms |
+| `ESP_LOGI`, `log_i` | 7.2 to 8.0 ms |
+
+The last two are CPU-bound and do not depend on the host. One `ESP_LOGI` on the UI task would take half of a 16 ms frame. Lines from IDF components
+(`E (53719) ISP_CCM`) use the slow path too and are not routed through the macros.
+
+Blocking, `Serial.write` with the default 256-byte ring:
+
+| Situation | Timeout 100 ms (the core's default) | Timeout 0 |
+|---|---|---|
+| USB attached, port not open | one stall of 2.0 s (20 waits of 100 ms), as the source predicts | no wait; the line is lost |
+| Host reading, one line at a time | fine | fine |
+| Host reading, 100 lines of 60 bytes in a burst | none lost | 6 lost |
+| Host reading, 30 lines of 200 bytes in a burst | none lost | 20 lost |
+| Host open but not reading, 1 MB in 1 KB writes | up to 2.0 s per write | every write dropped |
+
+With a 4096-byte ring the same bursts lose 1 and 6 lines at timeout 0, and none at 20 ms or 100 ms. With the host stopped, a 4 KB ring and a 20 ms
+timeout still stall a write that finds the ring full by 0.4 s (51 times in 20 s), so a small non-zero timeout only moves the cost.
+
+What the firmware does (`applog::begin()`): a 4096-byte ring, set before `Serial.begin`, and a timeout of 0, so no task ever waits on the port. The price
+is that a burst larger than the ring is cut, and a write larger than the free space is dropped whole: the binary dumps (`screen_dump.h`, the camera
+test) keep their own timeout and use `Serial.write` directly.
+
+Not measured: the frame rate of the scan screen with logging on, bursts of IDF-component logs, and a panel with no USB host attached at all. The first row of
+the stopped-host bulk run (256-byte ring, timeout 100) accepted all 1024 writes, which contradicts the earlier stopped-host run; it is not relied on.
