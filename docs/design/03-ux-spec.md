@@ -96,7 +96,7 @@ A room card has two tap zones, as in Google Home:
 ### Settings sheet layout (2026-12-23)
 
 Three tabs shown as symbols only, centred in the header: a screen (Display), network bars (Setup), an "i" in a circle (About). Each is 108 x 64 px.
-Without text they rely on the sheet's subtitle ("Changes are saved at once", "About this panel"); a screen reader gets no label from them, which is open.
+Without text, the subtitle names the open tab: "Display · saved as you change", "Setup · devices and Wi-Fi", "About · this panel". The panel has no screen reader.
 
 Grid used by all three tabs (pixels, sheet top at y 96):
 

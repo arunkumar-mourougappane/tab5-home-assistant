@@ -746,7 +746,11 @@ void settings_destroy(void*) {
 }
 void settings_closed(Sheet*) { lv_async_call(settings_destroy, nullptr); }
 // The subtitle says what the tab does: the first two keep what is changed, About only shows.
-void settings_tab_changed(int i) { if (g_set) sheet_sub(g_set, i == 2 ? "About this panel" : "Changes are saved at once"); }
+// The tabs are symbols only, so the subtitle is what names the tab (and the first thing a Display tab user needs to know: changes apply at once).
+void settings_tab_changed(int i) {
+  static const char* const names[3] = {"Display · saved as you change", "Setup · devices and Wi-Fi", "About · this panel"};
+  if (g_set && i >= 0 && i < 3) sheet_sub(g_set, names[i]);
+}
 void settings_changed() { if (g_shk.changed) g_shk.changed(g_sv); }
 void start_cb(int idx, bool, void*) { g_sv.start_clock = idx == 1; settings_changed(); }
 void motion_cb(int idx, bool, void*) { g_sv.reduced_motion = idx == 1; home_set_motion(g_sv.reduced_motion); settings_changed(); }
@@ -1160,7 +1164,7 @@ void home_open_settings(const HomeSettings& now, const SettingsHooks& hooks) {
   g_set->on_closed = settings_closed;
   lv_obj_add_flag(g_set->status, LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_flag(g_set->dot, LV_OBJ_FLAG_HIDDEN);
-  sheet_sub(g_set, "Changes are saved at once");
+  settings_tab_changed(0);
   lv_obj_t* p = g_set->panes[0];
 
   ui_label(p, "Show at start", &tab5_inter_b_32, K_DIM, 32, 12);
