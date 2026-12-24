@@ -339,6 +339,11 @@ static lv_timer_t* t_commit_timer = nullptr;
 // Real echoes took 0.4 to 2.5 s on a Sensi (a refusal 1.8 s); this is four times the slowest, because reverting just before a slow
 // echo reads as a failure and then jumps. The echo time is logged ("[sheet] echo") to tune it.
 static const uint32_t T_HOLD_MS = 10000;
+// The thermostat's own hold is longer. A Sensi answers "accepted" at once and its cloud then reports the OLD state until the thermostat
+// itself has taken the change: seen 2026-12-24, Cool to Heat then 76: Heat echoed in 0.4 s, 6 s later the state flipped back to Cool 71, and
+// the furnace started 33 s after the setpoint with the state matching again. A 10 s hold reverted to Cool and said "did not apply" 22 s
+// before it did. A refusal does not wait for this: HA reports it at once (thermo_live_rejected).
+static const uint32_t T_HOLD_THERMO_MS = 60000;
 static const uint32_t T_NOTE_MS = 5000;
 static bool t_online = false;           // the session is live; until then the controls are under a veil
 static bool t_waiting() {
@@ -358,7 +363,7 @@ static void t_refresh();
 static void t_edit() {
   if (!t_pending) t_edit_at = millis();
   t_pending = true;
-  t_hold_until = millis() + T_HOLD_MS;
+  t_hold_until = millis() + T_HOLD_THERMO_MS;
 }
 // A line in the sub-title position, in coral, for a few seconds: what happened to the user's last action.
 static void t_note(const char* text) {
@@ -1046,7 +1051,7 @@ void thermo_live_simulate(int what) {
 
 #ifdef THERMO_SELFTEST
 // ---- the thermostat sheet driven by a script: fake states in, recording hooks out. Nothing reaches Home Assistant or a thermostat. ----
-// Runs in real time (about 40 s, the 10 s hold is part of it) with the sheet on screen, so the animations run too.
+// Runs in real time (about 2 minutes: the 60 s hold is part of it) with the sheet on screen, so the animations run too.
 static struct { int n_mode, n_sp, n_fan; int mode[8]; int sp[8][3]; } T_rec;
 static void tr_mode(int m) { if (T_rec.n_mode < 8) T_rec.mode[T_rec.n_mode] = m; T_rec.n_mode++; }
 static void tr_sp(int m, int lo, int hi) { if (T_rec.n_sp < 8) { T_rec.sp[T_rec.n_sp][0] = m; T_rec.sp[T_rec.n_sp][1] = lo; T_rec.sp[T_rec.n_sp][2] = hi; } T_rec.n_sp++; }
@@ -1139,15 +1144,36 @@ int thermo_live_selftest() {
   thermo_live_apply(tr_view(3, 70, 74, 70, 0, 45, 99));
   ck(t_lo == 70 && t_hi == 74, "an unsent edit gives way to the thermostat's numbers");
 
-  // 8. An edit the thermostat never shows reverts after the 10 s hold, with a note.
+  // 7b. What a Sensi did on 2026-12-24: Heat echoes at once, then the cloud flips back to the old state while the thermostat takes the change,
+  // and the state matches the edit again 30 s later. The sheet must keep showing the edit, say nothing failed, and settle when it matches.
+  t_mode_cb(1, true, nullptr);
+  thermo_live_apply(tr_view(1, 74, hacore::ClimateView::kUnknown, 70, 0, 45, 85));
+  tr_pump(300);
+  t_step_by(1);
+  t_step_by(1);
+  tr_pump(1000);
+  ck(T_rec.n_sp > 0 && T_rec.sp[(T_rec.n_sp - 1) % 8][0] == 1 && T_rec.sp[(T_rec.n_sp - 1) % 8][1] == 76, "Heat 76 went out");
+  thermo_live_apply(tr_view(2, hacore::ClimateView::kUnknown, 71, 70, 0, 65, 99));   // the stale state
+  tr_pump(500);
+  ck(t_pending && !strcmp(tr_val(), "76°") && !strcmp(tr_sub(), "Setting. Waiting for the thermostat"), "a flip back to the old mode does not undo the edit");
+  tr_pump(20000);
+  ck(t_pending && !t_note_on(), "20 s on it is still waiting, with no failure note");
+  thermo_live_apply(tr_view(1, 76, hacore::ClimateView::kUnknown, 70, 1, 45, 85));
+  tr_pump(400);
+  ck(!t_pending && !t_note_on() && !strncmp(tr_sub(), "Heating", 7), "the thermostat's late answer settles it as Heating");
+  t_mode_cb(3, true, nullptr);
+  thermo_live_apply(tr_view(3, 70, 74, 70, 0, 45, 99));
+  tr_pump(400);
+
+  // 8. An edit the thermostat never shows reverts after the 60 s hold, with a note.
   const int sp1 = T_rec.n_sp;
   const uint32_t t0 = millis();
   t_step_by(1);
   tr_pump(1000);
   ck(T_rec.n_sp == sp1 + 1 && T_rec.sp[(sp1) % 8][0] == 3 && T_rec.sp[sp1 % 8][1] == 71, "the Auto edit went out as 71 to 74");
-  while (t_pending && millis() - t0 < 14000) tr_pump(100);
+  while (t_pending && millis() - t0 < 64000) tr_pump(100);
   const uint32_t held = millis() - t0;
-  ck(held > 9500 && held < 11500, "the hold lasts about 10 s");
+  ck(held > 59500 && held < 61500, "the hold lasts about 60 s");
   ck(!t_pending && t_lo == 70 && !strcmp(tr_sub(), "Thermostat did not apply that change"), "it reverts and says so");
   LOGI("check", "thermostat live: unanswered edit reverted after %u ms", (unsigned)held);
   tr_pump(5500);

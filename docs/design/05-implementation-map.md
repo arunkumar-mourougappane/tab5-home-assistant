@@ -608,12 +608,15 @@ Replaces the 6 s hold and the per-mode limits above where they differ. Rules in 
 - **Mode first.** Heat and Cool are separate setpoints on a Sensi, and `set_temperature` writes the mode the integration currently knows. So a mode change goes out alone,
   the dial locks and shows the mode's name instead of a number ("Switching to Heat"), and the setpoint can only be edited once the thermostat has reported the mode and its
   limits. No number is shown that the thermostat has not reported (the dial reads "--°" until the first state).
-- **Hold 10 s** (was 6 s): echoes took 0.4 to 2.5 s; the longer hold costs nothing when the echo comes. An unanswered edit goes back to what the thermostat reports with "Thermostat did not apply that change".
+- **Hold 60 s for the thermostat** (6 s, then 10 s; the lamp, media and control sheets keep 10 s). A Sensi's early echo is not the thermostat's. On 2026-12-24, Cool to Heat then 76: Heat echoed in 0.4 s,
+  the setpoint was sent 5 s later, 2 s after that the state flipped back to Cool 71 (idle), the 10 s hold ran out and the sheet said "Thermostat did not apply that change", and 33 s after the setpoint
+  the furnace started and the state read Heat 76, heating. The integration answers "accepted" once the cloud has the command and the cloud reports the old state until the thermostat has taken it.
+  While the hold runs a state that does not match the edit is ignored (the sheet says "Setting. Waiting for the thermostat"); a refusal still reverts at once. After 60 s without a match the sheet goes back to what the thermostat reports with the note.
 - **Stale action.** An action that cannot be true of the mode (cooling while in Heat) reads Idle (`hacore::shown_action`).
 - **Motion** (off with Reduced motion except the ring, which stays on, still): handle glide 220 ms, colour fade 200 ms, a 1.3 s ring on the handle while the command is unanswered, a 240 ms pop on the answer,
   the number at 62% while pending. The words carry the meaning, not the motion: "Setting. Not sent yet", "Setting. Waiting for the thermostat", "Switching to Cool. Waiting for the thermostat".
-- **Test without touching the HVAC.** `env:thermo_selftest` (`pio run -e thermo_selftest -t upload`) runs `thermo_live_selftest()` once at boot, about 40 s: fake states in, recording hooks out, no Wi-Fi.
+- **Test without touching the HVAC.** `env:thermo_selftest` (`pio run -e thermo_selftest -t upload`) runs `thermo_live_selftest()` once at boot, about 2 minutes: fake states in, recording hooks out, no Wi-Fi.
   It checks no number before a report, a tap not sent at once, one setpoint after 0.7 s, the echo settling it, the 85 cap and its note, the mode going out alone with no setpoint until its echo,
-  Heat's 65 to 80 scale, a stale action reading Idle, Auto's learned ranges and 2° gap, the 10 s revert (10.9 s measured), an immediate revert on a refusal, Off locking the dial, the ring with Reduced
+  Heat's 65 to 80 scale, a stale action reading Idle, Auto's learned ranges and 2° gap, the Sensi flip-back (a stale state mid-hold changes nothing and no note appears, then the late match settles it), the 60 s revert, an immediate revert on a refusal, Off locking the dial, the ring with Reduced
   motion, and the sheet closing. `THERMO SELFTEST PASS` on the serial port. It found one fault: the header did not say "Not sent yet" until the 0.7 s commit.
 - **Not measured:** touch on the new dial by a finger on the real panel, and the frame time of the glide (about 3 frames at 220 ms; the sheet's full redraw is 34 ms).
