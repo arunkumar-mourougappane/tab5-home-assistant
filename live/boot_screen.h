@@ -49,7 +49,7 @@ inline constexpr uint32_t kBg = 0x030A10, kCyan = 0x5CE1FF, kText = 0xD6F3FB, kD
 enum class Row { Display, Storage, Settings, Radio, Wifi, HomeAssistant, Profile, Devices, Count };
 enum class State { Hidden, Working, Ok, Failed, Warn, Skipped, Waiting };
 enum class Card { WifiDown, HaDown, TokenRefused };
-enum class Action { TryNow, SetUp };
+enum class Action { TryNow, SetUp, Scan };
 
 inline constexpr int kRows = (int)Row::Count;
 inline constexpr const char* const* kWords = brand::kWords;   // names live in include/branding.h
@@ -532,9 +532,9 @@ inline Action wait_card(Card kind, const std::string& name_in, bool (*done_now)(
       break;
     case Card::TokenRefused:
       title = "Home Assistant refused the token";
-      body = "That token was deleted or replaced. Create a new long-lived token in your profile, then choose Set up again. Your layout is kept.";
-      note = "Takes about two minutes";
-      b1 = "Set up again";
+      body = "That token was deleted or replaced. Scan a new one with the camera, or choose Set up again. Your layout is kept.";
+      note = "Create the token in your Home Assistant profile first.";
+      b1 = "Scan new token"; b2 = "Set up again";
       retry_ms = 0;
       break;
   }
@@ -550,7 +550,7 @@ inline Action wait_card(Card kind, const std::string& name_in, bool (*done_now)(
     const auto tl = wrap(title, tw, &fonts::DejaVu24);
     const auto bl = wrap(body, tw, &fonts::DejaVu24);
     const auto nl = wrap(note, tw, &fonts::DejaVu24);
-    const int h = 26 + (int)tl.size() * 31 + 10 + (int)bl.size() * 31 + (retry_ms ? 44 : 6) + (kBtnH + 6) + (int)nl.size() * 31 + 23;
+    const int h = 26 + (int)tl.size() * 31 + 10 + (int)bl.size() * 31 + (retry_ms ? 44 : 6) + (kBtnH + 6) + (kind == Card::TokenRefused ? kBtnH + 12 : 0) + (int)nl.size() * 31 + 23;
     const int y = std::max(104, 360 - h / 2 - 20);
     d.fillRect(x, y, w, h, kCard);
     text_bg = kCard;
@@ -580,19 +580,20 @@ inline Action wait_card(Card kind, const std::string& name_in, bool (*done_now)(
     g.nbtn = 0;
     int bx = x + pad;
     const std::string labels[2] = {b1, b2};
+    const bool stacked = kind == Card::TokenRefused;   // two buttons of this length do not fit side by side in the card
     for (int i = 0; i < 2; i++) {
       if (labels[i].empty()) continue;
       d.setFont(&fonts::DejaVu24);
-      const int bw = d.textWidth(labels[i].c_str()) + 36;
-      const bool primary = (kind == Card::TokenRefused) || i == 0;
+      const int bw = stacked ? tw : d.textWidth(labels[i].c_str()) + 36;
+      const bool primary = i == 0;
       d.fillRect(bx, cy, bw, kBtnH, primary ? kCyan : kCard);
       if (!primary) d.drawRect(bx, cy, bw, kBtnH, kBtnEdge);
       d.setTextDatum(lgfx::middle_center);
       d.setTextColor(primary ? kBtnInk : kBtnText, primary ? kCyan : kCard);
       d.drawString(labels[i].c_str(), bx + bw / 2, cy + kBtnH / 2);
       d.setTextDatum(lgfx::top_left);
-      g.btn[g.nbtn++] = {bx, cy, bw, kBtnH, (kind == Card::TokenRefused || i == 1) ? Action::SetUp : Action::TryNow};
-      bx += bw + 12;
+      g.btn[g.nbtn++] = {bx, cy, bw, kBtnH, stacked ? (i == 0 ? Action::Scan : Action::SetUp) : (i == 1 ? Action::SetUp : Action::TryNow)};
+      if (stacked && i == 0) cy += kBtnH + 12; else bx += bw + 12;
     }
     cy += kBtnH + 14;
     for (const std::string& l : nl) { text(x + pad, cy, l.c_str(), &fonts::DejaVu24, kMuted); cy += 31; }

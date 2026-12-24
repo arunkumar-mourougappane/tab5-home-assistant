@@ -22,6 +22,8 @@
 #include "ambient.h"
 #include "banner.h"
 #include "boot_screen.h"
+#include "ReadBarcode.h"   // used by scan_token.h; named here as well because the library finder does not follow includes through live/*.h
+#include "scan_token.h"
 #include "branding.h"
 #include "build_info.h"
 #include "clock.h"
@@ -48,6 +50,7 @@
 #include "device_config.h"
 #include "sheets.h"
 #include "tile_view.h"
+#include "token.h"
 #include "visibility.h"
 #include "weather_view.h"
 #include "../gallery/ui.h"   // not "ui.h": -Iinclude holds the old dashboard's ui.h
@@ -755,6 +758,52 @@ bool boot_join_wifi() {
   return true;
 }
 
+// "Scan new token" on the refused-token card: reads the QR code Home Assistant shows for a new token, asks Home Assistant to accept it, saves
+// only the token (Wi-Fi, address and layout stay) and restarts. It never returns: the camera takes over the internal I2C bus (no touch afterwards)
+// and the camera driver cannot be shut down, so every way out is a restart, after the outcome has been on the screen long enough to read.
+[[noreturn]] void scan_new_token(const hacore::HaUrl& u, bool parsed) {
+  using namespace live;
+  auto leave = [](uint32_t ms) { delay(ms); WiFi.setAutoReconnect(false); ESP.restart(); };
+  boot::end();   // the start-up screen's animation stops; the scan screens draw on their own
+  if (!scan::intro()) leave(0);   // "Back": touch still works up to here; the restart brings the start-up card back
+  std::string token;
+  using scan::Icon;
+  switch (scan::run(token, 45000)) {
+    case scan::Outcome::Cancelled:
+      leave(0);
+    case scan::Outcome::NoCamera:
+      scan::show(boot::kBad, Icon::X, "The camera didn't start.", "Restart is automatic. Try again, or choose Set up again.", "FTTT", 6000);
+      leave(0);
+    case scan::Outcome::TimedOut:
+      scan::show(boot::kWarn, Icon::Bang, "No code read in 45 seconds.", "Try again, or choose Set up again.", "FTTT", 6000);
+      leave(0);
+    case scan::Outcome::Token:
+      break;
+  }
+  scan::show(boot::kCyan, Icon::Spin, "Checking with Home Assistant", "The token is tried before it is saved.", "DDAT", 0);
+  hacore::Registry reg;
+  hows::FetchResult r;
+  if (parsed) r = hows::fetch_registries(u, token, reg, nullptr, false, [] { boot::pump(); scan::spin(); });
+  else r.error = hacore::HaTestError::Unreachable;
+  Serial.printf("[scan] home assistant: error=%d step=%d %u ms\n", (int)r.error, r.failed_step, (unsigned)r.ms);
+  if (r.error == hacore::HaTestError::BadToken) {
+    scan::show(boot::kBad, Icon::X, "Home Assistant refused this token.", "Create a new long-lived token and scan it.", "DDFT", 8000);
+    leave(0);
+  }
+  if (r.error != hacore::HaTestError::None) {
+    scan::show(boot::kWarn, Icon::Bang, "No answer from Home Assistant.", "The token wasn't saved. Check it's running, then try again.", "DDFT", 8000);
+    leave(0);
+  }
+  const hacore::TokenSave saved = hacore::replace_token(g_store, token);
+  Serial.printf("[scan] save: %d\n", (int)saved);
+  if (saved == hacore::TokenSave::Ok) {
+    scan::show(boot::kOk, Icon::Check, "Token saved. Restarting.", "Your layout, Wi-Fi and address are kept.", "DDDD", 3000);
+    leave(0);
+  }
+  scan::show(boot::kBad, Icon::X, "Couldn't save the token.", saved == hacore::TokenSave::SaveFailed ? "The old one is still there. Try again." : "The saved settings can't take it. Choose Set up again.", "DDDF", 8000);
+  leave(0);
+}
+
 // Signs in to Home Assistant (nothing more is read here). Blocks until it answers, or returns false when the person chose "Set up again".
 bool boot_check_ha() {
   using namespace live::boot;
@@ -777,8 +826,11 @@ bool boot_check_ha() {
     if (r.error == HaTestError::BadToken) {
       set(Row::HomeAssistant, State::Failed, "REFUSED");
       status("TOKEN REFUSED", kBad, "NEEDS A NEW TOKEN");
-      wait_card(Card::TokenRefused, name);   // the only way on is the setup
-      return false;
+#ifdef SCAN_AUTOSTART   // debug: go straight to the scan screen, as if "Scan new token" had been touched
+      scan_new_token(u, parsed);
+#endif
+      if (wait_card(Card::TokenRefused, name) == Action::Scan) scan_new_token(u, parsed);   // never returns
+      return false;   // Set up again
     }
     set(Row::HomeAssistant, State::Failed, "NO ANSWER");
     status("HOME ASSISTANT: NO ANSWER", kWarn, "TRYING AGAIN");
