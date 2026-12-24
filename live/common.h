@@ -15,6 +15,7 @@
 #endif
 #include "url.h"
 #include "ws_client.h"
+#include "applog.h"
 
 namespace live {
 
@@ -57,12 +58,12 @@ inline bool find_entity(std::string& id, bool (*pick)(const hacore::Capabilities
       step = DONE;
     }
   });
-  Serial.printf("[live] connecting: wifi %d heap internal %u KB largest %u KB\n", (int)WiFi.status(), (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
-                (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
-  if (!ws.connect(tcp, u.host.c_str(), u.port, "/api/websocket")) { Serial.printf("[live] connect failed: %s\n", ws.last_error()); return false; }
+  LOGI("live", "connecting: wifi %d heap internal %u KB largest %u KB", (int)WiFi.status(), (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+       (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
+  if (!ws.connect(tcp, u.host.c_str(), u.port, "/api/websocket")) { LOGE("live", "connect failed: %s", ws.last_error()); return false; }
   const uint32_t t0 = millis();
   while (step != DONE && ws.connected() && millis() - t0 < 15000) { ws.poll(); delay(2); }
-  Serial.printf("[live] get_states step %d after %u ms, connected %d, err '%s', found %d\n", (int)step, (unsigned)(millis() - t0), ws.connected(), ws.last_error(), found);
+  LOGI("live", "get_states step %d after %u ms, connected %d, err '%s', found %d", (int)step, (unsigned)(millis() - t0), ws.connected(), ws.last_error(), found);
   ws.close();
   tcp.stop();
   return found;
@@ -74,8 +75,8 @@ inline bool wifi_up(uint32_t timeout_ms = 30000) {
   WiFi.setAutoReconnect(true);
   WiFi.begin(creds().ssid.c_str(), creds().pass.empty() ? nullptr : creds().pass.c_str());
   while (WiFi.status() != WL_CONNECTED && millis() - t0 < timeout_ms) delay(100);
-  if (WiFi.status() != WL_CONNECTED) { Serial.println("[live] wifi did not connect in 30 s; the client will keep trying"); return false; }
-  Serial.printf("[live] wifi up in %u ms\n", (unsigned)(millis() - t0));
+  if (WiFi.status() != WL_CONNECTED) { LOGW("live", "wifi did not connect in 30 s; the client will keep trying"); return false; }
+  LOGI("live", "wifi up in %u ms", (unsigned)(millis() - t0));
   return true;
 }
 

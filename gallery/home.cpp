@@ -10,6 +10,7 @@
 #include "egg.h"
 #include "ui.h"
 #include "visibility.h"
+#include "applog.h"
 
 namespace {
 
@@ -492,7 +493,7 @@ std::vector<Step> plan_tiles(int card) {
     for (int i = 0; i < (int)g_profile.entities.size(); i++) {
       const hacore::ProfileEntity& e = g_profile.entities[i];
       if (e.room != rid || section_of(e) != sec) continue;
-      if (tiles >= kMaxTiles) { Serial.printf("[home] room has more than %d tiles; the rest are not shown\n", kMaxTiles); break; }
+      if (tiles >= kMaxTiles) { LOGI("home", "room has more than %d tiles; the rest are not shown", kMaxTiles); break; }
       if (!header) { header = true; out.push_back({-1 - sec, tiles == 0}); }   // -1, -2, -3: the section's header
       out.push_back({i, false});
       tiles++;
@@ -600,7 +601,7 @@ void build_finish() {
     lv_area_t a, g;
     lv_obj_get_coords(g_tiles[0].box, &a);
     lv_obj_get_coords(grid, &g);
-    Serial.printf("[home] room %d: %u tiles; grid y %d..%d, first tile x %d y %d..%d\n", card, (unsigned)g_tiles.size(), (int)g.y1, (int)g.y2, (int)a.x1, (int)a.y1, (int)a.y2);
+    LOGI("home", "room %d: %u tiles; grid y %d..%d, first tile x %d y %d..%d", card, (unsigned)g_tiles.size(), (int)g.y1, (int)g.y2, (int)a.x1, (int)a.y1, (int)a.y2);
   }
 }
 void build_tick(lv_timer_t*) {
@@ -982,7 +983,7 @@ void devices_build() {
   g_dev_save = ui_button(p, 948, 424, 300, 80, "Save and restart", "check", true, K_SKY, dev_save_cb, nullptr);
   lv_obj_set_style_radius(g_dev_save, 16, 0);
   devices_note(nullptr);
-  Serial.printf("[home] devices tab built: %u rows, %d objects, %u ms\n", (unsigned)g_dev_rows.size(), ui_count(p), (unsigned)(millis() - t0));
+  LOGI("home", "devices tab built: %u rows, %d objects, %u ms", (unsigned)g_dev_rows.size(), ui_count(p), (unsigned)(millis() - t0));
 }
 void erase_go_cb(lv_event_t*) {
   if (!g_shk.erase || g_shk.erase()) return;   // on success the panel restarts and never gets here
@@ -1099,7 +1100,7 @@ void ribbon_update() {
 
 void home_note(const char* text) {
   if (!g_note) return;
-  Serial.printf("[home] note: %s\n", text);
+  LOGI("home", "note: %s", text);
   if (g_modal) {
     lv_obj_set_style_text_color(g_modal->sub, K_CORAL, 0);
     sheet_sub(g_modal, "%s", text);
@@ -1204,9 +1205,11 @@ void home_show(lv_obj_t* root, const hacore::Profile& profile, const HomeHooks& 
     lv_obj_set_height(grid, 720 - kGridY - 80);
     pager_make(root, 1176, 720 - 76, grid);
   }
-  Serial.printf("[home] %u rooms:", (unsigned)g_cards.size());
-  for (const Card& c : g_cards) Serial.printf(" %d", c.count);
-  Serial.println();
+  {
+    std::string counts;
+    for (const Card& c : g_cards) counts += " " + std::to_string(c.count);
+    LOGI("home", "%u rooms:%s", (unsigned)g_cards.size(), counts.c_str());
+  }
 
   // Shown while not online: dims the cards. Navigation still works. (The room modal carries its own.)
   g_veil = make_veil(root, 0, kGridY, 1280, 720 - kGridY, K_BG);
@@ -1234,7 +1237,7 @@ void home_toggle_room(int card) {
     if (!sts[k].available || sts[k].on == target) continue;   // offline ones are left alone, the ones already right are not touched
     if (g_hk.power(ids[k], target)) sent++; else failed++;
   }
-  Serial.printf("[home] room switch: %d sent, %d failed, %s\n", sent, failed, target ? "on" : "off");
+  LOGI("home", "room switch: %d sent, %d failed, %s", sent, failed, target ? "on" : "off");
   if (failed) home_note(sent ? "Some devices did not switch" : "Not sent: try again");
 }
 

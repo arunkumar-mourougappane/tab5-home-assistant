@@ -6,6 +6,7 @@
 #include <string>
 
 #include "ui.h"
+#include "applog.h"
 
 // -DCLOCK_CACHE=1 or 2: the big time label is drawn once per minute into an image (1: opaque RGB565 on the clock's black, 2: an
 // A8 alpha mask in the text colour) and the image is what the screen draws afterwards. 0 draws the label every time.
@@ -40,7 +41,7 @@ void cache_time(bool has_text) {
   lv_obj_set_pos(g_timg, lv_obj_get_x(g_time), lv_obj_get_y(g_time));
   lv_obj_remove_flag(g_timg, LV_OBJ_FLAG_HIDDEN);
   lv_obj_set_style_text_opa(g_time, LV_OPA_TRANSP, 0);   // the label keeps its size and place, and draws nothing
-  Serial.printf("[clock] time cached as %s: %d x %d, %u KB\n", CLOCK_CACHE == 1 ? "RGB565" : "A8", (int)g_tsnap->header.w, (int)g_tsnap->header.h, (unsigned)(g_tsnap->data_size / 1024));
+  LOGI("clock", "time cached as %s: %d x %d, %u KB", CLOCK_CACHE == 1 ? "RGB565" : "A8", (int)g_tsnap->header.w, (int)g_tsnap->header.h, (unsigned)(g_tsnap->data_size / 1024));
 }
 #endif
 

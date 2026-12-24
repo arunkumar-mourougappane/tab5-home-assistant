@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "lv_prof.h"
+#include "applog.h"
 
 namespace {
 struct Entry { const char* tag; uint32_t count; uint64_t self_us, incl_us; };
@@ -57,12 +58,12 @@ extern "C" void prof_dump(const char* title, int frames) {
   }
   uint64_t total = 0;
   for (int i = 0; i < n; i++) total += m[i].self_us;
-  Serial.printf("[prof] %s: %.1f ms per frame in instrumented functions (%d frames)\n", title, total / 1000.0 / frames, frames);
+  LOGI("prof", "%s: %.1f ms per frame in instrumented functions (%d frames)", title, total / 1000.0 / frames, frames);
   for (int shown = 0; shown < 14; shown++) {
     int best = -1;
     for (int i = 0; i < n; i++) if (m[i].count && (best < 0 || m[i].self_us > m[best].self_us)) best = i;
     if (best < 0 || m[best].self_us < 300) break;
-    Serial.printf("[prof]   %-34s self %6.2f ms  incl %6.2f ms  calls %5.0f\n", m[best].tag, m[best].self_us / 1000.0 / frames, m[best].incl_us / 1000.0 / frames, (double)m[best].count / frames);
+    LOGI("prof", "  %-34s self %6.2f ms  incl %6.2f ms  calls %5.0f", m[best].tag, m[best].self_us / 1000.0 / frames, m[best].incl_us / 1000.0 / frames, (double)m[best].count / frames);
     m[best].count = 0;
   }
 }

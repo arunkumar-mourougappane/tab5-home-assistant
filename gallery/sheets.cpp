@@ -10,6 +10,7 @@
 #include "lv_port.h"
 #include "scenes.h"
 #include "ui.h"
+#include "applog.h"
 
 // ---- scene plumbing -------------------------------------------------------------------------------------
 // One sheet at a time. The driver timer ticks every 150 ms and calls the sheet's step function with the tick
@@ -46,9 +47,9 @@ static int tri(int n, int period, int lo, int hi) {  // triangle wave, a finger 
 
 static void log_phase(const char* phase, uint32_t ms) {
   FrameStats& s = lv_port_stats();
-  Serial.printf("[sheet] %-12s %-6s %4u ms  fps=%5.1f  refresh avg=%6.2f max=%6.2f ms  area avg=%2u%%\n", g_name, phase, (unsigned)ms,
-                ms ? s.frames * 1000.0f / ms : 0, s.frames ? s.refresh_us / 1000.0f / s.frames : 0, s.max_refresh_us / 1000.0f,
-                s.frames ? (unsigned)(s.pixels / s.frames * 100ULL / (1280 * 720)) : 0);
+  LOGI("sheet", "%-12s %-6s %4u ms  fps=%5.1f  refresh avg=%6.2f max=%6.2f ms  area avg=%2u%%", g_name, phase, (unsigned)ms,
+       ms ? s.frames * 1000.0f / ms : 0, s.frames ? s.refresh_us / 1000.0f / s.frames : 0, s.max_refresh_us / 1000.0f,
+       s.frames ? (unsigned)(s.pixels / s.frames * 100ULL / (1280 * 720)) : 0);
 }
 
 static void driver(lv_timer_t* t) {
@@ -84,14 +85,14 @@ static void run_sheet(lv_obj_t* root, const char* name, void (*setup)(lv_obj_t*)
   setup(root);
   const uint32_t us = micros() - t0;
   const size_t hi1 = heap_caps_get_free_size(MALLOC_CAP_INTERNAL), hp1 = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
-  Serial.printf("[sheet] %-12s build %6u us  objects=%d  heap internal %+d B  psram %+d B\n", name, (unsigned)us, ui_count(root),
-                (int)hi1 - (int)hi0, (int)hp1 - (int)hp0);
+  LOGI("sheet", "%-12s build %6u us  objects=%d  heap internal %+d B  psram %+d B", name, (unsigned)us, ui_count(root),
+       (int)hi1 - (int)hi0, (int)hp1 - (int)hp0);
   // touch-target audit: every clickable object, including hidden tabs, must be at least UI_MIN_TOUCH px both ways
   const int small = ui_audit(g_sh->sheet, UI_MIN_TOUCH, [](lv_obj_t* o, int w, int h) {
-    Serial.printf("[a11y] %s: touch target %dx%d px at (%d,%d) is under %d px\n", g_name, w, h, (int)lv_obj_get_style_x(o, LV_PART_MAIN),
-                  (int)lv_obj_get_style_y(o, LV_PART_MAIN), UI_MIN_TOUCH);
+    LOGI("a11y", "%s: touch target %dx%d px at (%d,%d) is under %d px", g_name, w, h, (int)lv_obj_get_style_x(o, LV_PART_MAIN),
+         (int)lv_obj_get_style_y(o, LV_PART_MAIN), UI_MIN_TOUCH);
   });
-  Serial.printf("[a11y] %s: %s (%d targets under %d px)\n", g_name, small ? "FAIL" : "PASS", small, UI_MIN_TOUCH);
+  LOGI("a11y", "%s: %s (%d targets under %d px)", g_name, small ? "FAIL" : "PASS", small, UI_MIN_TOUCH);
   sheet_open(g_sh);
   ui_open_mode = 1;   // back to the default (static scrim + 220 ms slide) after a variant scene
   g_step = step;
@@ -337,7 +338,7 @@ static void t_edit() {
 static void t_note(const char* text) {
   snprintf(t_note_text, sizeof t_note_text, "%s", text);
   t_note_until = millis() + T_NOTE_MS;
-  Serial.printf("[sheet] note: %s\n", t_note_text);
+  LOGI("sheet", "note: %s", t_note_text);
   t_refresh();
 }
 static bool t_note_on() { return t_note_until && (int32_t)(t_note_until - millis()) > 0; }
@@ -404,13 +405,13 @@ int sheets_selftest() {
   for (const C& c : cases) {
     t_m = c.mode; t_lo = c.lo; t_hi = c.hi;
     t_set(c.which, c.v);
-    if (t_lo != c.expect_lo || t_hi != c.expect_hi) { f++; Serial.printf("[check] FAIL thermostat %s: got %d/%d want %d/%d\n", c.what, t_lo, t_hi, c.expect_lo, c.expect_hi); }
+    if (t_lo != c.expect_lo || t_hi != c.expect_hi) { f++; LOGE("check", "FAIL thermostat %s: got %d/%d want %d/%d", c.what, t_lo, t_hi, c.expect_lo, c.expect_hi); }
   }
   t_lo = 72; t_hi = 76;
   const int near[][2] = {{60, 0}, {73, 0}, {75, 1}, {74, 0}, {80, 1}};
-  for (auto& n : near) if (t_nearest(n[0]) != n[1]) { f++; Serial.printf("[check] FAIL thermostat nearest handle for %d: got %d want %d\n", n[0], t_nearest(n[0]), n[1]); }
+  for (auto& n : near) if (t_nearest(n[0]) != n[1]) { f++; LOGE("check", "FAIL thermostat nearest handle for %d: got %d want %d", n[0], t_nearest(n[0]), n[1]); }
   t_m = sm; t_lo = sl; t_hi = sh;
-  Serial.printf("[check] %s thermostat setpoint rules (gap %d, range %d to %d, nearest handle)\n", f ? "FAIL" : "PASS", T_GAP, T_MIN, T_MAX);
+  LOGI("check", "%s thermostat setpoint rules (gap %d, range %d to %d, nearest handle)", f ? "FAIL" : "PASS", T_GAP, T_MIN, T_MAX);
   return f;
 }
 
@@ -494,7 +495,7 @@ static void t_tick(lv_timer_t*) {
   if (t_pending && t_online && (int32_t)(t_hold_until - millis()) <= 0) {
     t_pending = false;
     if (t_have_last && !t_matches(t_last)) {
-      Serial.printf("[sheet] edit not applied after %u ms: showing what the thermostat reports\n", (unsigned)(millis() - t_edit_at));
+      LOGI("sheet", "edit not applied after %u ms: showing what the thermostat reports", (unsigned)(millis() - t_edit_at));
       t_adopt(t_last);
       t_note("Thermostat did not apply that change");
       t_refresh();
@@ -753,7 +754,7 @@ void thermo_live_apply(const hacore::ClimateView& v) {
   // Does what HA reports match what the user just set? Then its echo has arrived and the hold can end.
   const bool echo = t_matches(v);
   if (holding && t_pending && echo) {
-    Serial.printf("[sheet] echo after %u ms\n", (unsigned)(millis() - t_edit_at));
+    LOGI("sheet", "echo after %u ms", (unsigned)(millis() - t_edit_at));
     t_hold_until = 0;
     t_pending = false;
   }
@@ -782,7 +783,7 @@ static bool lc_note_on(const LiveCore& c) { return c.note_until && (int32_t)(c.n
 static void lc_note(LiveCore& c, const char* text) {
   snprintf(c.note, sizeof c.note, "%s", text);
   c.note_until = millis() + T_NOTE_MS;
-  Serial.printf("[sheet] note: %s\n", c.note);
+  LOGI("sheet", "note: %s", c.note);
   if (c.refresh) c.refresh();
 }
 static void lc_edit(LiveCore& c, int kind, uint32_t hold_ms) {
@@ -797,7 +798,7 @@ static void lc_tick(lv_timer_t* t) {
   if (c.pending && c.online && (int32_t)(c.hold_until - millis()) <= 0) {
     c.pending = false;
     if (c.have_last && c.last_ok() && !c.matches(c.kind)) {
-      Serial.printf("[sheet] edit not applied after %u ms: showing what the device reports\n", (unsigned)(millis() - c.edit_at));
+      LOGI("sheet", "edit not applied after %u ms: showing what the device reports", (unsigned)(millis() - c.edit_at));
       c.adopt();
       lc_note(c, c.verdict);
     }
@@ -838,7 +839,7 @@ static void lc_applied(LiveCore& c, bool available) {
   const bool holding = (int32_t)(c.hold_until - millis()) > 0;
   const bool echo = available && c.matches(c.kind);
   if (holding && c.pending && echo) {
-    Serial.printf("[sheet] echo after %u ms\n", (unsigned)(millis() - c.edit_at));
+    LOGI("sheet", "echo after %u ms", (unsigned)(millis() - c.edit_at));
     c.hold_until = 0;
     c.pending = false;
   }

@@ -12,6 +12,7 @@
 #include "setup_mode.h"
 #ifdef SETUP_DEV_JOIN
 #include "secrets.h"
+#include "applog.h"
 #endif
 
 namespace {
@@ -20,18 +21,18 @@ hacore::PrefixStorage g_store(g_fs, "t.");
 }  // namespace
 
 void setup() {
-  Serial.begin(115200);
+  applog::begin();
   auto cfg = M5.config();
   M5.begin(cfg);
   delay(1000);
   M5.Display.setRotation(1);
-  if (!g_fs.begin()) Serial.println("[setup] the flash file system did not mount: nothing can be saved");
+  if (!g_fs.begin()) LOGW("setup", "the flash file system did not mount: nothing can be saved");
   if (!live::setup_mode::begin(g_store)) return;
 #ifdef SETUP_DEV_JOIN
   WiFi.begin(WIFI_SSID_VALUE, WIFI_PASS_VALUE);
   const uint32_t t0 = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - t0 < 20000) delay(100);
-  Serial.printf("[setup] dev join: status %d, address %s\n", (int)WiFi.status(), WiFi.localIP().toString().c_str());
+  LOGI("setup", "dev join: status %d, address %s", (int)WiFi.status(), WiFi.localIP().toString().c_str());
 #endif
 }
 

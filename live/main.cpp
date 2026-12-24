@@ -21,6 +21,7 @@
 #include "secrets.h"
 #include "sheets.h"
 #include "common.h"
+#include "applog.h"
 
 using namespace hacore;
 
@@ -35,15 +36,15 @@ lv_obj_t* g_root = nullptr;
 void send(const ServiceCall& c, const char* what) {
   if (c.service.empty()) return;
   const bool ok = g_client.call_service("climate", c.service, g_entity, c.data);
-  Serial.printf("[live] cmd %s %s queued=%d\n", what, c.service.c_str(), ok);
+  LOGI("live", "cmd %s %s queued=%d", what, c.service.c_str(), ok);
 }
 bool g_dry = false;   // selftest: log the call and send nothing
-void hook_mode(int m) { if (g_dry) Serial.printf("[live] (dry) mode %d\n", m); else send(climate_cmd_mode(g_caps, m), "mode"); }
+void hook_mode(int m) { if (g_dry) LOGI("live", "(dry) mode %d", m); else send(climate_cmd_mode(g_caps, m), "mode"); }
 void hook_setpoint(int m, int lo, int hi) {
-  Serial.printf("[live] setpoint mode %d lo %d hi %d%s\n", m, lo, hi, g_dry ? " (dry, not sent)" : "");
+  LOGI("live", "setpoint mode %d lo %d hi %d%s", m, lo, hi, g_dry ? " (dry, not sent)" : "");
   if (!g_dry) send(climate_cmd_target(m, lo, hi), "target");
 }
-void hook_fan(int f) { if (g_dry) Serial.printf("[live] (dry) fan %d\n", f); else send(climate_cmd_fan(g_caps, f), "fan"); }
+void hook_fan(int f) { if (g_dry) LOGI("live", "(dry) fan %d", f); else send(climate_cmd_fan(g_caps, f), "fan"); }
 const ThermoHooks kHooks = {hook_mode, hook_setpoint, hook_fan};
 
 // ---- state -> sheet -------------------------------------------------------------------------------------------
@@ -68,8 +69,8 @@ void apply(bool force) {
   }
   thermo_live_status(live::status_text(st), st.live);
   if (g_have_view) thermo_live_apply(g_view);
-  Serial.printf("[live] apply live=%d stale=%d mode=%d lo=%d hi=%d cur=%d hum=%d action=%d fan=%d\n", st.live, st.stale, g_view.mode, g_view.lo, g_view.hi, g_view.cur,
-                g_view.humidity, g_view.action, g_view.fan);
+  LOGI("live", "apply live=%d stale=%d mode=%d lo=%d hi=%d cur=%d hum=%d action=%d fan=%d", st.live, st.stale, g_view.mode, g_view.lo, g_view.hi, g_view.cur,
+       g_view.humidity, g_view.action, g_view.fan);
 }
 
 #ifdef LIVE_SELFTEST
@@ -84,16 +85,16 @@ void selftest() {
   if (!live) { if (stage < 3) live_since = 0; return; }
   if (!live_since) live_since = millis();
   if (stage == 0 && millis() - live_since > 12000 && g_have_view) {
-    Serial.println("[live] selftest: no-op calls with the current values");
+    LOGI("live", "selftest: no-op calls with the current values");
     if (g_view.mode >= 0) hook_mode(g_view.mode);
     if (g_view.mode >= 0 && g_view.lo != ClimateView::kUnknown) hook_setpoint(g_view.mode, g_view.lo, g_view.hi);
     if (g_view.fan >= 0) hook_fan(g_view.fan);
     stage = 1;
   }
   if (stage == 1 && millis() - live_since > 17000) {
-    Serial.printf("[live] selftest: after 5 s calls_failed=%u live=%d\n", (unsigned)g_client.status().calls_failed, g_client.status().live);
+    LOGI("live", "selftest: after 5 s calls_failed=%u live=%d", (unsigned)g_client.status().calls_failed, g_client.status().live);
     // An edit that is never sent (dry): after the hold the sheet must go back to what the thermostat reports and say so.
-    Serial.println("[live] selftest: edit with nothing sent: expect '[sheet] edit not applied' in about 6 s");
+    LOGI("live", "selftest: edit with nothing sent: expect '[sheet] edit not applied' in about 6 s");
     g_dry = true;
     thermo_live_simulate(1);
     stage = 2;
@@ -102,7 +103,7 @@ void selftest() {
   if (stage == 2 && millis() - live_since > 10000) {
     g_dry = false;
     thermo_live_simulate(2);   // a tap on an unavailable chip
-    Serial.println("[live] selftest: Wi-Fi off for 10 s: expect Reconnecting…, veil, then a note on a tap");
+    LOGI("live", "selftest: Wi-Fi off for 10 s: expect Reconnecting…, veil, then a note on a tap");
     WiFi.disconnect(false);
     off_at = millis();
     stage = 3;
@@ -113,10 +114,9 @@ void selftest() {
 }  // namespace
 
 void setup() {
-  Serial.begin(115200);
-  Serial.setTxTimeoutMs(0);
+  applog::begin();
   delay(1500);
-  Serial.println("\n[live] boot");
+  LOGI("live", "boot");
   auto cfg = M5.config();
   M5.begin(cfg);
   M5.Display.setRotation(1);
@@ -136,21 +136,21 @@ void setup() {
   // Without a connection there is no entity to show yet; retry until HA answers. (Provisioning will store the id.)
   uint32_t tries = 0;
   while (!live::find_entity(g_entity, [](const Capabilities& c) { return c.domain == Domain::Climate; })) {
-    Serial.printf("[live] no climate entity yet (try %u)\n", (unsigned)++tries);
+    LOGI("live", "no climate entity yet (try %u)", (unsigned)++tries);
     delay(2000);
     if (tries >= 5) break;
   }
-  if (g_entity.empty()) { Serial.println("[live] FAIL no climate entity found"); return; }
-  Serial.println("[live] found a climate entity");
+  if (g_entity.empty()) { LOGE("live", "FAIL no climate entity found"); return; }
+  LOGI("live", "found a climate entity");
 
   const bool ok = g_client.begin(HA_URL, HA_TOKEN, {g_entity});
-  Serial.printf("[live] client begin: %s\n", ok ? "ok" : "FAIL");
+  LOGI("live", "client begin: %s", ok ? "ok" : "FAIL");
   thermo_live_show(g_root, "Thermostat", kHooks);
   // Each header status must fit its 260 px label; log the widths so a clipped string shows up here.
   for (const char* t : {"Connected", "Connecting…", "Reconnecting…", "No Wi-Fi", "Sign-in rejected"})
-    Serial.printf("[live] status width %3d px (max 270): %s\n", thermo_live_status_width(t), t);
+    LOGI("live", "status width %3d px (max 270): %s", thermo_live_status_width(t), t);
   apply(true);
-  Serial.printf("[live] internal heap %u KB free\n", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+  LOGI("live", "internal heap %u KB free", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
 }
 
 void loop() {

@@ -17,6 +17,7 @@
 #include "setup_flow.h"
 #include "qr_decoder.h"
 #include "setup_page.h"
+#include "applog.h"
 
 namespace hows {
 
@@ -69,7 +70,7 @@ struct SetupServer::Impl {
     int left = 0;
     const LoginResult r = auth->login(pin, millis(), cookie, &left);
     if (r == LoginResult::Ok) web.sendHeader("Set-Cookie", session_cookie_header(cookie, auth->seconds_left(millis())).c_str());
-    Serial.printf("[lan] %8u ms  sign-in: %s\n", (unsigned)millis(), r == LoginResult::Ok ? "ok" : r == LoginResult::Wrong ? "wrong PIN" : r == LoginResult::TooMany ? "too many wrong PINs, service off" : "service off");
+    LOGI("lan", "%8u ms  sign-in: %s", (unsigned)millis(), r == LoginResult::Ok ? "ok" : r == LoginResult::Wrong ? "wrong PIN" : r == LoginResult::TooMany ? "too many wrong PINs, service off" : "service off");
     json(login_status(r), login_body(r, left));
   }
 
@@ -81,7 +82,7 @@ struct SetupServer::Impl {
     const int n = WiFi.scanNetworks();
     for (int i = 0; i < n; i++) scan.push_back({WiFi.SSID(i).c_str(), (int)WiFi.RSSI(i), WiFi.encryptionType(i) != WIFI_AUTH_OPEN});
     WiFi.scanDelete();
-    Serial.printf("[setup] scan: %d networks\n", n);
+    LOGI("setup", "scan: %d networks", n);
   }
 
   bool body(std::string& out) {
@@ -131,7 +132,7 @@ struct SetupServer::Impl {
     WiFi.begin(join_ssid.c_str(), join_pass.empty() ? nullptr : join_pass.c_str());
     join_ssid.clear();
     join_pass.clear();
-    Serial.printf("[setup] %8u ms  wifi: joining\n", (unsigned)millis());
+    LOGI("setup", "%8u ms  wifi: joining", (unsigned)millis());
   }
 
   void on_ha_post() {
@@ -197,7 +198,7 @@ struct SetupServer::Impl {
     Profile p;
     if (!q.keep) p = make_profile(reg, cands, q, "", weather);
     const CommitResult c = !store ? CommitResult::ConfigFailed : q.keep ? apply_keep(*store, verified) : apply_commit(*store, verified, p, q.base_generation);
-    Serial.printf("[setup] %8u ms  commit: %s%s, %u devices\n", (unsigned)millis(), c == CommitResult::Ok ? "saved" : commit_code(c), q.keep ? " (layout kept)" : "", (unsigned)p.entities.size());
+    LOGI("setup", "%8u ms  commit: %s%s, %u devices", (unsigned)millis(), c == CommitResult::Ok ? "saved" : commit_code(c), q.keep ? " (layout kept)" : "", (unsigned)p.entities.size());
     if (c != CommitResult::Ok) return json(c == CommitResult::Stale || c == CommitResult::ProfileTooNew || c == CommitResult::NoProfile ? 409 : 500, std::string("{\"ok\":false,\"error\":\"") + commit_code(c) + "\"}");
     forget_verified();
     committed_at = millis() | 1;
@@ -206,8 +207,8 @@ struct SetupServer::Impl {
 
   void dispatch() {
     const std::string path = web.uri().c_str();
-    Serial.printf("[setup] %8u ms  %s %s\n", (unsigned)millis(), web.method() == HTTP_GET ? "GET" : web.method() == HTTP_POST ? "POST" : "OTHER", path.c_str());
-    if (path == "/" && web.hasHeader("User-Agent")) Serial.printf("[setup]              browser: %.100s\n", web.header("User-Agent").c_str());
+    LOGI("setup", "%8u ms  %s %s", (unsigned)millis(), web.method() == HTTP_GET ? "GET" : web.method() == HTTP_POST ? "POST" : "OTHER", path.c_str());
+    if (path == "/" && web.hasHeader("User-Agent")) LOGI("setup", "             browser: %.100s", web.header("User-Agent").c_str());
     const std::string method = web.method() == HTTP_GET ? "GET" : web.method() == HTTP_POST ? "POST" : web.method() == HTTP_HEAD ? "HEAD" : "OTHER";
     const Route rt = route(method, path);
     if (lan && needs_session(rt) && !signed_in()) return json(401, "{\"error\":\"login\"}");
@@ -254,7 +255,7 @@ struct SetupServer::Impl {
       case Route::ApiLogin: on_login(); break;
       case Route::ApiPortalRelease:
         released = true;
-        Serial.printf("[setup] %8u ms  portal released: connectivity checks now answer online\n", (unsigned)millis());
+        LOGI("setup", "%8u ms  portal released: connectivity checks now answer online", (unsigned)millis());
         json(200, "{\"released\":true}");
         break;
       case Route::ProbeApple:
@@ -291,7 +292,7 @@ bool SetupServer::begin(const std::string& ssid, const std::string& password, ha
   pass_ = password;
   WiFi.mode(WIFI_AP_STA);
   if (!WiFi.softAP(ssid.c_str(), password.c_str())) {
-    Serial.println("[setup] the access point did not start");
+    LOGW("setup", "the access point did not start");
     end();
     return false;
   }
@@ -299,9 +300,9 @@ bool SetupServer::begin(const std::string& ssid, const std::string& password, ha
   p->ev = WiFi.onEvent([p](arduino_event_id_t id, arduino_event_info_t info) {
     if (id == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) p->reason = info.wifi_sta_disconnected.reason;
     else if (id == ARDUINO_EVENT_WIFI_STA_GOT_IP) p->got_ip = true;
-    else if (id == ARDUINO_EVENT_WIFI_AP_STACONNECTED) Serial.printf("[setup] %8u ms  a phone joined the access point\n", (unsigned)millis());
+    else if (id == ARDUINO_EVENT_WIFI_AP_STACONNECTED) LOGI("setup", "%8u ms  a phone joined the access point", (unsigned)millis());
     else if (id == ARDUINO_EVENT_WIFI_AP_STADISCONNECTED)
-      Serial.printf("[setup] %8u ms  a phone left the access point (reason %d)\n", (unsigned)millis(), (int)info.wifi_ap_stadisconnected.reason);
+      LOGI("setup", "%8u ms  a phone left the access point (reason %d)", (unsigned)millis(), (int)info.wifi_ap_stadisconnected.reason);
   });
   p->dns.setErrorReplyCode(DNSReplyCode::NoError);
   p->dns.start(53, "*", WiFi.softAPIP());
@@ -321,7 +322,7 @@ bool SetupServer::begin(const std::string& ssid, const std::string& password, ha
   p->web.collectHeaders(kHeaders, 2);
   p->web.begin();
   p->do_scan();
-  Serial.printf("[setup] access point up, %d KB internal free\n", (int)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+  LOGI("setup", "access point up, %d KB internal free", (int)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
   return true;
 }
 
@@ -348,7 +349,7 @@ bool SetupServer::begin_lan(hacore::Storage& store, const hacore::DeviceConfig& 
   for (char& c : suffix) c = (char)tolower((unsigned char)c);
   p->mdns_host = std::string(brand::kHostPrefix) + suffix;
   if (MDNS.begin(p->mdns_host.c_str())) MDNS.addService("http", "tcp", 80);
-  Serial.printf("[lan] up, %d KB internal free\n", (int)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+  LOGI("lan", "up, %d KB internal free", (int)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
   return true;
 }
 
@@ -367,7 +368,7 @@ void SetupServer::poll() {
   const int r = p_->reason.exchange(-1);
   if (r >= 0) {
     p_->join.on_disconnect(r);
-    Serial.printf("[setup] wifi: disconnect reason %d -> %s\n", r, join_state_code(p_->join.state()));
+    LOGI("setup", "wifi: disconnect reason %d -> %s", r, join_state_code(p_->join.state()));
   }
   if (p_->got_ip.exchange(false)) {
     const bool ours = p_->join.state() == JoinState::Joining && !p_->pending_ssid.empty();   // not a join made outside the page
@@ -377,11 +378,11 @@ void SetupServer::poll() {
       p_->verified.wifi_pass = p_->pending_pass;
       p_->wifi_verified = true;
     }
-    Serial.printf("[setup] %8u ms  wifi: joined, signal %d dBm, channel %d\n", (unsigned)millis(), (int)WiFi.RSSI(), (int)WiFi.channel());
+    LOGI("setup", "%8u ms  wifi: joined, signal %d dBm, channel %d", (unsigned)millis(), (int)WiFi.RSSI(), (int)WiFi.channel());
   }
   const JoinState before = p_->join.state();
   p_->join.tick(millis());
-  if (before == JoinState::Joining && p_->join.state() == JoinState::Timeout) Serial.println("[setup] wifi: timed out");
+  if (before == JoinState::Joining && p_->join.state() == JoinState::Timeout) LOGW("setup", "wifi: timed out");
   if (p_->join.finished() && p_->join.state() != JoinState::Ok && WiFi.status() != WL_CONNECTED) WiFi.disconnect(false);   // stop retrying
 }
 

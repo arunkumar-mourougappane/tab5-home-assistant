@@ -7,6 +7,7 @@
 
 #include "tab5_fonts.h"
 #include "tab5_icons.h"
+#include "applog.h"
 
 // ---- design tokens (docs/design/03-ux-spec.md) -------------------------------------------------
 #define C_BG      lv_color_hex(0x0D1017)
@@ -687,15 +688,15 @@ int run_asset_checks() {
     int missing = 0;
     for (uint32_t cp : need) {
       lv_font_glyph_dsc_t g;
-      if (!lv_font_get_glyph_dsc(f.f, &g, cp, 0)) { missing++; Serial.printf("[check] FAIL %s missing U+%04X\n", f.name, (unsigned)cp); }
+      if (!lv_font_get_glyph_dsc(f.f, &g, cp, 0)) { missing++; LOGE("check", "FAIL %s missing U+%04X", f.name, (unsigned)cp); }
     }
     lv_point_t a, b, c;
     lv_text_get_size(&a, "1111111111", f.f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     lv_text_get_size(&b, "0000000000", f.f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     lv_text_get_size(&c, "8888888888", f.f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     const bool tab = a.x == b.x && b.x == c.x;
-    Serial.printf("[check] %s %-11s line_h=%2d  glyphs=%s  digits 1/0/8 width %d/%d/%d (%s)\n", (missing || !tab) ? "FAIL" : "PASS",
-                  f.name, (int)lv_font_get_line_height(f.f), missing ? "MISSING" : "ok", (int)a.x, (int)b.x, (int)c.x, tab ? "tabular" : "NOT tabular");
+    LOGI("check", "%s %-11s line_h=%2d  glyphs=%s  digits 1/0/8 width %d/%d/%d (%s)", (missing || !tab) ? "FAIL" : "PASS",
+         f.name, (int)lv_font_get_line_height(f.f), missing ? "MISSING" : "ok", (int)a.x, (int)b.x, (int)c.x, tab ? "tabular" : "NOT tabular");
     fails += (missing || !tab);
   }
   const lv_font_t* clocks[] = {&tab5_clock_m_210, &tab5_clock_disp_210};
@@ -704,7 +705,7 @@ int run_asset_checks() {
     lv_text_get_size(&a, "11:11 AM", f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     lv_text_get_size(&b, "00:00 AM", f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     const bool ok = a.x == b.x;
-    Serial.printf("[check] %s clock font line_h=%d, \"11:11 AM\" width %d vs \"00:00 PM\" %d\n", ok ? "PASS" : "FAIL", (int)lv_font_get_line_height(f), (int)a.x, (int)b.x);
+    LOGI("check", "%s clock font line_h=%d, \"11:11 AM\" width %d vs \"00:00 PM\" %d", ok ? "PASS" : "FAIL", (int)lv_font_get_line_height(f), (int)a.x, (int)b.x);
     fails += !ok;
   }
   int bad = 0;
@@ -712,7 +713,7 @@ int run_asset_checks() {
     const lv_image_dsc_t* d = tab5_icons[i].img;
     if (d->header.w != tab5_icons[i].size || d->header.h != tab5_icons[i].size || d->data_size != (uint32_t)d->header.w * d->header.h) bad++;
   }
-  Serial.printf("[check] %s %d icon images, header size and data length consistent\n", bad ? "FAIL" : "PASS", TAB5_ICON_COUNT);
+  LOGI("check", "%s %d icon images, header size and data length consistent", bad ? "FAIL" : "PASS", TAB5_ICON_COUNT);
   fails += bad ? 1 : 0;
 
   // Contrast of the design tokens (WCAG 1.4.3 text 4.5, 1.4.11 controls 3.0). A change to a token that breaks one fails here.
@@ -731,9 +732,9 @@ int run_asset_checks() {
   int cfail = 0;
   for (const Pair& p : pairs) {
     const float r = ui_contrast(p.fg, p.bg);
-    if (r < p.need) { cfail++; Serial.printf("[check] FAIL contrast %-28s %.2f:1 (need %.1f)\n", p.what, r, p.need); }
+    if (r < p.need) { cfail++; LOGE("check", "FAIL contrast %-28s %.2f:1 (need %.1f)", p.what, r, p.need); }
   }
-  Serial.printf("[check] %s %d token contrast pairs (min needed 4.5 text / 3.0 controls)\n", cfail ? "FAIL" : "PASS", (int)(sizeof(pairs) / sizeof(pairs[0])));
+  LOGI("check", "%s %d token contrast pairs (min needed 4.5 text / 3.0 controls)", cfail ? "FAIL" : "PASS", (int)(sizeof(pairs) / sizeof(pairs[0])));
   fails += cfail ? 1 : 0;
 
   fails += sheets_selftest() ? 1 : 0;
@@ -747,7 +748,7 @@ int run_asset_checks() {
     const uint32_t down = lv_color_to_u32(lv_obj_get_style_bg_color(b, LV_PART_MAIN));
     lv_obj_delete(b);
     const bool ok = rest != down;
-    Serial.printf("[check] %s pressed state changes button fill (%06X -> %06X)\n", ok ? "PASS" : "FAIL", (unsigned)(rest & 0xFFFFFF), (unsigned)(down & 0xFFFFFF));
+    LOGI("check", "%s pressed state changes button fill (%06X -> %06X)", ok ? "PASS" : "FAIL", (unsigned)(rest & 0xFFFFFF), (unsigned)(down & 0xFFFFFF));
     fails += ok ? 0 : 1;
   }
   return fails;

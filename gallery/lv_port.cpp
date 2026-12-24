@@ -7,6 +7,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/task.h>
+#include "applog.h"
 
 static constexpr int W = 1280, H = 720;
 // Rows per draw-buffer strip. Two strips are allocated. Override with -DSTRIP_ROWS=n.
@@ -61,8 +62,8 @@ static void watch_task(void*) {
     vTaskDelay(pdMS_TO_TICKS(500));
     const uint32_t st = g_w_start;
     if (st && (int32_t)(millis() - st) > 1500)
-      Serial.printf("[watch] flush stuck %u ms on strip #%u x %d..%d y %d..%d (task state %d, %u queued)\n", (unsigned)(millis() - st),
-                    (unsigned)g_w_count, g_w_x1, g_w_x2, g_w_y1, g_w_y2, (int)eTaskGetState(g_flush_h), (unsigned)uxQueueMessagesWaiting(g_flush_q));
+      LOGI("watch", "flush stuck %u ms on strip #%u x %d..%d y %d..%d (task state %d, %u queued)", (unsigned)(millis() - st),
+           (unsigned)g_w_count, g_w_x1, g_w_x2, g_w_y1, g_w_y2, (int)eTaskGetState(g_flush_h), (unsigned)uxQueueMessagesWaiting(g_flush_q));
   }
 }
 #endif
@@ -95,7 +96,7 @@ static void refr_start_cb(lv_event_t*) { g_refr_start = micros(); }
 static void refr_ready_cb(lv_event_t*) {
   const uint32_t dt = micros() - g_refr_start;
 #ifdef SLOW_LOG   // debug build only: every refresh over 40 ms, with the time it ended
-  if (dt > 40000) Serial.printf("[slow] refresh %u ms, touch %d at %u\n", (unsigned)(dt / 1000), (int)M5.Touch.getCount(), (unsigned)millis());
+  if (dt > 40000) LOGI("slow", "refresh %u ms, touch %d at %u", (unsigned)(dt / 1000), (int)M5.Touch.getCount(), (unsigned)millis());
 #endif
   g_stats.frames++;
   g_stats.refresh_us += dt;
@@ -120,7 +121,7 @@ static void touch_cb(lv_indev_t*, lv_indev_data_t* data) {
 void lv_port_init() {
 #ifdef FAST_FLUSH
   g_ff_ok = ff_init();
-  Serial.printf("[port] flush: %s\n", g_ff_ok ? "direct into the frame buffer" : "M5GFX pushImage");
+  LOGI("port", "flush: %s", g_ff_ok ? "direct into the frame buffer" : "M5GFX pushImage");
 #endif
   lv_init();
   lv_tick_set_cb([]() -> uint32_t { return millis(); });
@@ -134,15 +135,15 @@ void lv_port_init() {
 #endif
   void* b1 = heap_caps_aligned_alloc(64, bytes, caps);
   void* b2 = heap_caps_aligned_alloc(64, bytes, caps);
-  Serial.printf("[port] draw buffers: 2 x %u KB, %s, ptrs %p %p\n", (unsigned)(bytes / 1024),
+  LOGI("port", "draw buffers: 2 x %u KB, %s, ptrs %p %p", (unsigned)(bytes / 1024),
 #ifdef DRAW_BUF_PSRAM
-                "PSRAM",
+       "PSRAM",
 #else
-                "internal RAM",
+       "internal RAM",
 #endif
-                b1, b2);
+       b1, b2);
   if (!b1 || !b2) {
-    Serial.println("[port] FATAL: draw buffer allocation failed");
+    LOGE("port", "FATAL: draw buffer allocation failed");
     while (true) delay(1000);
   }
 

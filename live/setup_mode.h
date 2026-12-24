@@ -14,6 +14,7 @@
 #include "branding.h"
 #include "setup_flow.h"
 #include "setup_server.h"
+#include "applog.h"
 
 namespace live {
 namespace setup_mode {
@@ -151,7 +152,7 @@ inline bool begin(hacore::Storage& store) {
   }
   const std::string ssid = std::string(brand::kApPrefix) + hacore::mac_suffix(mac);
   const std::string pass = hacore::generate_ap_password([] { return esp_random(); });
-  Serial.printf("[setup] starting %s\n", ssid.c_str());
+  LOGI("setup", "starting %s", ssid.c_str());
 #ifdef SETUP_CAPTIVE_POPUP
   const bool popup = true;    // the old behaviour: joining opens the page in the phone's captive-portal pop-up
 #else
@@ -170,7 +171,7 @@ inline bool begin(hacore::Storage& store) {
 inline void poll() {
   g_srv.poll();
   if (g_srv.committed()) {
-    Serial.println("[setup] saved; restarting");
+    LOGI("setup", "saved; restarting");
     centered("Saved", "The panel is starting.", true);
     delay(800);
     ESP.restart();
@@ -178,13 +179,13 @@ inline void poll() {
   const int scr = screen_now();
   if (scr != g_shown) {
     g_shown = scr;
-    Serial.printf("[setup] %8u ms  screen %d\n", (unsigned)millis(), scr);
+    LOGI("setup", "%8u ms  screen %d", (unsigned)millis(), scr);
     draw(scr);
   }
   if (millis() - g_last > 10000) {
     g_last = millis();
-    Serial.printf("[setup] heap internal %u KB (min %u)\n", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
-                  (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024));
+    LOGI("setup", "heap internal %u KB (min %u)", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+         (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024));
   }
 }
 }  // namespace setup_mode

@@ -34,6 +34,7 @@
 #if defined(__has_include)
 #if __has_include("boot_art.h")
 #include "boot_art.h"
+#include "applog.h"
 #define BOOT_ART 1
 #endif
 #endif
@@ -316,7 +317,7 @@ inline void tick() {
   if (g.stop || !g.ready()) return;
   const uint32_t now = millis();
   const uint32_t age = now - g.t0;
-  if (g.last_tick && now - g.last_tick > 250) Serial.printf("[boot] animation paused %u ms\n", (unsigned)(now - g.last_tick));
+  if (g.last_tick && now - g.last_tick > 250) LOGI("boot", "animation paused %u ms", (unsigned)(now - g.last_tick));
   g.last_tick = now;
   while (g.initials < 6 && age >= kInitialAt + kInitialGap * (uint32_t)g.initials) draw_initial(g.initials++);
   if (age >= kLettersAt) {
@@ -397,7 +398,7 @@ inline void art_fade_in() {
   static M5Canvas plate(&M5.Display);
   plate.setColorDepth(16);
   plate.setPsram(true);
-  if (!plate.createSprite(kArtW, kArtH)) { Serial.println("[boot] no memory for the picture; start-up is drawn flat"); return; }
+  if (!plate.createSprite(kArtW, kArtH)) { LOGW("boot", "no memory for the picture; start-up is drawn flat"); return; }
   g.plate = &plate;
   const uint32_t t0 = millis();
   int steps = 0;
@@ -412,7 +413,7 @@ inline void art_fade_in() {
     steps++;
     if (el >= kArtFadeMs) break;
   }
-  Serial.printf("[boot] picture faded in over %u ms, %d steps, %u ms of it painting\n", (unsigned)(millis() - t0), steps, (unsigned)paint_ms);
+  LOGI("boot", "picture faded in over %u ms, %d steps, %u ms of it painting", (unsigned)(millis() - t0), steps, (unsigned)paint_ms);
 }
 #endif
 

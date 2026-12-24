@@ -37,6 +37,7 @@
 #include "ReadBarcode.h"
 #include "boot_screen.h"
 #include "token.h"
+#include "applog.h"
 
 namespace live {
 namespace scan {
@@ -292,9 +293,9 @@ inline bool camera_start() {
   csi.pwdn_pin = (gpio_num_t)-1;
   esp_video_init_config_t cfg = {};
   cfg.csi = &csi;
-  if (esp_video_init(&cfg) != ESP_OK) { Serial.println("[scan] esp_video_init failed"); return false; }
+  if (esp_video_init(&cfg) != ESP_OK) { LOGE("scan", "esp_video_init failed"); return false; }
   s.fd = open(ESP_VIDEO_MIPI_CSI_DEVICE_NAME, O_RDONLY);
-  if (s.fd < 0) { Serial.println("[scan] camera device did not open"); return false; }
+  if (s.fd < 0) { LOGE("scan", "camera device did not open"); return false; }
 
   v4l2_format f = {};
   f.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
@@ -305,7 +306,7 @@ inline bool camera_start() {
   }
   s.w = f.fmt.pix.width;
   s.h = f.fmt.pix.height;
-  Serial.printf("[scan] camera %dx%d RGB565\n", s.w, s.h);
+  LOGI("scan", "camera %dx%d RGB565", s.w, s.h);
 
   v4l2_requestbuffers rb = {};
   rb.count = kBufs;
@@ -371,11 +372,11 @@ inline void decoder_task(void*) {
         s.token = t;
         s.found_at = millis();
         s.found = 1;
-        Serial.printf("[scan] token read, %u characters\n", (unsigned)t.size());
+        LOGI("scan", "token read, %u characters", (unsigned)t.size());
       } else {
         s.found_at = millis();
         s.found = 2;
-        Serial.printf("[scan] a code that is not a token, %u characters\n", (unsigned)t.size());
+        LOGI("scan", "a code that is not a token, %u characters", (unsigned)t.size());
       }
     }
   }
@@ -595,7 +596,7 @@ inline Outcome run(std::string& token, uint32_t timeout_ms = 45000) {
     if (now - last_log >= 3000) {
       uint32_t sum = 0;
       for (size_t i = 0; i < n; i += 997) sum += d::s.gray[i];
-      Serial.printf("[scan] %lu frames, %lu decoded, %lu with a code, mean %lu, touch pin %d\n", (unsigned long)frames, (unsigned long)d::s.decoded, (unsigned long)d::s.with_code, (unsigned long)(sum / (n / 997 + 1)), gpio_get_level((gpio_num_t)kCancelPin));
+      LOGI("scan", "%lu frames, %lu decoded, %lu with a code, mean %lu, touch pin %d", (unsigned long)frames, (unsigned long)d::s.decoded, (unsigned long)d::s.with_code, (unsigned long)(sum / (n / 997 + 1)), gpio_get_level((gpio_num_t)kCancelPin));
       last_log = now;
     }
     const uint32_t left = (timeout_ms - std::min(timeout_ms, now - t0) + 999) / 1000;
@@ -607,8 +608,8 @@ inline Outcome run(std::string& token, uint32_t timeout_ms = 45000) {
   for (int i = 0; i < 300 && !d::s.stopped; ++i) delay(10);
   d::camera_stop();
   d::free_frames();
-  if (out == Outcome::Cancelled) Serial.println("[scan] cancelled by a touch");
-  if (out == Outcome::TimedOut) Serial.println("[scan] nothing read in time");
+  if (out == Outcome::Cancelled) LOGI("scan", "cancelled by a touch");
+  if (out == Outcome::TimedOut) LOGI("scan", "nothing read in time");
   return out;
 }
 

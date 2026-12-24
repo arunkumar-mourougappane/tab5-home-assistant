@@ -54,6 +54,7 @@
 #include "visibility.h"
 #include "weather_view.h"
 #include "../gallery/ui.h"   // not "ui.h": -Iinclude holds the old dashboard's ui.h
+#include "applog.h"
 
 using namespace hacore;
 
@@ -99,12 +100,12 @@ bool g_rtc_used = false, g_rtc_stored = false;
 constexpr uint32_t kSetupRequest = 0x5E7A9A11u;
 RTC_NOINIT_ATTR uint32_t g_setup_request;   // kSetupRequest: the next start opens the setup mode (not valid after a power cut, which is the point)
 void rtc_restore() {
-  if (!M5.Rtc.isEnabled()) { Serial.println("[live] rtc: not present"); return; }
+  if (!M5.Rtc.isEnabled()) { LOGW("live", "rtc: not present"); return; }
   const auto dt = M5.Rtc.getDateTime();
-  if (dt.date.year < 2024) { Serial.println("[live] rtc: not set yet"); return; }
+  if (dt.date.year < 2024) { LOGI("live", "rtc: not set yet"); return; }
   M5.Rtc.setSystemTimeFromRtc();
   g_rtc_used = true;
-  Serial.printf("[live] rtc: system time from the RTC, year %d\n", (int)dt.date.year);
+  LOGI("live", "rtc: system time from the RTC, year %d", (int)dt.date.year);
 }
 void rtc_store() {
   if (g_rtc_stored || sntp_get_sync_status() != SNTP_SYNC_STATUS_COMPLETED || !M5.Rtc.isEnabled()) return;
@@ -112,24 +113,24 @@ void rtc_store() {
   const time_t now = time(nullptr);
   tm u;
   gmtime_r(&now, &u);
-  Serial.printf("[live] rtc: written after the sync (it was %s): %d\n", g_rtc_used ? "used at boot" : "not used", M5.Rtc.setDateTime(&u));
+  LOGI("live", "rtc: written after the sync (it was %s): %d", g_rtc_used ? "used at boot" : "not used", M5.Rtc.setDateTime(&u));
 }
 
 void heap(const char* tag) {
-  Serial.printf("[live] heap %-16s internal %6u KB (min %u, largest block %u), PSRAM %u of %u KB free\n", tag, (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
-                (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024), (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024),
-                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024), (unsigned)(heap_caps_get_total_size(MALLOC_CAP_SPIRAM) / 1024));
+  LOGI("live", "heap %-16s internal %6u KB (min %u, largest block %u), PSRAM %u of %u KB free", tag, (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+       (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024), (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024),
+       (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024), (unsigned)(heap_caps_get_total_size(MALLOC_CAP_SPIRAM) / 1024));
 }
 
 // ---- sheet controls -> service calls (bound to the open sheet's entity) ----------------------------------------
 const std::string& active_id() { return g_profile.entities[g_active].id; }
 void send_climate(const ServiceCall& c, const char* what) {
   if (g_active < 0 || c.service.empty()) return;
-  Serial.printf("[live] cmd %s %s queued=%d\n", what, c.service.c_str(), g_client.call_service("climate", c.service, active_id(), c.data));
+  LOGI("live", "cmd %s %s queued=%d", what, c.service.c_str(), g_client.call_service("climate", c.service, active_id(), c.data));
 }
 void send_light(const LightCall& c, const char* what) {
   if (g_active < 0 || c.service.empty()) return;
-  Serial.printf("[live] cmd %s %s %s queued=%d\n", what, c.service.c_str(), c.data.c_str(), g_client.call_service("light", c.service, active_id(), c.data));
+  LOGI("live", "cmd %s %s %s queued=%d", what, c.service.c_str(), c.data.c_str(), g_client.call_service("light", c.service, active_id(), c.data));
 }
 void t_mode(int m) { send_climate(climate_cmd_mode(g_active_caps, m), "mode"); }
 void t_setpoint(int m, int lo, int hi) { send_climate(climate_cmd_target(m, lo, hi), "target"); }
@@ -143,7 +144,7 @@ void l_effect(int i) { send_light(light_cmd_effect(g_active_caps, i), "effect");
 const LampHooks kLamp = {l_power, l_brightness, l_kelvin, l_hs, l_effect};
 void send_media(const MediaCall& c, const char* what) {
   if (g_active < 0 || c.service.empty()) return;
-  Serial.printf("[live] cmd %s %s %s queued=%d\n", what, c.service.c_str(), c.data.c_str(), g_client.call_service("media_player", c.service, active_id(), c.data));
+  LOGI("live", "cmd %s %s %s queued=%d", what, c.service.c_str(), c.data.c_str(), g_client.call_service("media_player", c.service, active_id(), c.data));
 }
 void m_power(bool on) { send_media(media_cmd_power(on), "power"); }
 void m_play_pause(bool playing) { send_media(media_cmd_play_pause(playing), "play_pause"); }
@@ -159,7 +160,7 @@ void c_cmd(int control, int value) {
   if (g_active < 0) return;
   const CtlCall c = ctl_cmd(g_active_caps, g_csheet, control, value);
   if (c.service.empty()) return;
-  Serial.printf("[live] cmd %s %s %s queued=%d\n", c.domain.c_str(), c.service.c_str(), c.data.c_str(), g_client.call_service(c.domain, c.service, active_id(), c.data));
+  LOGI("live", "cmd %s %s %s queued=%d", c.domain.c_str(), c.service.c_str(), c.data.c_str(), g_client.call_service(c.domain, c.service, active_id(), c.data));
 }
 const CtlHooks kCtl = {c_cmd};
 bool is_ctl(Kind k) { return k == Kind::Humidifier || k == Kind::Fan || k == Kind::Vacuum; }
@@ -178,8 +179,8 @@ void apply_sheet(const hows::HaClient::Status& st) {
     if (pe.kind == Kind::Media && media_view(c, e.attrs.as<JsonObjectConst>(), g_mview)) {
       g_active_caps = c;
       g_have_view = true;
-      Serial.printf("[live] media on=%d playing=%d volume=%d muted=%d source=%d title=%u chars, caps: vol_slider=%d vol_step=%d mute=%d power=%d sources=%u\n", g_mview.on, g_mview.playing,
-                    g_mview.volume, g_mview.muted, g_mview.source, (unsigned)g_mview.title.size(), c.volume_set, c.volume_step, c.mute, c.power, (unsigned)c.source_list.size());
+      LOGI("live", "media on=%d playing=%d volume=%d muted=%d source=%d title=%u chars, caps: vol_slider=%d vol_step=%d mute=%d power=%d sources=%u", g_mview.on, g_mview.playing,
+           g_mview.volume, g_mview.muted, g_mview.source, (unsigned)g_mview.title.size(), c.volume_set, c.volume_step, c.mute, c.power, (unsigned)c.source_list.size());
     }
   }
   if (pe.kind == Kind::Climate) {
@@ -208,7 +209,7 @@ void raise_alert(const hacore::Alert& a) {
   const bool setup = a.action == hacore::AlertAction::Setup;
   banner_show(a.text.c_str(), tone, a.icon, g_profile.panel.motion != "reduced", a.show_ms, setup ? "Tap to set up" : nullptr, setup ? open_setup_from_alert : nullptr);
   if (g_dimmed) set_backlight(false);   // a banner on a dimmed clock screen is no use
-  Serial.println("[live] alert shown");   // never the words: they carry a device's name
+  LOGI("live", "alert shown");   // never the words: they carry a device's name
 }
 
 // The clock screen's lights line: lit lights out of the reachable ones.
@@ -222,7 +223,7 @@ void update_lights() {
   }
   const std::string t = hacore::lights_summary(on, total);
   clock_set_lights(t.c_str(), on > 0);
-  Serial.printf("[live] lights: %d of %d on\n", on, total);
+  LOGI("live", "lights: %d of %d on", on, total);
   g_lights_dirty = false;
 }
 
@@ -246,7 +247,7 @@ void apply(bool force) {
   last_version = v;
   if (status_changed || first) {
     last_live = st.live; last_stale = st.stale; last_err = st.error;
-    Serial.printf("[live] status live=%d stale=%d\n", st.live, st.stale);
+    LOGI("live", "status live=%d stale=%d", st.live, st.stale);
   }
   std::vector<std::string> ids = g_client.take_changes();
   if (first && v != 0) {   // the first snapshot: take every entity, not only what the change set names
@@ -267,7 +268,7 @@ void apply(bool force) {
   }
   if (g_lights_dirty) update_lights();
   if (sheet_hit || status_changed) apply_sheet(st);
-  if (!ids.empty()) Serial.printf("[live] applied %u changes, live=%d\n", (unsigned)ids.size(), st.live);
+  if (!ids.empty()) LOGI("live", "applied %u changes, live=%d", (unsigned)ids.size(), st.live);
 }
 
 // ---- ribbon: Home Assistant, Wi-Fi and battery ---------------------------------------------------------------------------
@@ -292,7 +293,7 @@ void push_link() {
   home_link(l);
   hacore::Alert a;
   if (g_link_watch.update(millis(), l.wifi_up, l.ha == HomeLink::Ok, l.ha == HomeLink::Rejected, a)) raise_alert(a);
-  if (!logged) { logged = true; Serial.printf("[live] ribbon: ha=%d wifi=%d rssi=%d battery=%d charging=%d\n", (int)l.ha, l.wifi_up, l.rssi, l.battery, l.charging); }
+  if (!logged) { logged = true; LOGI("live", "ribbon: ha=%d wifi=%d rssi=%d battery=%d charging=%d", (int)l.ha, l.wifi_up, l.rssi, l.battery, l.charging); }
 }
 
 // ---- clock screen: weather, idle and wake ------------------------------------------------------------------------------------
@@ -305,8 +306,8 @@ void update_weather() {
   Forecast f;
   if (g_client.forecast(f)) { clock_set_forecast(true, f.high, f.has_low, f.low, w.unit); g_fseq = f.seq; }
   else clock_set_forecast(false, 0, false, 0, 0);
-  Serial.printf("[live] forecast valid=%d high=%d low=%d\n", f.valid, f.high, f.has_low ? f.low : -999);
-  Serial.printf("[live] weather available=%d icon=%s temp=%d unit=%c humidity=%d\n", w.available, w.icon.c_str(), w.temp, w.unit ? w.unit : '-', w.humidity);
+  LOGI("live", "forecast valid=%d high=%d low=%d", f.valid, f.high, f.has_low ? f.low : -999);
+  LOGI("live", "weather available=%d icon=%s temp=%d unit=%c humidity=%d", w.available, w.icon.c_str(), w.temp, w.unit ? w.unit : '-', w.humidity);
 }
 
 void set_backlight(bool dim) {
@@ -315,7 +316,7 @@ void set_backlight(bool dim) {
 }
 void on_wake() {   // a touch hid the clock screen
   set_backlight(false);
-  Serial.println("[live] wake");
+  LOGI("live", "wake");
 }
 // Idle: put the home screen back to its top (a room modal or a sheet left open is closed), show the clock and dim.
 void go_idle() {
@@ -325,19 +326,19 @@ void go_idle() {
   home_close_status();
   clock_show();
   set_backlight(true);
-  Serial.println("[live] idle: clock screen");
+  LOGI("live", "idle: clock screen");
 }
 void idle_check() {
   if (banner_visible()) return;   // the banner has its seven seconds
   const uint32_t limit = (uint32_t)std::max(kMinIdleS, g_profile.panel.dim_after_s) * 1000u;
   const uint32_t idle = lv_display_get_inactive_time(nullptr);
   if (!clock_visible() && idle >= limit) go_idle();
-  else if (clock_visible() && !g_dimmed && idle >= limit) { set_backlight(true); Serial.println("[live] idle: dim"); }
+  else if (clock_visible() && !g_dimmed && idle >= limit) { set_backlight(true); LOGI("live", "idle: dim"); }
 }
 
 // ---- tiles -> actions ---------------------------------------------------------------------------------------------
 void on_sheet_closed() {
-  Serial.printf("[live] sheet closed\n");
+  LOGI("live", "sheet closed");
   g_active = -1;
   g_have_view = false;
   heap("sheet closed");
@@ -354,7 +355,7 @@ void open_sheet(int i) {
   g_active_caps = c;
   g_have_view = false;
   live_sheet_on_closed(on_sheet_closed);
-  Serial.printf("[live] open sheet kind=%s\n", kind_name(pe.kind));
+  LOGI("live", "open sheet kind=%s", kind_name(pe.kind));
   if (pe.kind == Kind::Climate) thermo_live_show(g_root, pe.name.c_str(), kThermo, false);
   else if (pe.kind == Kind::Media) media_live_show(g_root, pe.name.c_str(), c, kMedia, false);
   else if (is_ctl(pe.kind)) { ctl_sheet(c, g_csheet); ctl_live_show(g_root, pe.name.c_str(), c, kCtl, false); }
@@ -370,7 +371,7 @@ void on_tap(int i) {
     if (kind_has_sheet(pe.kind)) open_sheet(i);
     return;
   }
-  Serial.printf("[live] tap kind=%s -> %s.%s queued=%d\n", kind_name(pe.kind), t.domain.c_str(), t.service.c_str(), g_client.call_service(t.domain, t.service, pe.id));
+  LOGI("live", "tap kind=%s -> %s.%s queued=%d", kind_name(pe.kind), t.domain.c_str(), t.service.c_str(), g_client.call_service(t.domain, t.service, pe.id));
 }
 void on_more(int i) { open_sheet(i); }
 // The quick switch on a room card: one lamp or plug on or off. A debug build with -DPOWER_DEMO changes only what the panel shows and sends nothing.
@@ -379,12 +380,12 @@ bool on_power(int i, bool on) {
 #ifdef POWER_DEMO
   g_tiles[i].on = on;
   home_set_tile(i, g_tiles[i]);
-  Serial.printf("[live] power demo kind=%s -> %s (nothing sent)\n", kind_name(pe.kind), on ? "on" : "off");
+  LOGI("live", "power demo kind=%s -> %s (nothing sent)", kind_name(pe.kind), on ? "on" : "off");
   return true;
 #else
   const TileTap t = tile_tap(pe.kind, pe.id, !on);   // the tap that turns it the other way round from now
   const bool queued = !t.service.empty() && g_client.call_service(t.domain, t.service, pe.id);
-  Serial.printf("[live] power kind=%s -> %s.%s queued=%d\n", kind_name(pe.kind), t.domain.c_str(), t.service.c_str(), queued);
+  LOGI("live", "power kind=%s -> %s.%s queued=%d", kind_name(pe.kind), t.domain.c_str(), t.service.c_str(), queued);
   return queued;
 #endif
 }
@@ -405,7 +406,7 @@ void settings_closed() {
   StoreInfo saved;
   const bool ok = profile_save(g_store, g_profile, &saved);
   if (ok) g_generation = saved.generation;   // the saved copy is the newest: a later list (Devices) is made from this one
-  Serial.printf("[live] settings saved: %d (start=%s dim=%d s brightness=%d%% motion=%s)\n", ok, g_profile.panel.start.c_str(), g_profile.panel.dim_after_s, g_profile.panel.brightness, g_profile.panel.motion.c_str());
+  LOGI("live", "settings saved: %d (start=%s dim=%d s brightness=%d%% motion=%s)", ok, g_profile.panel.start.c_str(), g_profile.panel.dim_after_s, g_profile.panel.brightness, g_profile.panel.motion.c_str());
 }
 // Set up again, from the Settings sheet: the setup mode draws with M5GFX and cannot run beside LVGL, so the panel restarts into it. The request
 // lives in RAM that survives a restart and not a power cut: unplugging the panel is always a way back to normal.
@@ -425,7 +426,7 @@ bool on_lan_get(LanInfo& i) {
 }
 void on_setup_again() {
   settings_closed();   // what was changed in this sheet is saved first
-  Serial.println("[live] set up again requested from Settings: restarting into the setup mode");
+  LOGI("live", "set up again requested from Settings: restarting into the setup mode");
   g_setup_request = kSetupRequest;
   delay(200);
   ESP.restart();
@@ -434,12 +435,12 @@ void on_setup_again() {
 // setup mode by itself. Returns only when something could not be deleted. Home Assistant is not touched.
 bool on_erase() {
 #ifdef ERASE_SHOT
-  Serial.println("[live] erase requested (debug build: nothing is erased)");
+  LOGI("live", "erase requested (debug build: nothing is erased)");
   return false;
 #else
   live::lan::stop();
   const bool all = hacore::erase_all(g_store);
-  Serial.printf("[live] erase everything: %s\n", all ? "done, restarting" : "FAILED, something is still saved");
+  LOGI("live", "erase everything: %s", all ? "done, restarting" : "FAILED, something is still saved");
   if (!all) return false;
   g_setup_request = 0;
   delay(300);
@@ -452,12 +453,12 @@ bool on_erase() {
 int on_devices(const std::vector<std::string>& hidden) {
 #ifdef DEVICES_SHOT
   (void)hidden;
-  Serial.println("[live] devices save requested (debug build: nothing is saved)");
+  LOGI("live", "devices save requested (debug build: nothing is saved)");
   return 3;
 #else
   uint32_t gen = 0;
   const VisResult r = save_visibility(g_store, g_profile, g_generation, hidden, &gen);
-  Serial.printf("[live] devices: %d hidden, result %d\n", (int)hidden.size(), (int)r);
+  LOGI("live", "devices: %d hidden, result %d", (int)hidden.size(), (int)r);
   if (r == VisResult::Ok) {
     g_generation = gen;
     live::lan::stop();
@@ -614,14 +615,14 @@ void selftest() {
       EntityState e; Capabilities c; MediaView mv;
       if (g_client.read(g_profile.entities[i].id, e, &c) && media_view(c, e.attrs.as<JsonObjectConst>(), mv)) {
         const JsonVariantConst raw = e.attrs.as<JsonObjectConst>()["volume_level"];
-        Serial.printf("[live] media %u: state=%s volume=%d raw_is_number=%d muted=%d vol_slider=%d vol_step=%d\n", (unsigned)i, c.state.c_str(), mv.volume, raw.is<double>(), mv.muted, c.volume_set, c.volume_step);
+        LOGI("live", "media %u: state=%s volume=%d raw_is_number=%d muted=%d vol_slider=%d vol_step=%d", (unsigned)i, c.state.c_str(), mv.volume, raw.is<double>(), mv.muted, c.volume_set, c.volume_step);
       }
     }
- heap("selftest start"); Serial.printf("[live] selftest: %d rooms, %u tiles known, %d objects\n", chips, (unsigned)g_tiles.size(), ui_count(lv_screen_active())); }
+ heap("selftest start"); LOGI("live", "selftest: %d rooms, %u tiles known, %d objects", chips, (unsigned)g_tiles.size(), ui_count(lv_screen_active())); }
   if (step < 2 * chips) {   // open each room, then close it
     if (step % 2 == 0) {
       home_open_room(step / 2);
-      Serial.printf("[live] selftest: room %d open, objects on screen %d\n", step / 2, ui_count(lv_screen_active()));
+      LOGI("live", "selftest: room %d open, objects on screen %d", step / 2, ui_count(lv_screen_active()));
       heap("room open");
       t_next = millis() + 1500;
     } else {
@@ -653,13 +654,13 @@ void selftest() {
       if (step_e == 0) { home_open_room(home_room_of(k)); open_sheet(k); t_next = millis() + 3000; return; }
       if (step_e == 1) {
         const bool ok = lamp ? lamp_live_simulate(0) : media_live_simulate(0);
-        Serial.printf("[live] selftest: %s edit that HA will not show: %d\n", lamp ? "lamp" : "media", ok);
+        LOGI("live", "selftest: %s edit that HA will not show: %d", lamp ? "lamp" : "media", ok);
         t_next = millis() + (ok ? 8000 : 500);
         return;
       }
       if (step_e == 2) {
         const bool ok = lamp ? lamp_live_simulate(1) : media_live_simulate(1);
-        Serial.printf("[live] selftest: %s edit that HA shows: %d\n", lamp ? "lamp" : "media", ok);
+        LOGI("live", "selftest: %s edit that HA shows: %d", lamp ? "lamp" : "media", ok);
         t_next = millis() + 1500;
         return;
       }
@@ -667,12 +668,12 @@ void selftest() {
       return;
     }
     const int idx = first_of(Kind::Light, true);
-    if (w == 0 && idx >= 0) { home_open_room(home_room_of(idx)); open_sheet(idx); Serial.println("[live] selftest: Wi-Fi off for 10 s with a sheet open"); w_at = millis() + 4000; w = 1; t_next = w_at; return; }
+    if (w == 0 && idx >= 0) { home_open_room(home_room_of(idx)); open_sheet(idx); LOGI("live", "selftest: Wi-Fi off for 10 s with a sheet open"); w_at = millis() + 4000; w = 1; t_next = w_at; return; }
     if (w == 1) { heap("before wifi off"); WiFi.disconnect(false); w_at = millis(); w = 2; t_next = millis() + 10000; return; }
     if (w == 2) { heap("wifi off"); WiFi.begin(live::creds().ssid.c_str(), live::creds().pass.c_str()); w = 3; t_next = millis() + 100; return; }
     if (w == 3) {
       if (!g_client.status().live) { t_next = millis() + 200; return; }
-      Serial.printf("[live] selftest: live again %u ms after Wi-Fi was restored\n", (unsigned)(millis() - w_at - 10000));
+      LOGI("live", "selftest: live again %u ms after Wi-Fi was restored", (unsigned)(millis() - w_at - 10000));
       heap("recovered"); live_sheet_close(); home_close_room(); w = 4; t_next = millis() + 2000; return;
     }
     if (w == 4) {   // the clock screen: up and down three times, as idle and a touch would do it
@@ -680,7 +681,7 @@ void selftest() {
       if (c < 6) {
         if (c % 2 == 0) {
           go_idle();
-          Serial.printf("[live] selftest: clock up, time valid %d, objects on top layer %d\n", clock_time_valid(), ui_count(lv_layer_top()));
+          LOGI("live", "selftest: clock up, time valid %d, objects on top layer %d", clock_time_valid(), ui_count(lv_layer_top()));
           heap("clock up");
         } else {
           clock_hide();
@@ -698,7 +699,7 @@ void selftest() {
         t_next = millis() + 2500;
         return;
       }
-      Serial.println("[live] selftest: done");
+      LOGI("live", "selftest: done");
       heap("selftest done");
       w = 5;
     }
@@ -708,7 +709,7 @@ void selftest() {
   static const Kind kOrder[6] = {Kind::Light, Kind::Climate, Kind::Media, Kind::Humidifier, Kind::Fan, Kind::Vacuum};
   const Kind want = kOrder[phase / 4];
   const int idx = first_of(want, want == Kind::Light);
-  if (idx < 0) { Serial.printf("[live] selftest: no %s to open\n", kind_name(want)); step += 4; return; }
+  if (idx < 0) { LOGI("live", "selftest: no %s to open", kind_name(want)); step += 4; return; }
   const bool over_room = round == 1;   // the second round opens the sheet over its room's modal
   if (phase % 4 == 0) { if (over_room) home_open_room(home_room_of(idx)); open_sheet(idx); }
   if (phase % 4 == 2) live_sheet_close();
@@ -739,7 +740,7 @@ bool boot_join_wifi() {
     const uint32_t t = millis();
     while (!wifi_joined() && millis() - t < 15000) { M5.update(); pump(); delay(20); }
     if (wifi_joined()) break;
-    Serial.println("[boot] wifi: not joined");
+    LOGW("boot", "wifi: not joined");
     set(Row::Wifi, State::Failed, "NOT JOINED");
     status("WI-FI NOT JOINED", kBad, "TRYING AGAIN");
     if (wait_card(Card::WifiDown, ssid, wifi_joined) == Action::SetUp) return false;
@@ -750,7 +751,7 @@ bool boot_join_wifi() {
     delay(100);
     WiFi.begin(ssid.c_str(), live::creds().pass.empty() ? nullptr : live::creds().pass.c_str());
   }
-  Serial.printf("[boot] wifi up in %u ms\n", (unsigned)(millis() - t0));
+  LOGI("boot", "wifi up in %u ms", (unsigned)(millis() - t0));
   char rssi[16];
   snprintf(rssi, sizeof rssi, "%d DBM", WiFi.RSSI());
   set(Row::Wifi, State::Ok, rssi);
@@ -785,7 +786,7 @@ bool boot_join_wifi() {
   hows::FetchResult r;
   if (parsed) r = hows::fetch_registries(u, token, reg, nullptr, false, [] { boot::pump(); scan::spin(); });
   else r.error = hacore::HaTestError::Unreachable;
-  Serial.printf("[scan] home assistant: error=%d step=%d %u ms\n", (int)r.error, r.failed_step, (unsigned)r.ms);
+  LOGI("scan", "home assistant: error=%d step=%d %u ms", (int)r.error, r.failed_step, (unsigned)r.ms);
   if (r.error == hacore::HaTestError::BadToken) {
     scan::show(boot::kBad, Icon::X, "Home Assistant refused this token.", "Create a new long-lived token and scan it.", "DDFT", 8000);
     leave(0);
@@ -795,7 +796,7 @@ bool boot_join_wifi() {
     leave(0);
   }
   const hacore::TokenSave saved = hacore::replace_token(g_store, token);
-  Serial.printf("[scan] save: %d\n", (int)saved);
+  LOGI("scan", "save: %d", (int)saved);
   if (saved == hacore::TokenSave::Ok) {
     scan::show(boot::kOk, Icon::Check, "Token saved. Restarting.", "Your layout, Wi-Fi and address are kept.", "DDDD", 3000);
     leave(0);
@@ -818,7 +819,7 @@ bool boot_check_ha() {
     hows::FetchResult r;
     if (parsed) r = hows::fetch_registries(u, live::creds().token, reg, nullptr, false, pump);
     else r.error = HaTestError::Unreachable;
-    Serial.printf("[boot] home assistant: error=%d step=%d %u ms\n", (int)r.error, r.failed_step, (unsigned)r.ms);
+    LOGI("boot", "home assistant: error=%d step=%d %u ms", (int)r.error, r.failed_step, (unsigned)r.ms);
     if (r.error == HaTestError::None) {
       set(Row::HomeAssistant, State::Ok, r.version.empty() ? "SIGNED IN" : cut(r.version, 10));
       return true;
@@ -843,10 +844,9 @@ bool boot_check_ha() {
 }  // namespace
 
 void setup() {
-  Serial.begin(115200);
-  Serial.setTxTimeoutMs(0);
+  applog::begin();
   delay(1500);
-  Serial.println("\n[live] boot (home)");
+  LOGI("live", "boot (home)");
   auto cfg = M5.config();
   M5.begin(cfg);
   M5.Display.setRotation(1);
@@ -863,7 +863,7 @@ void setup() {
   if (mounted) {
     std::string back;
     const bool w = g_fs.write("zz.scratch", "x"), r1 = g_fs.read("zz.scratch", back), d1 = g_fs.remove("zz.scratch"), r2 = g_fs.read("zz.scratch", back), d2 = g_fs.remove("zz.scratch");
-    Serial.printf("[live] fs remove check: wrote=%d read=%d removed=%d still_there=%d removed_again=%d -> %s\n", w, r1, d1, r2, d2, (w && r1 && d1 && !r2 && d2) ? "PASS" : "FAIL");
+    LOGI("live", "fs remove check: wrote=%d read=%d removed=%d still_there=%d removed_again=%d -> %s", w, r1, d1, r2, d2, (w && r1 && d1 && !r2 && d2) ? "PASS" : "FAIL");
   }
 #endif
   boot::set(boot::Row::Storage, mounted ? boot::State::Ok : boot::State::Failed, mounted ? "OK" : "FAILED");
@@ -872,9 +872,9 @@ void setup() {
   {   // The Wi-Fi and Home Assistant details come from the flash. A panel that has none is a new one: setup mode, until a phone has saved them.
     DeviceConfig cfg;
     const LoadStatus cs = mounted ? config_load(g_store, cfg) : LoadStatus::Missing;
-    Serial.printf("[live] device configuration: load=%d\n", (int)cs);
+    LOGI("live", "device configuration: load=%d", (int)cs);
     if (cs == LoadStatus::TooNew) {
-      Serial.println("[live] the saved configuration is from newer firmware: leaving it alone");
+      LOGW("live", "the saved configuration is from newer firmware: leaving it alone");
       boot::end();
       M5.Display.fillScreen(0x0D1017u);
       M5.Display.setTextColor(0xEEF1F6u);
@@ -884,7 +884,7 @@ void setup() {
       return;
     }
     if (cs != LoadStatus::Ok || !config_complete(cfg)) {
-      Serial.println("[live] no Wi-Fi and Home Assistant details: setup mode");
+      LOGW("live", "no Wi-Fi and Home Assistant details: setup mode");
       boot::set(boot::Row::Settings, boot::State::Failed, "NOT FOUND");
       for (auto r : {boot::Row::Radio, boot::Row::Wifi, boot::Row::HomeAssistant, boot::Row::Profile, boot::Row::Devices}) boot::set(r, boot::State::Waiting);
       boot::status("NEW PANEL", boot::kWarn, "OPENING SETUP");
@@ -908,7 +908,7 @@ void setup() {
 #endif
   // A failure card's "Set up again" opens the setup mode; the saved settings stay until a new commit replaces them.
   auto set_up_again = [] {
-    Serial.println("[boot] set up again chosen");
+    LOGI("boot", "set up again chosen");
     boot::end();
     WiFi.setAutoReconnect(false);   // the setup mode brings its own radio state; the saved network is not to be rejoined behind it
     WiFi.disconnect(false);
@@ -931,26 +931,26 @@ void setup() {
   boot::set(boot::Row::Profile, boot::State::Working, "READING");
   StoreInfo info;
   LoadStatus ls = mounted ? profile_load(g_store, g_profile, &info) : LoadStatus::Missing;
-  Serial.printf("[live] storage mounted=%d load=%d generation=%u\n", mounted, (int)ls, (unsigned)info.generation);
+  LOGI("live", "storage mounted=%d load=%d generation=%u", mounted, (int)ls, (unsigned)info.generation);
   g_generation = info.generation;
 #ifdef REPROVISION   // one-off: build from Home Assistant even when a profile is saved (for example a leftover from env:storetest)
-  if (ls == LoadStatus::Ok) { Serial.println("[live] REPROVISION: ignoring the saved profile"); ls = LoadStatus::Missing; g_profile = Profile{}; }
+  if (ls == LoadStatus::Ok) { LOGW("live", "REPROVISION: ignoring the saved profile"); ls = LoadStatus::Missing; g_profile = Profile{}; }
 #endif
   if (ls == LoadStatus::Missing || ls == LoadStatus::Corrupt) {
     boot::set(boot::Row::Profile, boot::State::Working, "BUILDING");
     uint32_t tries = 0;
     while (!live::provision(g_profile) && ++tries < 5) { boot::pump(); delay(2000); }
     if (g_profile.entities.empty()) {
-      Serial.println("[live] FAIL could not build a profile");
+      LOGE("live", "FAIL could not build a profile");
       boot::set(boot::Row::Profile, boot::State::Failed, "FAILED");
       boot::status("COULD NOT BUILD A PROFILE", boot::kBad, "RESTART TO TRY AGAIN");
       g_halted = true;   // LVGL is not up: the loop must not run
       return;
     }
     StoreInfo saved;
-    Serial.printf("[live] profile save: %d (%u entities)\n", mounted && profile_save(g_store, g_profile, &saved), (unsigned)g_profile.entities.size());
+    LOGI("live", "profile save: %d (%u entities)", mounted && profile_save(g_store, g_profile, &saved), (unsigned)g_profile.entities.size());
   } else if (ls == LoadStatus::TooNew) {
-    Serial.println("[live] profile is from newer firmware: using it, not overwriting");
+    LOGW("live", "profile is from newer firmware: using it, not overwriting");
   }
   boot::set(boot::Row::Profile, boot::State::Ok, ls == LoadStatus::Ok || ls == LoadStatus::TooNew ? "GEN " + std::to_string(info.generation) : "BUILT");
   // A profile saved before the clock screen existed has no weather entity: look for one now and save it.
@@ -959,9 +959,9 @@ void setup() {
     if (live::find_entity(id, [](const Capabilities& c) { return c.entity_id.rfind("weather.", 0) == 0 && c.state != "unavailable"; })) {
       g_profile.panel.weather = id;
       StoreInfo saved;
-      Serial.printf("[live] weather entity found; profile save: %d\n", mounted && profile_save(g_store, g_profile, &saved));
+      LOGI("live", "weather entity found; profile save: %d", mounted && profile_save(g_store, g_profile, &saved));
     } else {
-      Serial.println("[live] no weather entity");
+      LOGI("live", "no weather entity");
     }
   }
 #ifdef PANEL_START
@@ -999,11 +999,11 @@ void setup() {
   update_weather();
   const uint32_t t0 = millis();
   g_client.set_forecast_entity(g_weather_id);
-  Serial.printf("[live] client begin: %s\n", g_client.begin(live::creds().url, live::creds().token, ids) ? "ok" : "FAIL");
-  Serial.printf("[live] home built, %u entities, %d objects, %u ms\n", (unsigned)ids.size(), ui_count(lv_screen_active()), (unsigned)(millis() - t0));
+  LOGI("live", "client begin: %s", g_client.begin(live::creds().url, live::creds().token, ids) ? "ok" : "FAIL");
+  LOGI("live", "home built, %u entities, %d objects, %u ms", (unsigned)ids.size(), ui_count(lv_screen_active()), (unsigned)(millis() - t0));
   heap("home shown");
-  Serial.printf("[live] motion setting: %s\n", g_profile.panel.motion.c_str());
-  if (g_profile.panel.start == "clock") { clock_show(); Serial.println("[live] start screen: clock"); }
+  LOGI("live", "motion setting: %s", g_profile.panel.motion.c_str());
+  if (g_profile.panel.start == "clock") { clock_show(); LOGI("live", "start screen: clock"); }
 }
 
 #ifdef LIVE_PERF
@@ -1019,11 +1019,11 @@ void perf() {
   auto report = [](const char* what) {
     const FrameStats& f = lv_port_stats();
     const double n = f.frames ? (double)f.frames : 1.0;
-    Serial.printf("[perf] %-26s frames %3u  refresh avg %6.1f max %6.1f ms  flush avg %6.1f ms  render avg %6.1f ms  px/frame %7u\n", what,
-                  (unsigned)f.frames, f.refresh_us / n / 1000.0, f.max_refresh_us / 1000.0, f.flush_us / n / 1000.0, (f.refresh_us - f.flush_us) / n / 1000.0,
-                  (unsigned)(f.pixels / (f.frames ? f.frames : 1)));
+    LOGI("perf", "%-26s frames %3u  refresh avg %6.1f max %6.1f ms  flush avg %6.1f ms  render avg %6.1f ms  px/frame %7u", what,
+         (unsigned)f.frames, f.refresh_us / n / 1000.0, f.max_refresh_us / 1000.0, f.flush_us / n / 1000.0, (f.refresh_us - f.flush_us) / n / 1000.0,
+         (unsigned)(f.pixels / (f.frames ? f.frames : 1)));
 #ifdef FAST_FLUSH
-    Serial.printf("[perf]   of the flush: copy %6.1f ms, cache write-back %6.1f ms per frame\n", g_ff_copy_us / n / 1000.0, g_ff_sync_us / n / 1000.0);
+    LOGI("perf", "  of the flush: copy %6.1f ms, cache write-back %6.1f ms per frame", g_ff_copy_us / n / 1000.0, g_ff_sync_us / n / 1000.0);
 #endif
   };
   auto full = [&](const char* what) {
@@ -1052,7 +1052,7 @@ void perf() {
         if (k == Kind::Light && lamp < 0 && home_room_of((int)i) == room) lamp = (int)i;
         if (k == Kind::Climate && climate < 0) climate = (int)i;
       }
-      Serial.printf("[perf] room %d has %d entities; lamp in it %d, climate %d\n", room, count, lamp >= 0, climate >= 0);
+      LOGI("perf", "room %d has %d entities; lamp in it %d, climate %d", room, count, lamp >= 0, climate >= 0);
       heap("perf start");
       full("home: full");
       step(500);
@@ -1074,7 +1074,7 @@ void perf() {
     case 8: report("clock: open"); full("clock: full"); clock_hide(); on_wake(); step(1500); break;
     default:
       heap("perf done");
-      Serial.println("[perf] done");
+      LOGI("perf", "done");
       t_next = millis() + 3600000;
   }
 }
@@ -1091,8 +1091,8 @@ void loop() {
     lv_timer_handler();
     const uint32_t t2 = micros();
     if (t1 - t0 > 10000 || t2 - t1 > 40000)
-      Serial.printf("[slow] loop: update() %u ms, lv_timer_handler() %u ms, touch %d at %u\n", (unsigned)((t1 - t0) / 1000), (unsigned)((t2 - t1) / 1000),
-                    (int)M5.Touch.getCount(), (unsigned)millis());
+      LOGI("slow", "loop: update() %u ms, lv_timer_handler() %u ms, touch %d at %u", (unsigned)((t1 - t0) / 1000), (unsigned)((t2 - t1) / 1000),
+           (int)M5.Touch.getCount(), (unsigned)millis());
   }
 #else
   M5.update();
@@ -1106,7 +1106,7 @@ void loop() {
     if (!g_time_logged && clock_time_valid()) {
       g_time_logged = true;
       tm t;
-      if (getLocalTime(&t, 0)) Serial.printf("[live] time set: %02d:%02d, year %d\n", t.tm_hour, t.tm_min, 1900 + t.tm_year);
+      if (getLocalTime(&t, 0)) LOGI("live", "time set: %02d:%02d, year %d", t.tm_hour, t.tm_min, 1900 + t.tm_year);
     }
 #ifdef SETTINGS_SHOT   // debug build only: open Settings on the Setup tab with the service on, and send the screen over serial (twice: Display tab, Setup tab)
     { static int phase = 0; static uint32_t t = 0;
@@ -1119,7 +1119,7 @@ void loop() {
     { static int phase = 0, which = -1; static uint32_t t = 0;
       if (phase == 0 && g_client.status().live && millis() > 12000) {
         for (size_t i = 0; i < g_tiles.size() && which < 0; i++) if (g_tiles[i].motion != hacore::TileMotion::None && home_room_of((int)i) >= 0) which = (int)i;
-        Serial.printf("[motion] a real device is moving: %s (kind %d, period %d ms)\n", which >= 0 ? "yes" : "none", which >= 0 ? (int)g_profile.entities[which].kind : -1, which >= 0 ? g_tiles[which].period_ms : 0);
+        LOGI("motion", "a real device is moving: %s (kind %d, period %d ms)", which >= 0 ? "yes" : "none", which >= 0 ? (int)g_profile.entities[which].kind : -1, which >= 0 ? g_tiles[which].period_ms : 0);
 #ifdef MOTION_HOME   // with this too: stay on the home screen, to see the room cards' marks
 #ifdef MOTION_REDUCED
         home_set_motion(true);
@@ -1131,7 +1131,7 @@ void loop() {
       } else if (phase == 1 && millis() > t) { lv_port_stats_reset(); phase = 2; t = millis() + 5000; }
       else if (phase == 2 && millis() > t) {
         const FrameStats& f = lv_port_stats();
-        Serial.printf("[motion] real: %u refreshes in 5 s, busy %.0f ms, internal free %u KB\n", (unsigned)f.frames, f.refresh_us / 1000.0, (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+        LOGI("motion", "real: %u refreshes in 5 s, busy %.0f ms, internal free %u KB", (unsigned)f.frames, f.refresh_us / 1000.0, (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
         live::dump_screen(); phase = 3; t = millis() + 300; }
       else if (phase == 3 && millis() > t) { live::dump_screen(); phase = 4; } }
 #endif
@@ -1143,14 +1143,14 @@ void loop() {
 #endif
       if (phase == 0 && g_client.status().live && millis() > 12000) { raise_alert(demo); phase = 1; t = millis() + 900; }
       else if (phase == 1 && millis() > t) { live::dump_screen(); phase = 2; t = millis() + 8000; }
-      else if (phase == 2 && millis() > t) { clock_show(); set_backlight(true); Serial.printf("[alert] dimmed=%d before\n", (int)g_dimmed); t = millis() + 1500; phase = 3; }
-      else if (phase == 3 && millis() > t) { raise_alert(demo); Serial.printf("[alert] dimmed=%d after\n", (int)g_dimmed); phase = 4; t = millis() + 900; }
+      else if (phase == 2 && millis() > t) { clock_show(); set_backlight(true); LOGI("alert", "dimmed=%d before", (int)g_dimmed); t = millis() + 1500; phase = 3; }
+      else if (phase == 3 && millis() > t) { raise_alert(demo); LOGI("alert", "dimmed=%d after", (int)g_dimmed); phase = 4; t = millis() + 900; }
 #ifdef ALERT_NO_DUMP
-      else if (phase == 4 && millis() > t) { Serial.printf("[alert] alive, banner=%d clock=%d\n", (int)banner_visible(), (int)clock_visible()); t = millis() + 1000; if (!banner_visible()) phase = 5; }
+      else if (phase == 4 && millis() > t) { LOGI("alert", "alive, banner=%d clock=%d", (int)banner_visible(), (int)clock_visible()); t = millis() + 1000; if (!banner_visible()) phase = 5; }
 #else
       else if (phase == 4 && millis() > t) { live::dump_screen(); phase = 5; t = millis() + 8500; }
 #endif
-      else if (phase == 5 && millis() > t) { Serial.printf("[alert] banner gone=%d dimmed=%d\n", (int)!banner_visible(), (int)g_dimmed); phase = 6; } }
+      else if (phase == 5 && millis() > t) { LOGI("alert", "banner gone=%d dimmed=%d", (int)!banner_visible(), (int)g_dimmed); phase = 6; } }
 #endif
 #ifdef GLOW_DEMO   // debug build only: the first four lights of one room are forced on in four colours and brightnesses (not their real state); screens at 150 ms and 900 ms
     { static int phase = 0, room = -1; static uint32_t t = 0;
@@ -1168,7 +1168,7 @@ void loop() {
           ts.text = "On · " + std::to_string(ts.level) + "%";
           home_set_tile((int)i, ts); n++;
         }
-        Serial.printf("[glow] forced %d lights\n", n);
+        LOGI("glow", "forced %d lights", n);
         phase = 2; t = millis() + 150; }
       else if (phase == 2 && millis() > t) { live::dump_screen(); phase = 3; t = millis() + 900; }
       else if (phase == 3 && millis() > t) { live::dump_screen(); phase = 4; } }
@@ -1176,13 +1176,13 @@ void loop() {
 #ifdef PRESS_DEMO   // debug build only: a room card, then a tile, put into the pressed state without a finger; screens during and after the 120 ms scale, and the drawing cost
     { static int phase = 0; static uint32_t t = 0;
       auto heap_kb = [] { return (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024); };
-      if (phase == 0 && g_client.status().live && millis() > 12000) { Serial.printf("[press] heap before: %u KB\n", heap_kb()); lv_port_stats_reset(); home_debug_press_card(0, true); phase = 1; t = millis() + 70; }
+      if (phase == 0 && g_client.status().live && millis() > 12000) { LOGI("press", "heap before: %u KB", heap_kb()); lv_port_stats_reset(); home_debug_press_card(0, true); phase = 1; t = millis() + 70; }
       else if (phase == 1 && millis() > t) { live::dump_screen(); phase = 2; t = millis() + 500; }
-      else if (phase == 2 && millis() > t) { const FrameStats& f = lv_port_stats(); Serial.printf("[press] card, pressed 0.6 s: %u refreshes, busy %.0f ms, heap %u KB\n", (unsigned)f.frames, f.refresh_us / 1000.0, heap_kb()); live::dump_screen(); home_debug_press_card(0, false); phase = 3; t = millis() + 600; }
+      else if (phase == 2 && millis() > t) { const FrameStats& f = lv_port_stats(); LOGI("press", "card, pressed 0.6 s: %u refreshes, busy %.0f ms, heap %u KB", (unsigned)f.frames, f.refresh_us / 1000.0, heap_kb()); live::dump_screen(); home_debug_press_card(0, false); phase = 3; t = millis() + 600; }
       else if (phase == 3 && millis() > t) { live::dump_screen(); home_open_room(0); phase = 4; t = millis() + 1500; }
       else if (phase == 4 && millis() > t) { lv_port_stats_reset(); home_debug_press_tile(0, true); phase = 5; t = millis() + 600; }
-      else if (phase == 5 && millis() > t) { const FrameStats& f = lv_port_stats(); Serial.printf("[press] tile, pressed 0.6 s: %u refreshes, busy %.0f ms, heap %u KB\n", (unsigned)f.frames, f.refresh_us / 1000.0, heap_kb()); live::dump_screen(); home_debug_press_tile(0, false); phase = 6; t = millis() + 600; }
-      else if (phase == 6 && millis() > t) { Serial.printf("[press] done, heap %u KB\n", heap_kb()); phase = 7; } }
+      else if (phase == 5 && millis() > t) { const FrameStats& f = lv_port_stats(); LOGI("press", "tile, pressed 0.6 s: %u refreshes, busy %.0f ms, heap %u KB", (unsigned)f.frames, f.refresh_us / 1000.0, heap_kb()); live::dump_screen(); home_debug_press_tile(0, false); phase = 6; t = millis() + 600; }
+      else if (phase == 6 && millis() > t) { LOGI("press", "done, heap %u KB", heap_kb()); phase = 7; } }
 #endif
 #ifdef FINGER_PERF   // debug build only, for a test by finger: every 2 s that the screen redrew, one line of what the redraws cost (the window is then reset)
     { static uint32_t t = 0, worst_us = 0, min_heap = 0xffffffffu; static uint32_t total = 0;
@@ -1193,9 +1193,9 @@ void loop() {
         if (f.max_refresh_us > worst_us) worst_us = f.max_refresh_us;
         if (f.frames) {
           total += f.frames;
-          Serial.printf("[finger] %u refreshes, avg %.1f ms, worst %.1f ms (run worst %.1f), flush %.1f ms/refresh, core busy %.0f%%, touches %u, heap %u KB (low %u), %u refreshes so far\n",
-                        (unsigned)f.frames, f.refresh_us / 1000.0 / f.frames, f.max_refresh_us / 1000.0, worst_us / 1000.0, f.flush_us / 1000.0 / f.frames,
-                        f.refresh_us / 20000.0, (unsigned)f.touches, heap, min_heap, (unsigned)total);
+          LOGI("finger", "%u refreshes, avg %.1f ms, worst %.1f ms (run worst %.1f), flush %.1f ms/refresh, core busy %.0f%%, touches %u, heap %u KB (low %u), %u refreshes so far",
+               (unsigned)f.frames, f.refresh_us / 1000.0 / f.frames, f.max_refresh_us / 1000.0, worst_us / 1000.0, f.flush_us / 1000.0 / f.frames,
+               f.refresh_us / 20000.0, (unsigned)f.touches, heap, min_heap, (unsigned)total);
         }
         lv_port_stats_reset();
         t = millis() + 2000; } }
@@ -1204,8 +1204,8 @@ void loop() {
     { static uint32_t t = 0, n = 0, end = 0; static int step = 0;
       if (g_client.status().live && millis() > 12000 && !end) end = millis() + 900000;
       if (end && millis() < end && millis() > t) {
-        if (step % 2 == 0) { Serial.printf("[room] open %d at %u\n", (step / 2) % 4, (unsigned)millis()); lv_async_call([](void* r) { home_open_room((int)(intptr_t)r); }, (void*)(intptr_t)((step / 2) % 4)); t = millis() + 1100; }
-        else { Serial.printf("[room] close at %u\n", (unsigned)millis()); lv_async_call([](void*) { home_close_room(); }, nullptr); t = millis() + 900; if (++n % 20 == 0) Serial.printf("[room] stress: %u rooms opened\n", (unsigned)n); }
+        if (step % 2 == 0) { LOGI("room", "open %d at %u", (step / 2) % 4, (unsigned)millis()); lv_async_call([](void* r) { home_open_room((int)(intptr_t)r); }, (void*)(intptr_t)((step / 2) % 4)); t = millis() + 1100; }
+        else { LOGI("room", "close at %u", (unsigned)millis()); lv_async_call([](void*) { home_close_room(); }, nullptr); t = millis() + 900; if (++n % 20 == 0) LOGI("room", "stress: %u rooms opened", (unsigned)n); }
         step++; } }
 #endif
 #ifdef PRESS_STRESS   // debug build only: room cards are pressed and released from code at random intervals (30 to 330 ms, so some presses end mid-scale), five minutes
@@ -1215,7 +1215,7 @@ void loop() {
         if (on) { home_debug_press_card(card, false); on = false; }
         else { card = (int)((seed >> 8) % 4); home_debug_press_card(card, true); on = true; }
         t = millis() + 30 + (seed >> 16) % 300;
-        if (++n % 200 == 0) Serial.printf("[press] stress: %u toggles\n", (unsigned)n); } }
+        if (++n % 200 == 0) LOGI("press", "stress: %u toggles", (unsigned)n); } }
 #endif
 #ifdef GLOW_CARDS   // debug build only: one light in each of the first three rooms is forced on in red, green and blue (not their real state); the home screen at 150 ms and 900 ms
     { static int phase = 0; static uint32_t t = 0;
@@ -1236,7 +1236,7 @@ void loop() {
     { static int phase = 0; static uint32_t t = 0;
       if (phase == 0 && g_client.status().live && millis() > 12000) { home_open_status(); phase = 1; t = millis() + 900; }
       else if (phase == 1 && millis() > t) { live::dump_screen(); on_ambient(); phase = 2; t = millis() + 1500; }
-      else if (phase == 2 && millis() > t) { Serial.printf("[ambient] clock=%d dimmed=%d\n", (int)clock_visible(), (int)g_dimmed); live::dump_screen(); phase = 3; } }
+      else if (phase == 2 && millis() > t) { LOGI("ambient", "clock=%d dimmed=%d", (int)clock_visible(), (int)g_dimmed); live::dump_screen(); phase = 3; } }
 #endif
 #ifdef ALERT_FINGER   // debug build only, for a test by finger: four made-up banners are queued 15 s after start-up (a door with a long name, a lost link, back online, a refused sign-in); tap each to close it
     { static bool done = false;
@@ -1247,7 +1247,7 @@ void loop() {
         a = hacore::Alert{"Home Assistant connection lost", hacore::AlertTone::Amber, "alert"}; raise_alert(a);
         a = hacore::Alert{"Back online", hacore::AlertTone::Mint, "check"}; raise_alert(a);
         a = hacore::Alert{"Home Assistant refused the sign-in", hacore::AlertTone::Amber, "alert", hacore::kAlertHoldMs, hacore::AlertAction::Setup}; raise_alert(a);
-        Serial.println("[alert] finger test: four banners queued"); } }
+        LOGI("alert", "finger test: four banners queued"); } }
 #endif
 #ifdef ALERT_SHOTS   // debug build only (with ALERT_FINGER): a screen 0.7 s into each of the four banners
     { static uint32_t t0 = 0; static int shot = 0;
@@ -1261,7 +1261,7 @@ void loop() {
         w.update(0, true, true, false, a);
         w.update(1000, true, false, false, a);
         const bool due = w.update(11000, true, false, false, a);
-        Serial.printf("[alert] link outage alert due=%d\n", (int)due);
+        LOGI("alert", "link outage alert due=%d", (int)due);
         if (due) raise_alert(a);
         phase = 1; t = millis() + 900; }
       else if (phase == 1 && millis() > t) { live::dump_screen(); phase = 2; } }
@@ -1302,9 +1302,9 @@ void loop() {
         const VisResult r2 = save_visibility(g_store, g_profile, g_generation, {}, &gen);
         if (r2 == VisResult::Ok) g_generation = gen;
         Profile q2; StoreInfo i2; const LoadStatus l2 = profile_load(g_store, q2, &i2);
-        Serial.printf("[live] devices e2e: hide=%d load=%d shown %u hidden %u gen %u | show=%d load=%d shown %u hidden %u gen %u | same as before: %d\n", (int)r1, (int)l1,
-                      (unsigned)q1.entities.size(), (unsigned)q1.off.size(), (unsigned)i1.generation, (int)r2, (int)l2, (unsigned)q2.entities.size(), (unsigned)q2.off.size(),
-                      (unsigned)i2.generation, profile_serialize(q2) == before);
+        LOGI("live", "devices e2e: hide=%d load=%d shown %u hidden %u gen %u | show=%d load=%d shown %u hidden %u gen %u | same as before: %d", (int)r1, (int)l1,
+             (unsigned)q1.entities.size(), (unsigned)q1.off.size(), (unsigned)i1.generation, (int)r2, (int)l2, (unsigned)q2.entities.size(), (unsigned)q2.off.size(),
+             (unsigned)i2.generation, profile_serialize(q2) == before);
       } }
 #endif
 #ifdef POWER_SHOTS   // debug build only (with POWER_DEMO, which sends nothing): the home screen, then the first room's quick switch pressed twice, a screen 0.7 s after each
@@ -1340,7 +1340,7 @@ void loop() {
         lv_port_stats_reset(); phase = 1; t = millis() + 3000;
       } else if (phase == 1 && millis() > t) {
         const FrameStats& f = lv_port_stats();
-        Serial.printf("[card] 3 s: %u refreshes, busy %.0f ms\n", (unsigned)f.frames, f.refresh_us / 1000.0);
+        LOGI("card", "3 s: %u refreshes, busy %.0f ms", (unsigned)f.frames, f.refresh_us / 1000.0);
         live::dump_screen(); phase = 2; t = millis() + 300; }
       else if (phase == 2 && millis() > t) { live::dump_screen(); phase = 3; } }
 #endif
@@ -1361,14 +1361,14 @@ void loop() {
       auto report = [](const char* what) {
         const FrameStats& f = lv_port_stats();
         const double n = f.frames ? (double)f.frames : 1.0;
-        Serial.printf("[motion] %-22s frames %4u  refresh avg %5.1f max %5.1f ms  render avg %5.1f ms  px/frame %6u  internal free %u KB\n", what, (unsigned)f.frames,
-                      f.refresh_us / n / 1000.0, f.max_refresh_us / 1000.0, (f.refresh_us - f.flush_us) / n / 1000.0, (unsigned)(f.pixels / (f.frames ? f.frames : 1)),
-                      (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+        LOGI("motion", "%-22s frames %4u  refresh avg %5.1f max %5.1f ms  render avg %5.1f ms  px/frame %6u  internal free %u KB", what, (unsigned)f.frames,
+             f.refresh_us / n / 1000.0, f.max_refresh_us / 1000.0, (f.refresh_us - f.flush_us) / n / 1000.0, (unsigned)(f.pixels / (f.frames ? f.frames : 1)),
+             (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
       };
       if (phase == 0 && g_client.status().live) {
         int count = 0;
         for (int c = 0; c < home_rooms(); c++) { int n = 0; for (size_t i = 0; i < g_profile.entities.size(); i++) if (home_room_of((int)i) == c) n++; if (n > count) { count = n; room = c; } }
-        Serial.printf("[motion] room %d has %d tiles\n", room, count);
+        LOGI("motion", "room %d has %d tiles", room, count);
         phase = 1; t = millis() + 4000;
       } else if (phase == 1 && millis() > t) { home_open_room(room); phase = 2; t = millis() + 1500; force_at = 0; }
       else if (phase == 2 && millis() > t) { force(); lv_port_stats_reset(); phase = 3; t = millis() + 6000; }
@@ -1377,7 +1377,7 @@ void loop() {
       else if (phase == 5 && millis() > t) { report("full again"); clock_show(); lv_port_stats_reset(); phase = 6; t = millis() + 4000; }
       else if (phase == 6 && millis() > t) { report("under the clock"); clock_hide(); phase = 7; } }
 #endif
-    if (live::lan::poll()) { Serial.println("[lan] committed from a computer: restarting"); ESP.restart(); }
+    if (live::lan::poll()) { LOGI("lan", "committed from a computer: restarting"); ESP.restart(); }
     apply(false);
     { Forecast f; if (g_client.forecast(f) && f.seq != g_fseq) update_weather(); }
 #ifdef LIVE_SELFTEST

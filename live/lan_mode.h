@@ -10,6 +10,7 @@
 #include "commit.h"
 #include "common.h"
 #include "setup_server.h"
+#include "applog.h"
 
 namespace live {
 namespace lan {
@@ -30,7 +31,7 @@ inline std::string start(hacore::Storage& store) {
   const std::string pin = g_auth.enable(millis());
   if (!g_srv.begin_lan(store, cfg, g_auth)) { g_auth.disable(); return ""; }
   g_on = true;
-  Serial.println("[lan] on");
+  LOGI("lan", "on");
   return pin;
 }
 
@@ -38,7 +39,7 @@ inline void stop() {
   if (g_on) g_srv.end();
   g_on = false;
   g_auth.disable();
-  Serial.println("[lan] off");
+  LOGI("lan", "off");
 }
 
 inline bool on() { return g_on; }

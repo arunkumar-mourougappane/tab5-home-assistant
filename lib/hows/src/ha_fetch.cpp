@@ -4,6 +4,7 @@
 #include <WiFiClient.h>
 
 #include "ws_client.h"
+#include "applog.h"
 
 namespace hows {
 
@@ -51,7 +52,7 @@ FetchResult fetch_registries(const HaUrl& u, const std::string& token, Registry&
     r.error = (!strcmp(why, "server did not upgrade") || !strcmp(why, "bad accept key") || !strcmp(why, "closed during handshake")) ? HaTestError::NotHa
                                                                                                                                      : HaTestError::Unreachable;
     r.ms = millis() - t0;
-    Serial.printf("[fetch] connect failed: %s (%u ms)\n", ws.last_error(), (unsigned)r.ms);
+    LOGE("fetch", "connect failed: %s (%u ms)", ws.last_error(), (unsigned)r.ms);
     return r;
   }
   while (step != DONE && ws.connected() && millis() - t0 < 20000) {
@@ -63,8 +64,8 @@ FetchResult fetch_registries(const HaUrl& u, const std::string& token, Registry&
   tcp.stop();
   r.ms = millis() - t0;
   if (!ok && r.error == HaTestError::None) r.error = HaTestError::Unreachable;   // dropped or too slow before the end
-  Serial.printf("[fetch] %s after %u ms (step %d, %u areas, %u devices, %u entities)\n", ok ? "done" : "failed", (unsigned)r.ms, r.failed_step,
-                (unsigned)reg.areas.size(), (unsigned)reg.devices.size(), (unsigned)reg.entities.size());
+  LOGI("fetch", "%s after %u ms (step %d, %u areas, %u devices, %u entities)", ok ? "done" : "failed", (unsigned)r.ms, r.failed_step,
+       (unsigned)reg.areas.size(), (unsigned)reg.devices.size(), (unsigned)reg.entities.size());
   return r;
 }
 

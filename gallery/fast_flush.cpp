@@ -10,6 +10,7 @@
 #include <esp_attr.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
+#include "applog.h"
 #endif
 
 static constexpr int PW = 720, PH = 1280, STRIDE = PW * 2, LINE = 128;   // the cache line of the PSRAM cache
@@ -64,8 +65,8 @@ static bool ppa_blit(const lv_area_t* a, const uint16_t* src) {
   // untouched until the hardware is done with it, which the CPU copy that follows needs.
   const uint32_t t0 = millis();
   const bool late = xSemaphoreTake(g_ppa_sem, pdMS_TO_TICKS(2000)) == pdTRUE;
-  if (late) Serial.printf("[port] PPA strip %d x %d finished %u ms after the %u ms limit\n", w, h, (unsigned)(millis() - t0), (unsigned)kPpaTimeoutMs);
-  else Serial.printf("[port] PPA strip %d x %d did not finish in %u ms more: the engine is stuck\n", w, h, (unsigned)(millis() - t0));
+  if (late) LOGI("port", "PPA strip %d x %d finished %u ms after the %u ms limit", w, h, (unsigned)(millis() - t0), (unsigned)kPpaTimeoutMs);
+  else LOGW("port", "PPA strip %d x %d did not finish in %u ms more: the engine is stuck", w, h, (unsigned)(millis() - t0));
   return false;
 }
 #endif
@@ -84,8 +85,7 @@ void ff_blit(const lv_area_t* a, const uint16_t* src) {
   if (g_use_ppa) {
     if (ppa_blit(a, src)) { g_ff_copy_us += micros() - t0; return; }
     g_use_ppa = false;   // the engine refused or did not answer: copy by CPU from now on (this strip too)
-    Serial.println(g_ppa_timed_out ? "[port] PPA did not finish a strip in time; copying by CPU from now on"
-                                   : "[port] PPA refused a strip; copying by CPU from now on");
+    LOGW("port", "%s; copying by CPU from now on", g_ppa_timed_out ? "PPA did not finish a strip in time" : "PPA refused a strip");
   }
 #endif
   const int w = a->x2 - a->x1 + 1, h = a->y2 - a->y1 + 1;
@@ -124,7 +124,7 @@ bool ff_init() {
   auto* panel = static_cast<lgfx::Panel_DSI*>(M5.Display.getPanel());
   g_fb = panel ? (uint8_t*)panel->config_detail().buffer : nullptr;
   if (!g_fb || M5.Display.width() != PH || M5.Display.height() != PW) {
-    Serial.printf("[port] fast flush: not used (fb %p, display %d x %d)\n", g_fb, (int)M5.Display.width(), (int)M5.Display.height());
+    LOGI("port", "fast flush: not used (fb %p, display %d x %d)", g_fb, (int)M5.Display.width(), (int)M5.Display.height());
     g_fb = nullptr;
     return false;
   }
@@ -136,7 +136,7 @@ bool ff_init() {
 #endif
   uint16_t* pat = (uint16_t*)heap_caps_aligned_alloc(64, (size_t)W * H * 2, pat_caps);   // like the strips
   uint8_t* snap = (uint8_t*)heap_caps_malloc((size_t)PH * H * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  if (!pat || !snap) { Serial.println("[port] fast flush: no memory for the check"); heap_caps_free(pat); heap_caps_free(snap); g_fb = nullptr; return false; }
+  if (!pat || !snap) { LOGW("port", "fast flush: no memory for the check"); heap_caps_free(pat); heap_caps_free(snap); g_fb = nullptr; return false; }
   uint32_t seed = 12345;
   for (int i = 0; i < W * H; i++) { seed = seed * 1664525u + 1013904223u; pat[i] = (uint16_t)(seed >> 16); }
   const int ys[3] = {0, 200, 720 - H};
@@ -156,7 +156,7 @@ bool ff_init() {
       esp_cache_msync(g_fb, PW * PH * 2, ESP_CACHE_MSYNC_FLAG_DIR_M2C | ESP_CACHE_MSYNC_FLAG_TYPE_DATA);   // read what is in memory
       for (int r = 0; r < PH; r++) if (memcmp(snap + (size_t)r * H * 2, g_fb + (size_t)r * STRIDE + col_lo * 2, H * 2)) bad++;
     }
-    Serial.printf("[port] fast flush check (%s): %u of %u framebuffer rows differ from M5GFX's\n", what, (unsigned)bad, (unsigned)(PH * 3));
+    LOGI("port", "fast flush check (%s): %u of %u framebuffer rows differ from M5GFX's", what, (unsigned)bad, (unsigned)(PH * 3));
     return bad;
   };
   size_t bad = 0;
@@ -172,10 +172,10 @@ bool ff_init() {
       g_use_ppa = true;
       if (check("PPA") != 0) { g_use_ppa = false; ppa_unregister_client(g_ppa); g_ppa = nullptr; }
     } else {
-      Serial.println("[port] PPA client not available");
+      LOGI("port", "PPA client not available");
     }
   }
-  Serial.printf("[port] PPA: %s\n", g_use_ppa ? "used" : "not used");
+  LOGI("port", "PPA: %s", g_use_ppa ? "used" : "not used");
 #endif
   if (!g_use_ppa) bad = check("CPU copy");
   heap_caps_free(pat);

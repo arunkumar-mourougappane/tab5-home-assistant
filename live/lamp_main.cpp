@@ -17,6 +17,7 @@
 #include "ws_client.h"
 #include "lv_port.h"
 #include "sheets.h"
+#include "applog.h"
 
 using namespace hacore;
 
@@ -32,7 +33,7 @@ bool g_have_view = false;
 void send(const LightCall& c, const char* what) {
   if (c.service.empty()) return;
   const bool ok = g_client.call_service("light", c.service, g_entity, c.data);
-  Serial.printf("[live] cmd %s %s %s queued=%d\n", what, c.service.c_str(), c.data.c_str(), ok);
+  LOGI("live", "cmd %s %s %s queued=%d", what, c.service.c_str(), c.data.c_str(), ok);
 }
 void hook_power(bool on) { send(light_cmd_power(on), "power"); }
 void hook_brightness(int p) { send(light_cmd_brightness(p), "brightness"); }
@@ -59,8 +60,8 @@ void apply(bool force) {
   const bool usable = st.live && (!g_have_view || g_view.available);
   lamp_live_status(st.live && g_have_view && !g_view.available ? "Light unavailable" : live::status_text(st), usable);
   if (g_have_view) lamp_live_apply(g_view);
-  Serial.printf("[live] apply live=%d stale=%d avail=%d on=%d bri=%d kelvin=%d hue=%d sat=%d fx=%d\n", st.live, st.stale, g_view.available, g_view.on, g_view.brightness,
-                g_view.kelvin, g_view.hue, g_view.sat, g_view.effect);
+  LOGI("live", "apply live=%d stale=%d avail=%d on=%d bri=%d kelvin=%d hue=%d sat=%d fx=%d", st.live, st.stale, g_view.available, g_view.on, g_view.brightness,
+       g_view.kelvin, g_view.hue, g_view.sat, g_view.effect);
 }
 
 #ifdef LIVE_SELFTEST
@@ -71,7 +72,7 @@ void selftest() {
   if (!g_client.status().live) { live_since = 0; return; }
   if (!live_since) live_since = millis();
   if (millis() - live_since > 12000 && g_have_view && g_view.available) {
-    Serial.println("[live] selftest: one call that changes nothing");
+    LOGI("live", "selftest: one call that changes nothing");
     if (!g_view.on) hook_power(false);
     else if (g_view.brightness != LightView::kUnknown) hook_brightness(g_view.brightness);
     done = true;
@@ -82,10 +83,9 @@ void selftest() {
 }  // namespace
 
 void setup() {
-  Serial.begin(115200);
-  Serial.setTxTimeoutMs(0);
+  applog::begin();
   delay(1500);
-  Serial.println("\n[live] boot (lamp)");
+  LOGI("live", "boot (lamp)");
   auto cfg = M5.config();
   M5.begin(cfg);
   M5.Display.setRotation(1);
@@ -103,18 +103,18 @@ void setup() {
   live::wifi_up();
   uint32_t tries = 0;
   while (!live::find_entity(g_entity, [](const Capabilities& c) { return c.domain == Domain::Light && !c.group && !c.onoff_only && c.state != "unavailable"; }, &g_caps)) {
-    Serial.printf("[live] no usable light yet (try %u)\n", (unsigned)++tries);
+    LOGI("live", "no usable light yet (try %u)", (unsigned)++tries);
     delay(2000);
     if (tries >= 5) break;
   }
-  if (g_entity.empty()) { Serial.println("[live] FAIL no light found"); return; }
-  Serial.printf("[live] found a light: white %d colour %d effects %d (%u)\n", g_caps.white, g_caps.colour, g_caps.effects, (unsigned)g_caps.effect_list.size());
+  if (g_entity.empty()) { LOGE("live", "FAIL no light found"); return; }
+  LOGI("live", "found a light: white %d colour %d effects %d (%u)", g_caps.white, g_caps.colour, g_caps.effects, (unsigned)g_caps.effect_list.size());
 
   const bool ok = g_client.begin(HA_URL, HA_TOKEN, {g_entity});
-  Serial.printf("[live] client begin: %s\n", ok ? "ok" : "FAIL");
+  LOGI("live", "client begin: %s", ok ? "ok" : "FAIL");
   lamp_live_show(g_root, g_caps.friendly_name.empty() ? "Light" : g_caps.friendly_name.c_str(), g_caps, kHooks);
   apply(true);
-  Serial.printf("[live] internal heap %u KB free\n", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+  LOGI("live", "internal heap %u KB free", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
 }
 
 void loop() {

@@ -6,6 +6,7 @@
 
 #include "lv_port.h"
 #include "scenes.h"
+#include "applog.h"
 
 static int g_scene = -1;
 static uint32_t g_scene_start = 0;
@@ -34,7 +35,7 @@ static void flush_bench() {
     uint32_t dt = micros() - t0;
     d.endWrite();
     const float px = (float)w * h * reps;
-    Serial.printf("[bench] %-34s %6.1f ms/frame-equivalent  %5.1f MB/s\n", label, dt / 1000.0f * (921600.0f / px), px * 2 / dt);
+    LOGI("bench", "%-34s %6.1f ms/frame-equivalent  %5.1f MB/s", label, dt / 1000.0f * (921600.0f / px), px * 2 / dt);
   };
   run("rot1 (landscape) pushImage 1280x72", 1, 1280, 72, 10, false);
   run("rot1 (landscape) pushImageDMA 1280x72", 1, 1280, 72, 10, true);
@@ -46,7 +47,7 @@ static void flush_bench() {
     uint32_t t0 = micros();
     for (int i = 0; i < 10; i++) memcpy(ps, buf, n * 2);
     uint32_t dt = micros() - t0;
-    Serial.printf("[bench] %-34s %6.1f ms/frame-equivalent  %5.1f MB/s\n", "memcpy internal -> PSRAM (no sync)", dt / 1000.0f, n * 2 * 10.0f / dt);
+    LOGI("bench", "%-34s %6.1f ms/frame-equivalent  %5.1f MB/s", "memcpy internal -> PSRAM (no sync)", dt / 1000.0f, n * 2 * 10.0f / dt);
     heap_caps_free(ps);
   }
   free(buf);
@@ -54,10 +55,10 @@ static void flush_bench() {
 }
 
 static void heap_report(const char* tag) {
-  Serial.printf("[heap] %s internal free=%u KB (largest %u KB), psram free=%u KB\n", tag,
-                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
-                (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024),
-                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
+  LOGI("heap", "%s internal free=%u KB (largest %u KB), psram free=%u KB", tag,
+       (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+       (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024),
+       (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
 }
 
 static void end_scene() {
@@ -68,9 +69,9 @@ static void end_scene() {
   const float avg_ref = s.frames ? s.refresh_us / 1000.0f / s.frames : 0;
   const float avg_fl = s.frames ? s.flush_us / 1000.0f / s.frames : 0;
   const uint32_t avg_px = s.frames ? (uint32_t)(s.pixels / s.frames) : 0;
-  Serial.printf("[scene] %-15s %5u ms  frames=%4u  fps=%5.1f  refresh avg=%6.2f ms max=%6.2f ms  flush avg=%6.2f ms  area avg=%7u px (%2u%%)  touches=%u  max_loop_gap=%u ms\n",
-                kScenes[g_scene].name, (unsigned)ms, (unsigned)s.frames, fps, avg_ref, s.max_refresh_us / 1000.0f, avg_fl,
-                (unsigned)avg_px, (unsigned)(avg_px * 100ULL / (1280 * 720)), (unsigned)s.touches, (unsigned)g_max_gap);
+  LOGI("scene", "%-15s %5u ms  frames=%4u  fps=%5.1f  refresh avg=%6.2f ms max=%6.2f ms  flush avg=%6.2f ms  area avg=%7u px (%2u%%)  touches=%u  max_loop_gap=%u ms",
+       kScenes[g_scene].name, (unsigned)ms, (unsigned)s.frames, fps, avg_ref, s.max_refresh_us / 1000.0f, avg_fl,
+       (unsigned)avg_px, (unsigned)(avg_px * 100ULL / (1280 * 720)), (unsigned)s.touches, (unsigned)g_max_gap);
   g_max_gap = 0;
 }
 
@@ -94,22 +95,21 @@ static void start_scene(int i) {
   lv_obj_move_foreground(g_hud);
   lv_port_stats_reset();
   g_scene_start = millis();
-  Serial.printf("[scene] start %d/%d %s\n", i + 1, kSceneCount, kScenes[i].name);
+  LOGI("scene", "start %d/%d %s", i + 1, kSceneCount, kScenes[i].name);
 }
 
 void setup() {
-  Serial.begin(115200);
-  Serial.setTxTimeoutMs(0);  // never block the UI thread when no host is reading the port
+  applog::begin();  // never blocks the UI thread when no host is reading the port
   uint32_t t0 = millis();
   while (!Serial && millis() - t0 < 4000) delay(10);
   delay(300);
-  Serial.println("\n[gallery] boot");
+  LOGI("gallery", "boot");
 
   auto cfg = M5.config();
   M5.begin(cfg);
   M5.Display.setRotation(1);
   M5.Display.setBrightness(180);
-  Serial.printf("[gallery] display %d x %d, board=%d\n", (int)M5.Display.width(), (int)M5.Display.height(), (int)M5.getBoard());
+  LOGI("gallery", "display %d x %d, board=%d", (int)M5.Display.width(), (int)M5.Display.height(), (int)M5.getBoard());
   heap_report("boot");
 
   flush_bench();
@@ -117,7 +117,7 @@ void setup() {
   heap_report("after lvgl init");
 
   const int fails = run_asset_checks();
-  Serial.printf("[check] SUMMARY %s (%d failing)\n", fails ? "FAIL" : "PASS", fails);
+  LOGI("check", "SUMMARY %s (%d failing)", fails ? "FAIL" : "PASS", fails);
 
   lv_obj_set_style_bg_color(lv_screen_active(), lv_color_hex(0x0D1017), 0);
   g_hud = lv_obj_create(lv_layer_top());  // empty anchor so the perf monitor stays on top
@@ -137,14 +137,14 @@ void loop() {
   const uint32_t now = millis();
   if (now - last_hb > 2000) {
     last_hb = now;
-    Serial.printf("[hb] t=%lus scene=%s\n", (unsigned long)(now / 1000), g_scene >= 0 ? kScenes[g_scene].name : "-");
+    LOGI("hb", "t=%lus scene=%s", (unsigned long)(now / 1000), g_scene >= 0 ? kScenes[g_scene].name : "-");
   }
   if (g_scene >= 0 && now - g_scene_start >= kScenes[g_scene].duration_ms) {
     const int next = g_scene + 1;
     if (next >= kSceneCount) {
       end_scene();
       heap_report("cycle end");
-      Serial.printf("[gallery] CYCLE %u DONE\n", (unsigned)++g_cycle);
+      LOGI("gallery", "CYCLE %u DONE", (unsigned)++g_cycle);
       g_scene = -1;
       start_scene(0);
     } else {
