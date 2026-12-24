@@ -391,10 +391,13 @@ static void t_refresh() {
   static const char* const kAct[] = {"Idle", "Heating", "Cooling", "Fan"};
   const char* act = off ? "Off" : t_live_on ? (t_waiting() ? "Waiting to start" : t_act >= 0 && t_act < 4 ? kAct[t_act] : "")
                                            : (t_cur < t_lo && t_m != 2) ? "Heating" : (t_cur > t_hi && t_m != 1) ? "Cooling" : "Idle";
-  if (t_live_on && t_cur == T_UNKNOWN) lv_label_set_text(t_now, "Waiting for data");
-  else if (t_live_on && !t_online) lv_label_set_text_fmt(t_now, "Last known %d°", t_cur);
-  else if (t_cur == T_UNKNOWN) lv_label_set_text_fmt(t_now, "Now --° · %s", act);
-  else lv_label_set_text_fmt(t_now, "Now %d° · %s", t_cur, act);
+  // Inside the ring there are only about 170 px at this height (the ring's open bottom is 204 px between its end caps and the
+  // rows above are 192 wide): "Now 71° · Cooling" ran over the ring's end (seen on the panel) and "Waiting to start" would not
+  // fit at all. So the dial says only the room temperature; what the thermostat is doing is in the sub-title, which has the width.
+  if (t_live_on && t_cur == T_UNKNOWN) lv_label_set_text(t_now, "No data yet");
+  else if (t_live_on && !t_online) lv_label_set_text_fmt(t_now, "Last %d°", t_cur);
+  else if (t_cur == T_UNKNOWN) lv_label_set_text(t_now, "Now --°");
+  else lv_label_set_text_fmt(t_now, "Now %d°", t_cur);
   lv_obj_set_y(t_now, aut ? 238 : 204);
   if (g_sh) {
     if (t_note_on()) {
