@@ -1,0 +1,10 @@
+{
+  "name": "zxing",
+  "version": "3.2.2",
+  "description": "ZXing-cpp 3.2.2, QR reader only, unmodified (Apache-2.0). Used by the token scan screen and env:camtest.",
+  "license": "Apache-2.0",
+  "build": {
+    "srcDir": "src",
+    "flags": ["-DZXING_INTERNAL", "-Wno-unused-parameter", "-Wno-sign-compare"]
+  }
+}
