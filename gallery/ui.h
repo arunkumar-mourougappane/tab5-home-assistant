@@ -73,6 +73,7 @@ struct GroupSpec {
 typedef void (*GroupCb)(int idx, bool on, void* ud);
 lv_obj_t* ui_group(lv_obj_t* p, const Item* items, int n, int sel, const GroupSpec& s, GroupCb cb, void* ud);
 void ui_group_set(lv_obj_t* g, int idx, bool on);   // does not call the callback
+void ui_group_accent(lv_obj_t* g, lv_color_t accent);   // colour of the selected item(s)
 void ui_group_click(lv_obj_t* g, int idx);          // as if tapped: calls the callback
 // A button that is not enabled is drawn at 45% and ignores taps. Set ui_on_blocked to hear about those taps (to say why).
 void ui_group_enable(lv_obj_t* g, int idx, bool en);

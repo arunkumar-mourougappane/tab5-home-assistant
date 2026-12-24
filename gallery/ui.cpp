@@ -345,6 +345,15 @@ void ui_group_set(lv_obj_t* g, int idx, bool on) {
   }
 }
 
+void ui_group_accent(lv_obj_t* g, lv_color_t accent) {   // the selected item's colour, repainted at once
+  GroupCtx* c = (GroupCtx*)lv_obj_get_user_data(g);
+  c->accent = accent;
+  for (int i = 0; i < c->n; i++) {
+    lv_obj_t* b = lv_obj_get_child(g, i);
+    grp_style(c, b, lv_obj_has_state(b, LV_STATE_CHECKED), !grp_blocked(b));
+  }
+}
+
 void ui_group_click(lv_obj_t* g, int idx) { lv_obj_send_event(lv_obj_get_child(g, idx), LV_EVENT_CLICKED, nullptr); }
 
 void ui_group_enable(lv_obj_t* g, int idx, bool en) {

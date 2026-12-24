@@ -437,7 +437,7 @@ static void t_glide_exec(void*, int32_t k) {
   t_paint();
 }
 static void t_go(int to1, int to2, bool glide) {
-  if (to1 == t_g1 && to2 == t_g2) return;      // there already, or on the way
+  if (to1 == t_g1 && to2 == t_g2) { if (!lv_anim_get(&t_g1, t_glide_exec)) t_paint(); return; }   // there already (the mode may still have changed which bands show), or on the way
   lv_anim_delete(&t_g1, t_glide_exec);
   t_f1 = t_a1; t_f2 = t_a2; t_g1 = to1; t_g2 = to2;
   if (!glide || !ui_motion_on() || (t_f1 == t_g1 && t_f2 == t_g2)) { t_a1 = to1; t_a2 = to2; t_paint(); return; }
@@ -572,6 +572,10 @@ static void t_motion_stop() {   // before the sheet's objects go
   t_mp_btn = nullptr;
 }
 
+// The selected mode button wears the mode's colour, the same as the dial's: Heat coral, Cool sky, Auto the light neutral of the other selected
+// controls (the dial has both colours in Auto), Off grey.
+static lv_color_t t_mode_colour(int m) { return m == 0 ? K_DIM : m == 1 ? K_CORAL : m == 2 ? K_SKY : K_TEXT; }
+static void t_mode_paint() { if (t_mode) ui_group_accent(t_mode, t_mode_colour(t_m)); }
 static void t_refresh() {
   const bool aut = t_m == 3, off = t_m == 0, sw = t_switch >= 0;
   static const char* const kModeName[] = {"Off", "Heat", "Cool", "Auto"};
@@ -666,6 +670,7 @@ static void t_refresh() {
       if (t_live_on && t_waiting() && !off) { dot = true; dotc = K_CORAL; }
     }
   }
+  t_mode_paint();
   t_dot(dot, dotc);
 }
 static int t_nearest(int v) { return hacore::nearest_handle({t_lo, t_hi}, v) == hacore::Handle::Lo ? 0 : 1; }
@@ -1127,6 +1132,8 @@ int thermo_live_selftest() {
   ck(!strcmp(tr_val(), "71°"), "Cool shows the reported target");
   ck(t_s_lo == 65 && t_s_hi == 85, "Cool scale is 65 to 85");
   ck(!strncmp(tr_sub(), "Idle", 4), "Cool idle reads Idle");
+  auto sel = [&](int m, lv_color_t c) { return lv_color_eq(lv_obj_get_style_bg_color(lv_obj_get_child(t_mode, m), LV_PART_MAIN), c); };
+  ck(sel(2, K_SKY), "the selected Cool button is sky, like its arc");
 
   // 3. A + tap: it says it is not sent yet, goes out after 0.7 s, waits for the echo, and the echo settles it.
   t_step_by(1);
@@ -1165,6 +1172,7 @@ int thermo_live_selftest() {
   ck(!strcmp(tr_val(), "68°") && t_switch < 0, "Heat shows the thermostat's number after its echo");
   ck(lv_obj_get_style_opa(t_klo, LV_PART_KNOB) == LV_OPA_COVER && lv_obj_get_style_text_opa(t_end_lo, LV_PART_MAIN) == LV_OPA_COVER, "the dial is back in colour after the echo");
   ck(t_s_lo == 65 && t_s_hi == 80, "Heat scale is 65 to the thermostat's 80");
+  ck(sel(1, K_CORAL), "the selected Heat button is coral");
   ck(T_rec.n_sp == sp0, "the mode echo sent no setpoint");
 
   // 6. An action left over from the previous mode reads Idle.
@@ -1177,6 +1185,7 @@ int thermo_live_selftest() {
   thermo_live_apply(tr_view(3, 70, 74, 70, 0, 45, 99));
   tr_pump(400);
   ck(t_range(0).hi == 80 && t_range(1).lo == 65 && t_range(1).hi == 85, "Auto handle ranges come from what was learned");
+  ck(sel(3, K_TEXT), "the selected Auto button is the light neutral");
   t_set(0, 79);
   ck(t_lo == 79 && t_hi == 81, "the cool handle gives way to keep the 2 degree gap");
   thermo_live_apply(tr_view(3, 70, 74, 70, 0, 45, 99));
@@ -1230,6 +1239,8 @@ int thermo_live_selftest() {
   t_step_by(1);
   tr_pump(1000);
   ck(!strcmp(tr_val(), "Off") && T_rec.n_sp == sp2, "Off locks the dial");
+  ck(sel(0, K_DIM), "the selected Off button is grey");
+  ck(lv_obj_get_style_arc_opa(t_band, LV_PART_INDICATOR) == LV_OPA_TRANSP && lv_obj_get_style_arc_opa(t_band2, LV_PART_INDICATOR) == LV_OPA_TRANSP, "Off draws no band, even when the handles have not moved");
 
   // 11. Reduced motion: the same states, landing at once (the ring stays on, still).
   const bool motion = ui_motion_on();
