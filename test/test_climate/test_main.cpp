@@ -2,6 +2,7 @@
 #include <unity.h>
 
 #include "climate_view.h"
+#include "thermo_range.h"
 #include "state_store.h"
 
 using namespace hacore;
@@ -194,6 +195,94 @@ void test_view_follows_a_live_mode_change() {
   TEST_ASSERT_EQUAL(75, v.hi);
 }
 
+// ---- the dial's range: the thermostat's limits cut to the panel's own 65 to 85 ------------------------------------
+static V view(int mode, int lo, int hi, int cur, int action, int mn, int mx) {
+  V v;
+  v.mode = mode; v.lo = lo; v.hi = hi; v.cur = cur; v.action = action; v.min_t = mn; v.max_t = mx;
+  return v;
+}
+
+void test_range_is_the_thermostats_inside_the_panels() {
+  const LearnedLimits none;
+  Range h = handle_range(1, 0, 45, 80, none);            // a Sensi in Heat: 45 to 80
+  TEST_ASSERT_EQUAL(65, h.lo); TEST_ASSERT_EQUAL(80, h.hi);
+  TEST_ASSERT_TRUE(h.lo_panel); TEST_ASSERT_FALSE(h.hi_panel);   // the floor is the panel's, the 80 is the thermostat's
+  Range c = handle_range(2, 1, 65, 99, none);            // in Cool: 65 to 99, cut to 85
+  TEST_ASSERT_EQUAL(65, c.lo); TEST_ASSERT_EQUAL(85, c.hi);
+  TEST_ASSERT_TRUE(c.lo_panel); TEST_ASSERT_TRUE(c.hi_panel);
+  Range c2 = handle_range(2, 1, 70, 99, none);           // the user raised the thermostat's Cool minimum
+  TEST_ASSERT_EQUAL(70, c2.lo); TEST_ASSERT_FALSE(c2.lo_panel);
+  Range off = handle_range(0, 0, V::kUnknown, V::kUnknown, none);   // nothing reported: the panel's own
+  TEST_ASSERT_EQUAL(65, off.lo); TEST_ASSERT_EQUAL(85, off.hi);
+}
+
+void test_no_overlap_gives_one_value() {
+  Range r = handle_range(1, 0, 45, 60, LearnedLimits{});   // a thermostat that tops out below the panel's floor
+  TEST_ASSERT_EQUAL(65, r.lo); TEST_ASSERT_EQUAL(65, r.hi);
+  Range q = handle_range(2, 1, 90, 99, LearnedLimits{});   // and one that starts above the ceiling
+  TEST_ASSERT_EQUAL(85, q.lo); TEST_ASSERT_EQUAL(85, q.hi);
+}
+
+void test_auto_uses_what_was_learned_in_heat_and_cool() {
+  LearnedLimits l;
+  // never seen Heat or Cool: the entity's 45 to 99 in Auto says nothing about the thermostat's own limits
+  Range lo0 = handle_range(3, 0, 45, 99, l), hi0 = handle_range(3, 1, 45, 99, l);
+  TEST_ASSERT_EQUAL(85, lo0.hi); TEST_ASSERT_EQUAL(65, hi0.lo);
+  learn_limits(l, view(1, 74, V::kUnknown, 71, 0, 45, 80));
+  learn_limits(l, view(2, V::kUnknown, 71, 71, 0, 65, 99));
+  learn_limits(l, view(3, 74, 77, 71, 0, 45, 99));         // Auto teaches nothing
+  TEST_ASSERT_EQUAL(80, l.heat_max); TEST_ASSERT_EQUAL(65, l.cool_min);
+  Range lo = handle_range(3, 0, 45, 99, l), hi = handle_range(3, 1, 45, 99, l);
+  TEST_ASSERT_EQUAL(65, lo.lo); TEST_ASSERT_EQUAL(80, lo.hi); TEST_ASSERT_FALSE(lo.hi_panel);
+  TEST_ASSERT_EQUAL(65, hi.lo); TEST_ASSERT_EQUAL(85, hi.hi);
+  learn_limits(l, view(2, V::kUnknown, 71, 71, 0, 70, 99));   // the Cool minimum changed in the Sensi app
+  TEST_ASSERT_EQUAL(70, handle_range(3, 1, 45, 99, l).lo);
+}
+
+void test_scale_shows_a_setpoint_outside_the_range() {
+  LearnedLimits l; l.heat_max = 80; l.cool_min = 65;
+  Range a = dial_scale(2, 65, 99, l, V::kUnknown, 90);        // Cool set to 90 from the app: shown, though the panel stops at 85
+  TEST_ASSERT_EQUAL(65, a.lo); TEST_ASSERT_EQUAL(90, a.hi);
+  Range b = dial_scale(2, 65, 99, l, V::kUnknown, 75);
+  TEST_ASSERT_EQUAL(85, b.hi);
+  Range c = dial_scale(1, 45, 80, l, 60, V::kUnknown);        // Heat set to 60: shown, below the floor
+  TEST_ASSERT_EQUAL(60, c.lo); TEST_ASSERT_EQUAL(80, c.hi);
+  Range d = dial_scale(1, 45, 80, l, 74, 95);                 // Heat ignores the Cool value
+  TEST_ASSERT_EQUAL(80, d.hi);
+  Range e = dial_scale(3, 45, 99, l, 74, 77);
+  TEST_ASSERT_EQUAL(65, e.lo); TEST_ASSERT_EQUAL(85, e.hi);
+}
+
+void test_move_setpoint_clamps_pushes_and_keeps_the_gap() {
+  const Range lo_r{65, 80, true, false}, hi_r{65, 85, true, true};
+  Setpoints s{74, 76};
+  Setpoints a = move_setpoint(s, 0, 77, lo_r, hi_r, true, 2);   // Heat up past Cool - 2: Cool gives way
+  TEST_ASSERT_EQUAL(77, a.lo); TEST_ASSERT_EQUAL(79, a.hi);
+  Setpoints b = move_setpoint(s, 1, 75, lo_r, hi_r, true, 2);   // Cool down past Heat + 2: Heat gives way
+  TEST_ASSERT_EQUAL(73, b.lo); TEST_ASSERT_EQUAL(75, b.hi);
+  Setpoints c = move_setpoint(s, 0, 99, lo_r, hi_r, true, 2);   // the Heat limit is 80
+  TEST_ASSERT_EQUAL(80, c.lo); TEST_ASSERT_EQUAL(82, c.hi);
+  Setpoints d = move_setpoint(Setpoints{83, 85}, 0, 84, lo_r, hi_r, true, 2);   // Cool cannot give way past 85: Heat stops 2 short
+  TEST_ASSERT_EQUAL(80, d.lo); TEST_ASSERT_EQUAL(85, d.hi);
+  Setpoints e = move_setpoint(Setpoints{65, 67}, 1, 60, lo_r, hi_r, true, 2);   // below the floor
+  TEST_ASSERT_EQUAL(65, e.lo); TEST_ASSERT_EQUAL(67, e.hi);
+  Setpoints f = move_setpoint(Setpoints{74, 99}, 1, 90, lo_r, hi_r, false, 2);  // one value: a setpoint above the ceiling can only come down
+  TEST_ASSERT_EQUAL(85, f.hi);
+}
+
+void test_a_stale_action_is_not_shown() {
+  TEST_ASSERT_EQUAL(0, shown_action(view(2, V::kUnknown, 70, 71, 1, 65, 99)));   // heating while in Cool: the previous mode's action
+  TEST_ASSERT_EQUAL(0, shown_action(view(1, 74, V::kUnknown, 71, 2, 45, 80)));   // cooling while in Heat
+  TEST_ASSERT_EQUAL(1, shown_action(view(1, 74, V::kUnknown, 71, 1, 45, 80)));
+  TEST_ASSERT_EQUAL(2, shown_action(view(2, V::kUnknown, 70, 71, 2, 65, 99)));
+  TEST_ASSERT_EQUAL(0, shown_action(view(3, 74, 77, 79, 1, 45, 99)));            // Auto, room above Cool: heating cannot be current
+  TEST_ASSERT_EQUAL(0, shown_action(view(3, 74, 77, 70, 2, 45, 99)));            // room below Heat: cooling cannot be current
+  TEST_ASSERT_EQUAL(1, shown_action(view(3, 74, 77, 74, 1, 45, 99)));            // at the setpoint: the thermostat's own slack, believe it
+  TEST_ASSERT_EQUAL(0, shown_action(view(0, V::kUnknown, V::kUnknown, 71, 1, 45, 99)));   // Off
+  TEST_ASSERT_EQUAL(3, shown_action(view(1, 74, V::kUnknown, 71, 3, 45, 80)));            // fan and the rest pass through
+  TEST_ASSERT_EQUAL(V::kUnknown, shown_action(view(1, 74, V::kUnknown, 71, V::kUnknown, 45, 80)));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_auto_view);
@@ -211,5 +300,11 @@ int main() {
   RUN_TEST(test_target_commands);
   RUN_TEST(test_fan_commands_use_the_entitys_spelling);
   RUN_TEST(test_view_follows_a_live_mode_change);
+  RUN_TEST(test_range_is_the_thermostats_inside_the_panels);
+  RUN_TEST(test_no_overlap_gives_one_value);
+  RUN_TEST(test_auto_uses_what_was_learned_in_heat_and_cool);
+  RUN_TEST(test_scale_shows_a_setpoint_outside_the_range);
+  RUN_TEST(test_move_setpoint_clamps_pushes_and_keeps_the_gap);
+  RUN_TEST(test_a_stale_action_is_not_shown);
   return UNITY_END();
 }
