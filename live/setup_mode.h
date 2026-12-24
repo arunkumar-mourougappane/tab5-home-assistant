@@ -11,6 +11,7 @@
 
 #include <string>
 
+#include "branding.h"
 #include "setup_flow.h"
 #include "setup_server.h"
 
@@ -148,7 +149,7 @@ inline bool begin(hacore::Storage& store) {
     if (mac[4] | mac[5]) break;
     delay(50);
   }
-  const std::string ssid = "Gundam-Setup-" + hacore::mac_suffix(mac);
+  const std::string ssid = std::string(brand::kApPrefix) + hacore::mac_suffix(mac);
   const std::string pass = hacore::generate_ap_password([] { return esp_random(); });
   Serial.printf("[setup] starting %s\n", ssid.c_str());
 #ifdef SETUP_CAPTIVE_POPUP

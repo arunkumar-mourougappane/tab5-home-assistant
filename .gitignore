@@ -76,6 +76,7 @@ Testing/
 
 # Generated from .env by extra_script.py
 include/secrets.h
+include/build_info.h
 
 # Asset tooling
 tools/assets/node_modules/

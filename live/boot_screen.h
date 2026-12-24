@@ -29,6 +29,7 @@
 #include <string>
 #include <vector>
 
+#include "branding.h"
 #include "screen_dump.h"
 #if defined(__has_include)
 #if __has_include("boot_art.h")
@@ -51,8 +52,8 @@ enum class Card { WifiDown, HaDown, TokenRefused };
 enum class Action { TryNow, SetUp };
 
 inline constexpr int kRows = (int)Row::Count;
-inline constexpr const char* kWords[6] = {"GENERAL", "UNIFIED", "NETWORK", "DOMOTICS", "AUTOMATED", "MANAGEMENT"};
-inline constexpr const char* kInitials = "GUNDAM";
+inline constexpr const char* const* kWords = brand::kWords;   // names live in include/branding.h
+inline constexpr const char* kInitials = brand::kInitials;
 
 // The timeline of the animation, in ms from begin(): initial i appears at kInitialAt + kInitialGap * i; from kLettersAt one more letter every kLetterGap.
 inline constexpr uint32_t kInitialAt = 300, kInitialGap = 140, kLettersAt = 1300, kLetterGap = 45;
@@ -158,8 +159,8 @@ inline void draw_frame() {
 }
 
 inline void draw_header() {
-  text(64, 46, "GUNDAM TAB OS   /   START-UP", &fonts::DejaVu24, kMuted);
-  text(1216, 46, "v0.3.0", &fonts::DejaVu24, kMuted, lgfx::top_right);
+  text(64, 46, (std::string(brand::kOs) + "   /   START-UP").c_str(), &fonts::DejaVu24, kMuted);
+  text(1216, 46, (std::string("v") + brand::kVersion).c_str(), &fonts::DejaVu24, kMuted, lgfx::top_right);
 }
 
 // A row: label left, status right, drawn off-screen and pushed whole.

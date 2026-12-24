@@ -8,6 +8,7 @@
 
 #include <atomic>
 
+#include "branding.h"
 #include "commit.h"
 #include "device_list.h"
 #include "ha_fetch.h"
@@ -226,7 +227,7 @@ struct SetupServer::Impl {
         StateInfo s;
         s.mode = lan ? "lan" : "setup";
         if (lan && auth) { s.signed_in = signed_in(); s.seconds_left = (int)auth->seconds_left(millis()); }
-        s.product = "Gundam Tab";
+        s.product = brand::kProduct;
         s.wifi_ok = wifi_verified && WiFi.status() == WL_CONNECTED;
         if (s.wifi_ok) s.wifi_name = WiFi.SSID().c_str();
         s.ha_ok = ha_ok;
@@ -345,7 +346,7 @@ bool SetupServer::begin_lan(hacore::Storage& store, const hacore::DeviceConfig& 
   WiFi.macAddress(mac);
   std::string suffix = mac_suffix(mac);
   for (char& c : suffix) c = (char)tolower((unsigned char)c);
-  p->mdns_host = "gundam-" + suffix;
+  p->mdns_host = std::string(brand::kHostPrefix) + suffix;
   if (MDNS.begin(p->mdns_host.c_str())) MDNS.addService("http", "tcp", 80);
   Serial.printf("[lan] up, %d KB internal free\n", (int)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
   return true;
