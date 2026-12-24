@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "clock.h"
+#include "egg.h"
 #include "ui.h"
 
 namespace {
@@ -725,18 +726,27 @@ lv_obj_t* g_bright_slider;
 lv_obj_t *g_setup_label, *g_setup_btn, *g_setup_cancel, *g_setup_go;   // the "Set up again" row and its confirmation, in place
 lv_obj_t *g_lan_sw, *g_lan_card, *g_lan_pin, *g_lan_addr, *g_lan_host, *g_lan_left, *g_lan_edit, *g_lan_note;   // "Set up from a computer"
 lv_timer_t* g_lan_timer;
+lv_obj_t *g_about_main[7], *g_about_side[7];   // the About tab's rows, in the order of kAboutRows
+lv_obj_t *g_about_licence, *g_about_note;
+lv_timer_t* g_about_timer;
 constexpr int kDimChoices[5] = {30, 60, 120, 300, 600};
 
 void settings_destroy(void*) {
   if (!g_set) return;
   if (g_lan_timer) { lv_timer_delete(g_lan_timer); g_lan_timer = nullptr; }
+  if (g_about_timer) { lv_timer_delete(g_about_timer); g_about_timer = nullptr; }
   sheet_destroy(g_set);
+  for (lv_obj_t*& v : g_about_main) v = nullptr;
+  for (lv_obj_t*& v : g_about_side) v = nullptr;
+  g_about_licence = g_about_note = nullptr;
   g_set = nullptr;
   g_bright_slider = g_setup_label = g_setup_btn = g_setup_cancel = g_setup_go = nullptr;
   g_lan_sw = g_lan_card = g_lan_pin = g_lan_addr = g_lan_host = g_lan_left = g_lan_edit = g_lan_note = nullptr;
   if (g_shk.closed) g_shk.closed();
 }
 void settings_closed(Sheet*) { lv_async_call(settings_destroy, nullptr); }
+// The subtitle says what the tab does: the first two keep what is changed, About only shows.
+void settings_tab_changed(int i) { if (g_set) sheet_sub(g_set, i == 2 ? "About this panel" : "Changes are saved at once"); }
 void settings_changed() { if (g_shk.changed) g_shk.changed(g_sv); }
 void start_cb(int idx, bool, void*) { g_sv.start_clock = idx == 1; settings_changed(); }
 void motion_cb(int idx, bool, void*) { g_sv.reduced_motion = idx == 1; home_set_motion(g_sv.reduced_motion); settings_changed(); }
@@ -779,6 +789,39 @@ void lan_refresh() {
   if (i.editing) lv_obj_remove_flag(g_lan_edit, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(g_lan_edit, LV_OBJ_FLAG_HIDDEN);
 }
 void lan_tick(lv_timer_t*) { lan_refresh(); }
+
+// The About tab: what and which one this is, and how it is doing.
+constexpr const char* kAboutRows[7] = {"Version", "Build", "Panel", "Address", "Wi-Fi", "Home Assistant", "Memory"};
+void about_set(lv_obj_t* l, const char* t) { if (strcmp(lv_label_get_text(l), t)) lv_label_set_text(l, t); }
+void about_refresh() {
+  if (!g_about_main[0] || !g_shk.about) return;
+  AboutInfo a;
+  g_shk.about(a);
+  for (int i = 0; i < 7; i++) {
+    about_set(g_about_main[i], a.row[i].main);
+    about_set(g_about_side[i], a.row[i].side);
+    const int t = a.row[i].tone;
+    lv_obj_set_style_text_color(g_about_main[i], t == 1 ? K_MINT : t == 2 ? K_AMBER : t == 3 ? K_CORAL : K_TEXT, 0);
+  }
+  about_set(g_about_licence, a.licence);
+  about_set(g_about_note, a.expansion);
+}
+void about_tick(lv_timer_t*) { about_refresh(); }
+// Seven taps on the Version row, each within 2 s of the one before, play the start-up sequence. Nothing shows before the seventh.
+void about_version_tap(lv_event_t*) {
+  static int taps = 0;
+  static uint32_t last = 0;
+  const uint32_t now = lv_tick_get();
+  if (now - last > 2000) taps = 0;
+  last = now;
+  if (++taps < 7) return;
+  taps = 0;
+  if (!g_shk.egg) return;
+  EggInfo info;
+  info.reduced = g_sv.reduced_motion;
+  g_shk.egg(info);
+  egg_show(g_root, info);
+}
 void lan_sw_cb(lv_event_t* e) {
   lv_obj_t* sw = lv_event_get_target_obj(e);
   const bool on = lv_obj_has_state(sw, LV_STATE_CHECKED);
@@ -1111,19 +1154,19 @@ void home_open_settings(const HomeSettings& now, const SettingsHooks& hooks) {
   if (g_set) return;
   g_sv = now;
   g_shk = hooks;
-  static const char* const tabs[2] = {"Display", "Setup"};
-  g_set = sheet_new(g_root, "sliders", K_SKY, "Settings", tabs, 2, nullptr);
+  static const char* const tabs[3] = {"@display", "@wifi", "@info"};   // symbols: the screen, the network (Set up again), information
+  g_set = sheet_new(g_root, "sliders", K_SKY, "Settings", tabs, hooks.about ? 3 : 2, settings_tab_changed, true);
   sheet_tall(g_set);
   g_set->on_closed = settings_closed;
   lv_obj_add_flag(g_set->status, LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_flag(g_set->dot, LV_OBJ_FLAG_HIDDEN);
-  sheet_sub(g_set, "Changes apply at once and are kept");
+  sheet_sub(g_set, "Changes are saved at once");
   lv_obj_t* p = g_set->panes[0];
 
   ui_label(p, "Show at start", &tab5_inter_b_32, K_DIM, 32, 12);
   static const Item start[2] = {{"Home", nullptr, "home"}, {"Clock", nullptr, nullptr}};
   GroupSpec a;
-  a.x = 32; a.y = 60; a.w = 600; a.cols = 2; a.bh = 80; a.gx = 12; a.accent = K_SKY; a.radius = 16; a.font = &tab5_inter_b_26;
+  a.x = 32; a.y = 60; a.w = 602; a.cols = 2; a.bh = 80; a.gx = 12; a.accent = K_SKY; a.radius = 16; a.font = &tab5_inter_b_26;
   ui_group(p, start, 2, now.start_clock ? 1 : 0, a, start_cb, nullptr);
 
   ui_label(p, "Show the clock after", &tab5_inter_b_32, K_DIM, 32, 164);
@@ -1134,20 +1177,30 @@ void home_open_settings(const HomeSettings& now, const SettingsHooks& hooks) {
   b.x = 32; b.y = 212; b.w = 1216; b.cols = 5; b.bh = 80; b.gx = 12; b.accent = K_SKY; b.radius = 16; b.font = &tab5_inter_b_26;
   ui_group(p, dim, 5, sel, b, dim_cb, nullptr);
 
-  ui_label(p, "Motion", &tab5_inter_b_32, K_DIM, 648, 12);
+  ui_label(p, "Motion", &tab5_inter_b_32, K_DIM, 646, 12);
   static const Item mot[2] = {{"Full", nullptr, nullptr}, {"Reduced", nullptr, nullptr}};
   GroupSpec m;
-  m.x = 648; m.y = 60; m.w = 600; m.cols = 2; m.bh = 80; m.gx = 12; m.accent = K_SKY; m.radius = 16; m.font = &tab5_inter_b_26;
+  m.x = 646; m.y = 60; m.w = 602; m.cols = 2; m.bh = 80; m.gx = 12; m.accent = K_SKY; m.radius = 16; m.font = &tab5_inter_b_26;
   ui_group(p, mot, 2, now.reduced_motion ? 1 : 0, m, motion_cb, nullptr);
-  ui_label(p, "Reduced: playing media, fans and vacuums stay still", &tab5_inter_m_22, K_DIM, 648, 146);
+  ui_label(p, "Reduced: playing media, fans and vacuums stay still", &tab5_inter_m_22, K_DIM, 646, 142);
 
-  g_bright_slider = ui_lslider(p, 32, 328, 1216, "Brightness", 10, 100, std::clamp(now.brightness, 10, 100), K_SKY, nullptr, bright_cb, nullptr);
+  // Same look as the other section labels: 24 px under the buttons above, the slider's knob 16 px under the text.
+  ui_label(p, "Brightness", &tab5_inter_b_32, K_DIM, 32, 316);
+  lv_obj_t* bright_val = ui_label(p, "", &tab5_inter_b_32, K_TEXT, 1248 - 300, 316);
+  lv_obj_set_width(bright_val, 300);
+  lv_obj_set_style_text_align(bright_val, LV_TEXT_ALIGN_RIGHT, 0);
+  g_bright_slider = ui_slider(p, 32, 362, 1216, 10, 100, std::clamp(now.brightness, 10, 100), K_SKY, nullptr, bright_cb, nullptr);
+  lv_obj_set_user_data(g_bright_slider, bright_val);
   lv_obj_send_event(g_bright_slider, LV_EVENT_VALUE_CHANGED, nullptr);
   g_sv.brightness = std::clamp(now.brightness, 10, 100);
 
   lv_obj_t* q = g_set->panes[1];   // the Setup tab
   if (g_shk.lan_set) {
     g_lan_sw = ui_switch_row(q, 32, 12, 1216, "Set up from a computer", "Edit your devices from a browser on this network. A PIN protects it.", false, K_SKY, lan_sw_cb, nullptr);
+    {   // the row's text starts 28 px in, like the rows of the About cards
+      lv_obj_t* row = lv_obj_get_parent(g_lan_sw);
+      for (uint32_t k = 0; k < 2; k++) lv_obj_set_x(lv_obj_get_child(row, k), 28);
+    }
     g_lan_note = ui_label(q, "", &tab5_inter_m_22, K_CORAL, 32, 100);
     lv_obj_add_flag(g_lan_note, LV_OBJ_FLAG_HIDDEN);
     g_lan_card = ui_box(q, 32, 104, 1216, 252, K_SURF, 20);
@@ -1164,15 +1217,56 @@ void home_open_settings(const HomeSettings& now, const SettingsHooks& hooks) {
     lan_refresh();
   }
   if (g_shk.setup_again) {
-    g_setup_label = ui_label(q, "Wi-Fi or Home Assistant changed?", &tab5_inter_b_26, K_DIM, 32, 478);
-    g_setup_btn = ui_button(q, 948, 452, 300, 80, "Set up again", "wifi", false, K_SKY, setup_btn_cb, nullptr);
-    g_setup_cancel = ui_button(q, 640, 452, 280, 80, "Cancel", nullptr, false, K_SKY, setup_cancel_cb, nullptr);
-    g_setup_go = ui_button(q, 948, 452, 300, 80, "Restart", nullptr, true, K_AMBER, setup_go_cb, nullptr);
+    // 32 px above the screen's bottom edge, like the 32 px side margins; the pane is 536 px tall.
+    g_setup_label = ui_label(q, "Wi-Fi or Home Assistant changed?", &tab5_inter_b_26, K_DIM, 32, 447);
+    g_setup_btn = ui_button(q, 948, 424, 300, 80, "Set up again", "wifi", false, K_SKY, setup_btn_cb, nullptr);
+    g_setup_cancel = ui_button(q, 640, 424, 280, 80, "Cancel", nullptr, false, K_SKY, setup_cancel_cb, nullptr);
+    g_setup_go = ui_button(q, 948, 424, 300, 80, "Restart", nullptr, true, K_AMBER, setup_go_cb, nullptr);
+    for (lv_obj_t* b : {g_setup_btn, g_setup_cancel, g_setup_go}) lv_obj_set_style_radius(b, 16, 0);   // as the other buttons here
     setup_ask(false);
+  }
+  if (g_shk.about) {
+    // Two cards (this panel; its connections), each row a name, its main value and a detail on the right; then the licence and the name spelled out.
+    constexpr int kRowH = 48, kPad = 10, kGap = 32, kSideW = 380;
+    lv_obj_t* ab = g_set->panes[2];
+    lv_obj_t* card[2] = {ui_box(ab, 32, 12, 1216, 3 * kRowH + 2 * kPad, K_SURF, 20), nullptr};
+    card[1] = ui_box(ab, 32, 12 + 3 * kRowH + 2 * kPad + kGap, 1216, 4 * kRowH + 2 * kPad, K_SURF, 20);
+    for (int i = 0; i < 7; i++) {
+      lv_obj_t* c = card[i < 3 ? 0 : 1];
+      const int r = i < 3 ? i : i - 3;
+      lv_obj_t* row = c;
+      int ry = kPad + r * kRowH;
+      if (r > 0) { lv_obj_t* d = ui_box(c, 28, ry, 1160, 2, K_EDGE, 0); lv_obj_set_style_bg_opa(d, 70, 0); }
+      if (i == 0 && g_shk.egg) {   // the first row is a button without a look: seven quick taps on it play the start-up sequence
+        row = ui_box(c, 0, ry, 1216, kRowH, K_SURF, 0);
+        lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
+        lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(row, about_version_tap, LV_EVENT_CLICKED, nullptr);
+        ry = 0;
+      }
+      // The three texts share one baseline (the 32 px value would otherwise sit 3 px lower than the 26 px name and detail).
+      ui_label(row, kAboutRows[i], &tab5_inter_b_26, K_DIM, 28, ry + 8);
+      g_about_main[i] = ui_label(row, "", &tab5_inter_m_32, K_TEXT, 300, ry + 2);
+      lv_obj_set_size(g_about_main[i], 1216 - 300 - kSideW - 40, 40);
+      lv_label_set_long_mode(g_about_main[i], LV_LABEL_LONG_DOT);
+      g_about_side[i] = ui_label(row, "", &tab5_inter_m_26, K_DIM, 1216 - 28 - kSideW, ry + 8);
+      lv_obj_set_size(g_about_side[i], kSideW, 34);
+      lv_label_set_long_mode(g_about_side[i], LV_LABEL_LONG_DOT);
+      lv_obj_set_style_text_align(g_about_side[i], LV_TEXT_ALIGN_RIGHT, 0);
+    }
+    const int below = 12 + 3 * kRowH + 2 * kPad + kGap + 4 * kRowH + 2 * kPad;
+    g_about_licence = ui_label(ab, "", &tab5_inter_m_26, K_TEXT, 32, below + 14);   // on the cards' left edge
+    g_about_note = ui_label(ab, "", &tab5_inter_m_22, K_DIM, 32, below + 50);
+    lv_obj_set_width(g_about_note, 1184);
+    about_refresh();
+    g_about_timer = lv_timer_create(about_tick, 2000, nullptr);
   }
   sheet_open(g_set);
 }
-void home_settings_tab(int i) { if (g_set) sheet_tab(g_set, i); }
+void home_settings_tab(int i) { if (g_set) { sheet_tab(g_set, i); settings_tab_changed(i); } }
+#ifdef EGG_SHOT
+void home_debug_version_taps(int n) { for (int i = 0; i < n; i++) about_version_tap(nullptr); }
+#endif
 void home_close_settings() { if (g_set && !g_set->closed) sheet_close(g_set); }
 bool home_settings_open() { return g_set != nullptr; }
 

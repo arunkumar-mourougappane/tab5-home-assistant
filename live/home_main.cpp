@@ -22,6 +22,8 @@
 #include "ambient.h"
 #include "banner.h"
 #include "boot_screen.h"
+#include "branding.h"
+#include "build_info.h"
 #include "clock.h"
 #include "climate_view.h"
 #include "config.h"   // TZ_POSIX
@@ -65,6 +67,7 @@ hacore::Storage& g_store = g_prefixed;
 hacore::Storage& g_store = g_fs;
 #endif
 Profile g_profile;
+uint32_t g_generation = 0;               // of the saved profile, for the start-up sequence
 lv_obj_t* g_root = nullptr;
 std::map<std::string, int> g_index;     // entity id -> index in the profile
 std::vector<TileState> g_tiles;
@@ -421,6 +424,108 @@ void on_setup_again() {
   delay(200);
   ESP.restart();
 }
+// The About tab's lines. The panel's own address and network name are shown on its own screen only, as the status card does.
+void on_about(AboutInfo& a) {
+  auto put = [&](int i, int tone, const char* main, const char* side) {
+    snprintf(a.row[i].main, sizeof a.row[i].main, "%s", main);
+    snprintf(a.row[i].side, sizeof a.row[i].side, "%s", side);
+    a.row[i].tone = tone;
+  };
+  char b[96];
+  snprintf(b, sizeof b, "%s %s", brand::kProduct, brand::kVersion);
+  put(0, 0, b, "");
+  snprintf(b, sizeof b, "%s%s", BUILD_REV, BUILD_DIRTY ? "  ·  local changes" : "");
+  put(1, 0, b, BUILD_DATE);
+  put(2, 0, g_profile.panel.name.c_str(), "");
+  const bool wifi = WiFi.status() == WL_CONNECTED;
+  put(3, wifi ? 0 : 3, wifi ? WiFi.localIP().toString().c_str() : "Not connected", "");
+  if (wifi) { snprintf(b, sizeof b, "%d dBm", (int)WiFi.RSSI()); put(4, 1, WiFi.SSID().c_str(), b); }
+  else put(4, 3, "Not connected", "");
+  const hows::HaClient::Status st = g_client.status();
+  std::string host = live::creds().url;
+  const size_t sch = host.find("://");
+  if (sch != std::string::npos) host.erase(0, sch + 3);
+  while (!host.empty() && host.back() == '/') host.pop_back();
+  const bool refused = st.error == SessionError::AuthInvalid;
+  put(5, st.live ? 1 : refused ? 3 : 2, st.live ? "Connected" : refused ? "Sign-in refused" : st.stale ? "Reconnecting" : "Connecting", host.c_str());
+  const uint32_t heap_free = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+  const uint32_t ps_used = heap_caps_get_total_size(MALLOC_CAP_SPIRAM) - heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+  char m[48];
+  snprintf(m, sizeof m, "%u KB free", (unsigned)(heap_free / 1024));
+  snprintf(b, sizeof b, "PSRAM %.1f MB used", ps_used / 1048576.0);
+  put(6, 0, m, b);
+  snprintf(a.licence, sizeof a.licence, "%s, free software", brand::kLicence);
+  snprintf(a.expansion, sizeof a.expansion, "%s", brand::kExpansion);
+}
+// The start-up sequence behind seven taps on the About tab's Version row. Every reading is live; the core load of the spec is left out, nothing
+// measures it here.
+void egg_row(EggInfo& e, const char* name, const char* value) {
+  if (e.nrows >= 9) return;
+  snprintf(e.rows[e.nrows].name, sizeof e.rows[0].name, "%s", name);
+  snprintf(e.rows[e.nrows].value, sizeof e.rows[0].value, "%s", value);
+  e.nrows++;
+}
+void egg_bar(EggInfo& e, const char* name, const char* value, int pct) {
+  if (e.nbars >= 4) return;
+  snprintf(e.bars[e.nbars].name, sizeof e.bars[0].name, "%s", name);
+  snprintf(e.bars[e.nbars].value, sizeof e.bars[0].value, "%s", value);
+  e.bars[e.nbars].pct = pct;
+  e.nbars++;
+}
+#ifdef BOOT_ART   // the start-up screen's picture, when this machine has it (include/../live/boot_art.h, not in git)
+void egg_art(EggArt& a) {
+  a.w = live::boot_art::kW;
+  a.h = live::boot_art::kH;
+  a.rle = live::boot_art::kRle;
+  a.rle_len = sizeof(live::boot_art::kRle);
+  for (int i = 0; i < 3; i++) a.tint[i] = live::boot::kArtTint[i];
+  a.peak_pct = live::boot::kArtPeak;
+}
+#endif
+void on_egg(EggInfo& e) {
+#ifdef BOOT_ART
+  egg_art(e.art);
+#endif
+  snprintf(e.title, sizeof e.title, "%s   /   SYSTEM CHECK", brand::kOs);
+  snprintf(e.version, sizeof e.version, "v%s", brand::kVersion);
+  snprintf(e.initials, sizeof e.initials, "%s", brand::kInitials);
+  for (int i = 0; i < 6; i++) snprintf(e.words[i], sizeof e.words[0], "%s", brand::kWords[i]);
+  snprintf(e.expansion, sizeof e.expansion, "%s", brand::kExpansion);
+  char b[24];
+  const uint32_t ps_all = heap_caps_get_total_size(MALLOC_CAP_SPIRAM), ps_used = ps_all - heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+  const uint32_t in_all = heap_caps_get_total_size(MALLOC_CAP_INTERNAL), in_used = in_all - heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+  const bool wifi = WiFi.status() == WL_CONNECTED;
+  const hows::HaClient::Status st = g_client.status();
+  snprintf(b, sizeof b, "%u MHZ", (unsigned)ESP.getCpuFreqMHz());
+  egg_row(e, "CPU", b);
+  snprintf(b, sizeof b, "%u MB", (unsigned)((ps_all + 524288) / 1048576));
+  egg_row(e, "PSRAM", b);
+  egg_row(e, "DISPLAY", "1280x720");
+#ifdef FAST_FLUSH
+  egg_row(e, "PPA", ff_ppa_active() ? "ON" : "CPU COPY");
+#else
+  egg_row(e, "PPA", "OFF");
+#endif
+  egg_row(e, "RADIO 2.4 GHZ", wifi ? "READY" : "NO LINK");
+  snprintf(b, sizeof b, "GEN %u", (unsigned)g_generation);
+  egg_row(e, "PROFILE", b);
+  egg_row(e, "HOME ASSISTANT", st.live ? "ONLINE" : "OFFLINE");
+  snprintf(b, sizeof b, "%u", (unsigned)g_profile.entities.size());
+  egg_row(e, "ENTITIES", b);
+  snprintf(b, sizeof b, "%d", home_rooms());
+  egg_row(e, "ROOMS", b);
+  snprintf(b, sizeof b, "%u KB", (unsigned)(in_used / 1024));
+  egg_bar(e, "HEAP", b, in_all ? (int)(100ull * in_used / in_all) : 0);
+  snprintf(b, sizeof b, "%.1f MB", ps_used / 1048576.0);
+  egg_bar(e, "PSRAM", b, ps_all ? (int)(100ull * ps_used / ps_all) : 0);
+  const int rssi = wifi ? WiFi.RSSI() : -100;
+  if (wifi) snprintf(b, sizeof b, "%d DBM", rssi); else snprintf(b, sizeof b, "NONE");
+  egg_bar(e, "LINK", b, wifi ? std::clamp(2 * (rssi + 100), 4, 100) : 3);
+  const FrameStats& f = lv_port_stats();
+  const double ms = f.frames ? f.refresh_us / 1000.0 / f.frames : 0.0;   // a redraw's average, over the time since the last reset
+  snprintf(b, sizeof b, "%.1f MS", ms);
+  egg_bar(e, "RENDER", b, std::clamp((int)(100.0 * ms / 33.0), 0, 100));   // of a 30 fps frame
+}
 void on_ambient() { go_idle(); }   // by hand, as when the dim timer runs out
 void on_settings() {
   HomeSettings now;
@@ -428,7 +533,7 @@ void on_settings() {
   now.dim_after_s = g_profile.panel.dim_after_s;
   now.brightness = g_profile.panel.brightness;
   now.reduced_motion = g_profile.panel.motion == "reduced";
-  home_open_settings(now, SettingsHooks{settings_changed, settings_closed, on_lan_set, on_lan_get, on_setup_again});
+  home_open_settings(now, SettingsHooks{settings_changed, settings_closed, on_lan_set, on_lan_get, on_setup_again, on_about, on_egg});
 }
 // A tap on the "sign-in refused" banner: Settings, on the Setup tab, where Set up again is. The clock screen, a room and a sheet are put away first.
 void open_setup_from_alert() {
@@ -727,6 +832,7 @@ void setup() {
   StoreInfo info;
   LoadStatus ls = mounted ? profile_load(g_store, g_profile, &info) : LoadStatus::Missing;
   Serial.printf("[live] storage mounted=%d load=%d generation=%u\n", mounted, (int)ls, (unsigned)info.generation);
+  g_generation = info.generation;
 #ifdef REPROVISION   // one-off: build from Home Assistant even when a profile is saved (for example a leftover from env:storetest)
   if (ls == LoadStatus::Ok) { Serial.println("[live] REPROVISION: ignoring the saved profile"); ls = LoadStatus::Missing; g_profile = Profile{}; }
 #endif
@@ -1059,6 +1165,19 @@ void loop() {
         if (due) raise_alert(a);
         phase = 1; t = millis() + 900; }
       else if (phase == 1 && millis() > t) { live::dump_screen(); phase = 2; } }
+#endif
+#ifdef EGG_SHOT   // debug build only: Settings, About, seven taps on Version; screens at 1.2 s, 3.5 s and 7.6 s of the sequence
+    { static int phase = 0; static uint32_t t = 0;
+      if (phase == 0 && g_client.status().live && millis() > 12000) { on_settings(); home_settings_tab(2); phase = 1; t = millis() + 1000; }
+      else if (phase == 1 && millis() > t) { home_debug_version_taps(7); phase = 2; t = millis() + 1200; }
+      else if (phase == 2 && millis() > t) { live::dump_screen(); phase = 3; t = millis() + 2300; }
+      else if (phase == 3 && millis() > t) { live::dump_screen(); phase = 4; t = millis() + 4000; }
+      else if (phase == 4 && millis() > t) { live::dump_screen(); phase = 5; } }
+#endif
+#ifdef ABOUT_SHOT   // debug build only: Settings, then a screen of each tab (Display, Setup, About), a second apart
+    { static int phase = 0; static uint32_t t = 0;
+      if (phase == 0 && g_client.status().live && millis() > 12000) { on_settings(); phase = 1; t = millis() + 1500; }
+      else if (phase >= 1 && phase <= 3 && millis() > t) { live::dump_screen(); phase++; if (phase <= 3) { home_settings_tab(phase - 1); t = millis() + 1200; } } }
 #endif
 #ifdef POWER_SHOTS   // debug build only (with POWER_DEMO, which sends nothing): the home screen, then the first room's quick switch pressed twice, a screen 0.7 s after each
     { static int phase = 0; static uint32_t t = 0;

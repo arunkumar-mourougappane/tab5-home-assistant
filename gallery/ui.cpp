@@ -260,6 +260,10 @@ lv_obj_t* ui_group(lv_obj_t* p, const Item* items, int n, int sel, const GroupSp
   const int pad = s.well ? 6 : 0;
   int bw = s.bw;
   if (!bw) bw = (s.w - 2 * pad - (cols - 1) * s.gx) / cols;
+  // Without a fixed button width the row fills the group to the pixel: the leftover pixels are spread over the buttons (never 3 px short of the edge).
+  const bool fill = !s.bw && !s.scroll;
+  const int inner = s.w - 2 * pad;
+  auto cell_x = [&](int c) { return pad + (c * (inner + s.gx) + cols / 2) / cols; };
   const int ch = rows * s.bh + (rows - 1) * s.gy + 2 * pad;
   lv_obj_t* g = s.well ? ui_box(p, s.x, s.y, s.w, ch, K_WELL, 24) : lv_obj_create(p);
   if (!s.well) {
@@ -284,22 +288,26 @@ lv_obj_t* ui_group(lv_obj_t* p, const Item* items, int n, int sel, const GroupSp
     const int col = s.scroll && s.rows > 0 ? i / rows : i % cols;
     const int row = s.scroll && s.rows > 0 ? i % rows : i / cols;
     lv_obj_t* b = lv_obj_create(g);
-    btn_base(b, bw, s.bh, c->base, s.well ? s.radius - 2 : s.radius);
-    lv_obj_set_pos(b, pad + col * (bw + s.gx), pad + row * (s.bh + s.gy));
+    const int bx = fill ? cell_x(col) : pad + col * (bw + s.gx);
+    const int bwi = fill ? cell_x(col + 1) - s.gx - bx : bw;
+    btn_base(b, bwi, s.bh, c->base, s.well ? s.radius - 2 : s.radius);
+    lv_obj_set_pos(b, bx, pad + row * (s.bh + s.gy));
     lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLL_CHAIN_HOR);
     if (s.vertical) lv_obj_set_flex_flow(b, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(b, 0, 0);
-    if (items[i].icon) ui_icon(b, items[i].icon, 32, s.off_fg, 0, 0);
+    if (items[i].icon) ui_icon(b, items[i].icon, items[i].text[0] ? 32 : 40, s.off_fg, 0, 0);   // a symbol alone is drawn larger
     auto make_sub = [&]() {
       lv_obj_t* sl = lv_label_create(b);
       lv_label_set_text(sl, items[i].sub);
       lv_obj_set_style_text_font(sl, &tab5_inter_m_22, 0);
     };
     if (s.sub_first && items[i].sub) make_sub();
-    lv_obj_t* l = lv_label_create(b);
-    lv_label_set_text(l, items[i].text);
-    lv_obj_set_style_text_font(l, s.font, 0);
+    if (items[i].text[0] || !items[i].icon) {   // a symbol alone has no label: an empty one would still take the column gap and push the symbol off centre
+      lv_obj_t* l = lv_label_create(b);
+      lv_label_set_text(l, items[i].text);
+      lv_obj_set_style_text_font(l, s.font, 0);
+    }
     if (!s.sub_first && items[i].sub) make_sub();
     if (s.spread) {
       lv_obj_set_flex_align(b, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -557,7 +565,7 @@ static void tab_cb(int idx, bool, void* ud) {
 // jump was about 280 px. Over 200 px it is about 110 px, then smaller.
 static constexpr int kSheetSlide = 200;
 Sheet* sheet_new(lv_obj_t* root, const char* icon, lv_color_t icolor, const char* name, const char* const* tabs, int ntabs,
-                 void (*on_tab)(int)) {
+                 void (*on_tab)(int), bool tidy_header) {
   Sheet* s = (Sheet*)lv_malloc(sizeof(Sheet));
   memset(s, 0, sizeof(Sheet));
   s->ntabs = ntabs;
@@ -578,23 +586,30 @@ Sheet* sheet_new(lv_obj_t* root, const char* icon, lv_color_t icolor, const char
   lv_obj_set_width(s->status, 170);
   lv_obj_set_style_text_align(s->status, LV_TEXT_ALIGN_RIGHT, 0);
   s->dot = ui_box(s->sheet, 966, 37, 14, 14, K_MINT, LV_RADIUS_CIRCLE);
-  s->close = ui_box(s->sheet, 1184, 8, 72, 72, K_RAISE, LV_RADIUS_CIRCLE);
+  const int cz = tidy_header ? 76 : 72;                       // close button size
+  s->close = ui_box(s->sheet, tidy_header ? 1280 - 32 - cz : 1184, tidy_header ? 6 : 8, cz, cz, K_RAISE, LV_RADIUS_CIRCLE);
   paint(s->close, K_RAISE, K_EDGE);
   lv_obj_add_flag(s->close, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(s->close, close_evt, LV_EVENT_CLICKED, s);
-  ui_icon(s->close, "close", 32, K_TEXT, 18, 18);
+  ui_icon(s->close, "close", 32, K_TEXT, (cz - 32) / 2, (cz - 32) / 2);
   if (ntabs > 1) {
+    // A tab named "@icon" is the symbol alone (the icon's name after the @); the strip is narrower then.
     Item it[4];
-    for (int i = 0; i < ntabs && i < 4; i++) it[i] = Item{tabs[i], nullptr, nullptr};
+    bool symbols = true;
+    for (int i = 0; i < ntabs && i < 4; i++) {
+      const bool sym = tabs[i][0] == '@';
+      symbols = symbols && sym;
+      it[i] = sym ? Item{"", nullptr, tabs[i] + 1} : Item{tabs[i], nullptr, nullptr};
+    }
     GroupSpec g;
-    g.w = ntabs * 156 + 12 - 6;
-    g.x = 950 - g.w;
-    g.y = 2;
-    g.bh = 72;
-    g.bw = 150;
+    g.bw = symbols ? 108 : 150;
+    g.w = ntabs * (g.bw + 6) + 6;
+    g.x = tidy_header ? (1280 - g.w) / 2 : 950 - g.w;
+    g.bh = tidy_header ? 64 : 72;
+    g.y = tidy_header ? 6 : 2;
     g.gx = 6;
     g.well = true;
-    g.radius = 17;
+    g.radius = tidy_header ? 18 : 17;   // 18: the buttons inside get 16 like every other button, and the well's 24 stays concentric
     g.accent = K_TEXT;      // the selected tab is a light pill, not a 1.4:1 grey
     g.on_fg = K_DARK;
     g.off_fg = K_DIM;

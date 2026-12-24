@@ -109,8 +109,10 @@ struct Sheet {
   int slide;                   // how far it moves on open and close (see kSheetSlide)
   void (*on_closed)(Sheet*);   // called when the close animation ends (not for sheet_pin'd sheets)
 };
+// tidy_header: the close button and the tab strip are both 76 px tall, 6 px from the sheet's top edge, the close button is 32 px from the
+// right edge like the content, and the strip is centred on the screen. (The other sheets keep their older header: their status text sits where the strip would go.)
 Sheet* sheet_new(lv_obj_t* root, const char* icon, lv_color_t icolor, const char* name, const char* const* tabs, int ntabs,
-                 void (*on_tab)(int));
+                 void (*on_tab)(int), bool tidy_header = false);
 extern int ui_open_mode;                      // 0 fade scrim + slide 300 ms, 1 static scrim + slide 220 ms (default), 2 instant
 void sheet_open(Sheet* s);
 void sheet_destroy(Sheet* s);                 // delete the sheet's objects and the Sheet itself; not from inside its own event or animation callback

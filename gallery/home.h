@@ -4,6 +4,7 @@
 // about 165 KB of internal heap). Everything here runs on the LVGL thread.
 #include <lvgl.h>
 
+#include "egg.h"
 #include "profile.h"
 #include "tile_view.h"
 
@@ -60,17 +61,30 @@ struct LanInfo {
   int seconds_left = 0;      // until the service turns itself off
   bool editing = false;      // someone has signed in
 };
+// What the About tab shows: seven rows, each a main value and a detail to its right, then the licence and the spelled-out name. The owner fills
+// it (the panel's name, address, memory and so on are not this file's to know) and it is asked again every 2 s while the tab is open.
+// `tone` colours a row's main value: 0 plain, 1 healthy (mint), 2 waiting (amber), 3 fault (coral).
+struct AboutInfo {
+  struct Row { char main[64] = {}; char side[64] = {}; int tone = 0; };
+  Row row[7];   // Version, Build, Panel, Address, Wi-Fi, Home Assistant, Memory
+  char licence[64] = {}, expansion[96] = {};
+};
 struct SettingsHooks {
   void (*changed)(const HomeSettings& now);
   void (*closed)();
   bool (*lan_set)(bool on);        // the "Set up from a computer" switch; false when it could not start. May be null
   bool (*lan_get)(LanInfo& now);   // called every second while the sheet is open. May be null
   void (*setup_again)();   // after the person confirmed "Set up again"; the owner closes the sheet and restarts into the setup mode. May be null
+  void (*about)(AboutInfo& out);   // fills the About tab. May be null: there is no About tab
+  void (*egg)(EggInfo& out);       // fills the hidden start-up sequence (seven taps on the Version row). May be null: it does nothing
 };
 void home_open_settings(const HomeSettings& now, const SettingsHooks& hooks);
 void home_close_settings();
-void home_settings_tab(int i);   // 0 Display, 1 Setup (for tests and screenshots)
+void home_settings_tab(int i);   // 0 Display, 1 Setup, 2 About (for tests and screenshots)
 bool home_settings_open();
+#ifdef EGG_SHOT
+void home_debug_version_taps(int n);   // debug builds only: n taps on the About tab's Version row, without a finger
+#endif
 #if defined(PRESS_DEMO) || defined(PRESS_STRESS)
 // Debug builds only: put a room card or the open room's tile into the pressed state without a finger.
 void home_debug_press_card(int card, bool on);

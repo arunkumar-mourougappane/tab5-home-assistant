@@ -70,6 +70,14 @@ static bool ppa_blit(const lv_area_t* a, const uint16_t* src) {
 }
 #endif
 
+bool ff_ppa_active() {
+#ifdef FAST_PPA
+  return g_use_ppa;
+#else
+  return false;
+#endif
+}
+
 void ff_blit(const lv_area_t* a, const uint16_t* src) {
   const uint32_t t0 = micros();
 #ifdef FAST_PPA

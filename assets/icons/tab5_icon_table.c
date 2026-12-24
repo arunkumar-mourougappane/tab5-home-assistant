@@ -9,6 +9,8 @@ const tab5_icon_t tab5_icons[TAB5_ICON_COUNT] = {
   { "tv", 40, &tab5_ic_tv_40 },
   { "display", 32, &tab5_ic_display_32 },
   { "display", 40, &tab5_ic_display_40 },
+  { "info", 32, &tab5_ic_info_32 },
+  { "info", 40, &tab5_ic_info_40 },
   { "fan", 32, &tab5_ic_fan_32 },
   { "fan", 40, &tab5_ic_fan_40 },
   { "fan", 72, &tab5_ic_fan_72 },

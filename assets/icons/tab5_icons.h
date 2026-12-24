@@ -10,6 +10,8 @@ extern const lv_image_dsc_t tab5_ic_tv_32;
 extern const lv_image_dsc_t tab5_ic_tv_40;
 extern const lv_image_dsc_t tab5_ic_display_32;
 extern const lv_image_dsc_t tab5_ic_display_40;
+extern const lv_image_dsc_t tab5_ic_info_32;
+extern const lv_image_dsc_t tab5_ic_info_40;
 extern const lv_image_dsc_t tab5_ic_fan_32;
 extern const lv_image_dsc_t tab5_ic_fan_40;
 extern const lv_image_dsc_t tab5_ic_fan_72;
@@ -152,5 +154,5 @@ extern const lv_image_dsc_t tab5_ic_home_ok_32;
 extern const lv_image_dsc_t tab5_ic_home_ok_40;
 
 typedef struct { const char *name; uint8_t size; const lv_image_dsc_t *img; } tab5_icon_t;
-#define TAB5_ICON_COUNT 148
+#define TAB5_ICON_COUNT 150
 extern const tab5_icon_t tab5_icons[TAB5_ICON_COUNT];
