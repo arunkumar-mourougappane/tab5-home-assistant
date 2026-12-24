@@ -579,12 +579,13 @@ static void t_refresh() {
   const int h = t_hand(), v = h ? t_hi : t_lo;
   const bool busy = t_pending || sw;
   // the bands: Heat and Auto's low side are coral, Cool and Auto's high side sky
-  t_band_color(0, off ? K_DIM : t_m == 2 ? K_SKY : K_CORAL);
-  t_band_color(1, K_SKY);
+  // While a mode change waits for the thermostat the dial is greyed: its range, handle and colour belong to the old mode and nothing on it can be set.
+  t_band_color(0, off || sw ? K_DIM : t_m == 2 ? K_SKY : K_CORAL);
+  t_band_color(1, sw ? K_DIM : K_SKY);
   const int one = aut ? t_lo : v;
   t_go(one == T_UNKNOWN ? 0 : t_ang(one), t_hi == T_UNKNOWN ? 270 : t_ang(t_hi), !t_snap);
-  lv_obj_set_style_opa(t_klo, one == T_UNKNOWN || off ? LV_OPA_TRANSP : LV_OPA_COVER, LV_PART_KNOB);
-  lv_obj_set_style_opa(t_khi, t_hi == T_UNKNOWN ? LV_OPA_TRANSP : LV_OPA_COVER, LV_PART_KNOB);
+  lv_obj_set_style_opa(t_klo, one == T_UNKNOWN || off ? LV_OPA_TRANSP : sw ? 70 : LV_OPA_COVER, LV_PART_KNOB);
+  lv_obj_set_style_opa(t_khi, t_hi == T_UNKNOWN ? LV_OPA_TRANSP : sw ? 70 : LV_OPA_COVER, LV_PART_KNOB);
   if (aut) lv_obj_remove_flag(t_khi, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(t_khi, LV_OBJ_FLAG_HIDDEN);
   lv_obj_set_style_border_width(t_klo, aut ? 6 : 0, LV_PART_KNOB);
   if (!t_popping) {
@@ -612,6 +613,8 @@ static void t_refresh() {
   // the ends of the arc, so the scale is read and not guessed
   lv_label_set_text_fmt(t_end_lo, "%d", t_s_lo);
   lv_label_set_text_fmt(t_end_hi, "%d", t_s_hi);
+  lv_obj_set_style_text_opa(t_end_lo, sw ? 90 : LV_OPA_COVER, 0);
+  lv_obj_set_style_text_opa(t_end_hi, sw ? 90 : LV_OPA_COVER, 0);
   if (off) { lv_obj_add_flag(t_end_lo, LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(t_end_hi, LV_OBJ_FLAG_HIDDEN); }
   else { lv_obj_remove_flag(t_end_lo, LV_OBJ_FLAG_HIDDEN); lv_obj_remove_flag(t_end_hi, LV_OBJ_FLAG_HIDDEN); }
   const bool lock = t_locked();
@@ -717,8 +720,16 @@ static void t_commit_soon() {   // +/- taps: wait for the last one
 }
 
 // A touch or drag at a dial value: pick the nearest handle on press (Auto), then move it.
+static void t_locked_note() {   // a touch on a dial that cannot be set: say why, instead of a dead control
+  if (t_switch >= 0 && !t_note_on()) {
+    static const char* const kName[] = {"Off", "Heat", "Cool", "Auto"};
+    char text[48];
+    snprintf(text, sizeof text, "Switching to %s. Wait for the thermostat", kName[t_switch]);
+    t_note(text);
+  }
+}
 static void t_pick(int v, bool press) {
-  if (t_locked()) return;
+  if (t_locked()) { if (press) t_locked_note(); return; }
   if (press) {
     if (t_m == 0) { t_m = 1; ui_group_set(t_mode, 1, true); }   // demo only: live is locked while Off
     if (t_m == 3) t_sel = t_nearest(v);
@@ -745,7 +756,7 @@ static void t_touch(lv_event_t* e) {
 }
 static void t_release(lv_event_t*) { t_commit(); }   // the finger left the dial: send where it stopped
 static void t_step_by(int d) {
-  if (t_locked()) return;
+  if (t_locked()) { t_locked_note(); return; }
   if (t_m == 0) { t_m = 1; ui_group_set(t_mode, 1, true); }   // demo only
   const int h = t_hand();
   if ((h ? t_hi : t_lo) == T_UNKNOWN) return;                 // nothing the thermostat reported to step from
@@ -1119,13 +1130,16 @@ int thermo_live_selftest() {
   ck(!strcmp(tr_val(), "Heat") && !strcmp(lv_label_get_text(t_lead), "Switching to"), "the dial names the mode while switching");
   ck(!strcmp(tr_sub(), "Switching to Heat. Waiting for the thermostat"), "header says the mode change is waiting");
   ck(t_ring_opa > 0 && lv_anim_get(&t_pulsing, t_pulse_exec), "the ring pulses while the mode change is unanswered");
+  ck(lv_obj_get_style_opa(t_klo, LV_PART_KNOB) < 100 && lv_obj_get_style_text_opa(t_end_lo, LV_PART_MAIN) < 100, "the dial is greyed while the mode change waits");
   t_step_by(1);
+  ck(!strcmp(tr_sub(), "Switching to Heat. Wait for the thermostat"), "a tap while switching says why nothing happened");
   t_pick(80, true);
   tr_pump(1000);
   ck(T_rec.n_sp == sp0, "no setpoint goes out while the mode change is unanswered");
   thermo_live_apply(tr_view(1, 68, hacore::ClimateView::kUnknown, 70, 0, 45, 80));
   tr_pump(400);
   ck(!strcmp(tr_val(), "68°") && t_switch < 0, "Heat shows the thermostat's number after its echo");
+  ck(lv_obj_get_style_opa(t_klo, LV_PART_KNOB) == LV_OPA_COVER && lv_obj_get_style_text_opa(t_end_lo, LV_PART_MAIN) == LV_OPA_COVER, "the dial is back in colour after the echo");
   ck(t_s_lo == 65 && t_s_hi == 80, "Heat scale is 65 to the thermostat's 80");
   ck(T_rec.n_sp == sp0, "the mode echo sent no setpoint");
 
@@ -1270,6 +1284,7 @@ void thermo_live_apply(const hacore::ClimateView& v) {
     t_hold_until = 0;
     t_pending = false;
     t_sent = false;
+    if (t_switch >= 0) t_note_until = 0;   // "Switching to X. Wait for the thermostat" is over
     t_switch = -1;
     answered = true;
   }
