@@ -10,6 +10,9 @@
 #include "commit.h"
 #include "fs_storage.h"
 #include "setup_mode.h"
+#ifdef SETUP_SHOTS
+#include "screen_dump.h"
+#endif
 #ifdef SETUP_DEV_JOIN
 #include "secrets.h"
 #include "applog.h"
@@ -28,6 +31,13 @@ void setup() {
   M5.Display.setRotation(1);
   if (!g_fs.begin()) LOGW("setup", "the flash file system did not mount: nothing can be saved");
   if (!live::setup_mode::begin(g_store)) return;
+#ifdef SETUP_SHOTS   // debug build only: each of the three screens, sent over serial as a picture (for docs/setup.md); nothing else runs
+  for (int screen = 1; screen <= 3; screen++) {
+    live::setup_mode::draw(screen);
+    delay(1500);
+    live::dump_screen();
+  }
+#endif
 #ifdef SETUP_DEV_JOIN
   WiFi.begin(WIFI_SSID_VALUE, WIFI_PASS_VALUE);
   const uint32_t t0 = millis();
