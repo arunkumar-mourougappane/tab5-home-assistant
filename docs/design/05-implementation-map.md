@@ -595,6 +595,12 @@ Four serial captures of the thermostat sheet against a Sensi through Home Assist
   arrives, worded by the error code. `service_validation_error` is "Thermostat won't take that value. Try another"; `home_assistant_error` is "Thermostat didn't accept
   that. Try again". One of those was `Unable to set temperature to 70.0. Forbidden`, 1.8 s after the call, and the mode then flipped back to Heat in the next
   state: the Sensi cloud, not a bad value. A retry has not been built; this is the case it would be for.
+- **Greyed dial, by calculation (2026-12-25, WCAG 2.1 AA).** While a mode change waits the arc is 2.25:1 on the sheet, the end numbers 2.08:1,
+  the +/- buttons 2.52:1 and the handle is close to invisible on the arc. All are under 3:1 (graphics) and 4.5:1 (text) on purpose: they are
+  inactive controls, which 1.4.3 and 1.4.11 exempt, and the information is carried by text that passes: the mode name in the dial (15.4:1),
+  the header "Switching to Cool. Waiting for the thermostat" (15.4:1) and "Now" (7.6:1). Not checked: a screen reader, and the panel at 1 to 2 m.
+  The grey is subtle enough that it was barely noticed in use (you said so); if it needs to read more clearly, raise the end numbers first, since
+  they are the one piece of information on the dial that is old.
 - **Wording (2026-12-25, `design:ux-copy` review).** Contractions throughout the sheet; every failure note ends with what to do ("Try again",
   "Try another"); the longest, "Thermostat didn't apply that change. Try again" (46 characters), measured on one line on the panel. The status
   line and the tap note differ by one word on purpose: "Switching to Cool. Waiting for the thermostat" is what is happening, "… Wait for the
