@@ -135,7 +135,7 @@ JSON over http. All of it is served by the panel; in LAN mode every call needs t
 |---|---|
 | `GET /` | The page: one gzipped HTML, CSS and JS file embedded in flash, with the QR decoder |
 | `GET /api/state` | Panel name, mode, which steps are done, the profile generation |
-| `GET /api/networks` | Wi-Fi scan: name, signal bars, locked. Cached from one scan at start-up, because scanning while a phone is connected moves the radio off the access point's channel; `?rescan=1` scans again |
+| `GET /api/networks` | Wi-Fi scan: name, signal bars, locked. Cached from one scan at start-up; `?rescan=1` scans again (about 4 s, during which the one-thread web server answers nobody else). The first design cached it because scanning with a phone connected was believed to move the radio off the access point's channel; the test in section 7a did not show that. The page's **Scan again** button does not send `?rescan=1` today, so it only re-reads the cache |
 | `POST /api/wifi` `{ssid, pass}` | Starts a join test. The reply (`{"state":"joining"}`) goes out first and the radio is moved afterwards, so the page always gets it |
 | `GET /api/wifi/status` | `joining`, `ok` (address, signal bars), `bad_password` (ESP-IDF reasons 14, 15, 202, 204), `not_found` (201, 211 to 213), `timeout` (20 s). Reasons 201 and 202 seen on the device. The page polls it and retries for 20 s if the phone's connection drops |
 | `POST /api/ha/test` `{url, token}` | Connects, authenticates, counts areas, devices and entities: `{ok, version, areas, devices, entities}` or `{ok:false, error: bad_token \| unreachable \| not_ha}`. A bad address or token is `400` with the codes of `setup_api`; `409 no_wifi` when the Wi-Fi step has not passed. `not_ha` means something answered but would not speak WebSocket; no answer at all is `unreachable`. The panel waits for the answer, up to 20 s, and answers other visitors' DNS meanwhile but not their web requests |
@@ -204,6 +204,20 @@ The test's data goes to PSRAM (about 170 KB of it), not the internal heap. On th
 over the same steps. LAN mode therefore costs about 10 KB of internal heap at most and the low point stays near 210 KB against the budget of
 150 KB. Not measured: a browser holding several connections open at once (the page opens up to six), and a long session (a leak would show as
 the low point drifting down over hours). The page is 13.5 KB, 4.9 KB gzipped, in flash.
+
+## 7a. Access point and station at once (checked 2026-12-25)
+
+A throwaway test, `env:apsta` (`probe/apsta_test.cpp`, serial log only, no address, name or token printed), run on the panel with one iPhone as the phone.
+
+| Question | Result |
+|---|---|
+| Does the radio run the access point and a joined station together? | **Yes.** Mode `WIFI_AP_STA`; the station joined the home network in 3.4 s at about -57 dBm. 30 requests to Home Assistant over the station in 150 s, then about 60 more with a phone on the access point: all answered (HTTP 401 without a token, which proves the path), 18 to 132 ms, none failed |
+| Do both share one channel? | **Yes, one radio, one channel.** The access point started on channel 1 and moved to 4, the home network's channel, when the station joined. That is why a phone on the setup network can drop for a moment when the panel joins the home Wi-Fi, and the page already reconnects by itself |
+| Can a phone use the access point while the station is joined? | **Yes.** 10 requests to `/ping` from the phone (192.168.4.2) answered while the home-network requests carried on |
+| Does a scan with both up disturb anything? | **No.** Five scans asked for by the phone: 17 to 26 networks in 3.7 to 4.5 s, the station stayed joined, the channel stayed 4, the phone stayed connected and received each reply |
+| Does a scan with the access point alone (no home network joined, channel 1, the state the setup page is in) disturb the phone? | **Not in this test.** Five scans: 21 to 25 networks in about 4 s, the channel stayed 1, the phone stayed connected and received each reply (the log line said "DROPPED" for the station, which only meant "not joined", by design in that build) |
+
+What this does not show: one phone (an iPhone), one radio environment, scans of about 4 s. It does not explain what was seen when the start-up scan was first made a cache; that observation was not recorded with enough detail to repeat. The web server handles one request at a time, so a scan holds up the page's other calls for about 4 s. Not tested: a scan in LAN mode (the panel alone on the home network, no access point), where the page already answers `409 lan_wifi`, and the effect of a scan on a Home Assistant session that is running.
 
 ## 8. Milestones
 
