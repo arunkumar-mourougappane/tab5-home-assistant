@@ -254,9 +254,10 @@ that change and the software-rotation figure no longer applies to the app.
   -60 and -72 dBm, low battery at 15%.
 - **Media sheet on a TV or projector.** Checked on a speaker that was playing (volume reported as 0, which is what HA
   sent) and in self-test. The first media entity the self-test opens is off, so the source row, the 15 s power hold and
-  the button commands were never run against a TV, a projector or a real tap.
+  the button commands were never run against a TV or a projector in the self-test. **By the owner:** on 2026-12-21 the TV and projector buttons opened no sheet (fixed); on 2026-12-23 he used the sheet on the
+  TV-attached player and found the volume showing 0 until he moved it, because Home Assistant reports no volume for that player (he left it as it is). He did not report on the source row, the power hold or the other buttons.
 - **Taps.** Finger taps on room cards, tiles and the `⋯` button on tiles that have a sheet were not logged; the self-test calls the
-  handlers. Scenes and toggles (lights, plugs, fans, humidifiers) run `scene.turn_on` and the toggle services from a tap
+  handlers. The owner has used them by finger since 2026-12-21 (room modals and their groups, the lamp sheet: "I tapped them all", with the commands in the log; the thermostat sheet, 2026-12-24) and reported what he saw rather than each tap, so the results below are his reports, not captures. Scenes and toggles (lights, plugs, fans, humidifiers) run `scene.turn_on` and the toggle services from a tap
   handler that is host-tested for mapping (`test_tile`) but was not run against HA by a finger.
 - **Heap margin and memory layout.** `env:live` and its descendants now use `-DSTRIP_ROWS=36 -DLVGL_PSRAM`: two 90 KB draw strips in internal RAM and all of LVGL's allocations in PSRAM (`gallery/lv_alloc.cpp`; ESP-IDF's own malloc only uses PSRAM above 4 KB). Measured with `env:live_perf` (`PERF_FLAGS="..." pio run -e live_perf -t upload`, each `[perf]` line is ten forced full-screen redraws), same board and profile, biggest room (16 entities) open:
 
@@ -400,8 +401,8 @@ that change and the software-rotation figure no longer applies to the app.
   within 2 s of the last and with no hint, play the start-up HUD in `gallery/egg.*` (checks, G U N D A M typed line by line, four bars from live
   readings: heap, PSRAM, link, render time; the picture fades in first when `boot_art.h` is present; a tap closes it; Reduced motion shows it at once).
   The spec's "core load" bar is left out (nothing measures it) and there is no Close button (a tap anywhere closes). Seen on the panel by screenshot (all three
-  tabs, the sequence with the head); the owner saw the About tab and asked for the clean-up. Not checked: seven real finger taps on the new Version row,
-  the Reduced-motion path, the sequence at 1 to 2 m.
+  tabs, the sequence with the head); the owner saw the About tab and asked for the clean-up. **By the owner:** he played it by hand on 2026-12-24 ("the function works", then the UI clean-up that follows) and reported on 2026-12-25 that he had checked it, without detail.
+  Not checked: the Reduced-motion path, the sequence at 1 to 2 m.
 - **Settings layout pass** (2026-12-23). Measured from the panel's own screen dumps (exact pixels) and fixed: the tabs are symbols (screen, network, information;
   new `info` icon) centred in 108 x 64 buttons; the close button and the tab strip are both 76 px, 6 px from the sheet's top, the strip centred on the screen
   and the close button 32 px from the right edge (`sheet_new(..., tidy_header)`, Settings only); every row fills 1216 px to the pixel (`ui_group` spreads the
@@ -546,9 +547,9 @@ on the panel, and none of the above has been looked at by me: the veil's 55% dim
   reads steady at 797 per second, internal heap flat).
 - **Diff events.** The device applied 13 live entity changes in a 60 s probe run without an error. Attribute removal (`"-"`),
   entity removal (`"r"`) and the Sensi feature switch are covered by host tests on made-up events, not seen live.
-- **Real touch on the thermostat dial** (`touches=0` in every capture): the angle-to-temperature
-  handler has only been driven by script. The live commit path (send on release, 0.7 s after the last +/- tap, the hold that keeps HA's old value from overwriting an edit; 6 s when this was written, 60 s now) has been run by a finger only through the mode chips (you
-  confirmed the AC responded); the dial and +/- paths and the hold were run by simulated taps with nothing sent. How long
+- **Real touch on the thermostat dial.** When this was written (2026-12-21, `touches=0` in every capture) the angle-to-temperature
+  handler had only been driven by script, and the live commit path (send on release, 0.7 s after the last +/- tap, the hold that keeps HA's old value from overwriting an edit; 6 s then, 60 s now) had been run by a finger only through the mode chips (the owner confirmed the AC responded).
+  **Since then, by the owner on the real panel (2026-12-24):** he set temperatures in Cool and Heat (five `set_temperature` calls of 68 and 69 in Cool were refused by Home Assistant and showed in the log), watched the heater start while the panel said it had failed, and on the new dial and mode flow reported setting Cool and Heat as "all good", with the greying barely noticeable. He did not say whether he used the dial or +/-, and Auto was not reported by finger. How long
   a real thermostat takes to show a change was measured on 2026-12-24: the mode echo comes in about 0.4 s, but the thermostat itself takes it up to 30 s later (up to 33 s seen), which is why the thermostat's hold is 60 s.
 - **Internal heap with the UI up.** With 2 x 180 KB draw strips the live app had 82 KB of internal heap free at boot and
   the Home Assistant TCP connects timed out (3 s, repeatedly), in two runs of three; with `-DSTRIP_ROWS=36` it had 193 KB (now `-DSTRIP_ROWS=36 -DLVGL_PSRAM`: 211 KB)
@@ -634,4 +635,4 @@ Mockup of this sheet, 16 states and an interactive pretend thermostat (private a
   It checks no number before a report, a tap not sent at once, one setpoint after 0.7 s, the echo settling it, the 85 cap and its note, the mode going out alone with no setpoint until its echo,
   Heat's 65 to 80 scale, a stale action reading Idle, Auto's learned ranges and 2° gap, the Sensi flip-back (a stale state mid-hold changes nothing and no note appears, then the late match settles it), the 60 s revert, an immediate revert on a refusal, Off locking the dial, the ring with Reduced
   motion, and the sheet closing. `THERMO SELFTEST PASS` on the serial port. It found one fault: the header did not say "Not sent yet" until the 0.7 s commit.
-- **Not measured:** touch on the new dial by a finger on the real panel, and the frame time of the glide (about 3 frames at 220 ms; the sheet's full redraw is 34 ms).
+- **Not measured:** the frame time of the glide (about 3 frames at 220 ms; the sheet's full redraw is 34 ms). The new dial was used by the owner on the real panel on 2026-12-24 (heat and cool, "all good"); which control he used was not stated.
