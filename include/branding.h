@@ -11,7 +11,7 @@ namespace brand {
 
 inline constexpr const char* kProduct = "Gundam Tab";
 inline constexpr const char* kOs = "GUNDAM TAB OS";    // the start-up screen's title
-inline constexpr const char* kVersion = "0.3.0";       // the release; the build (commit and date) comes from include/build_info.h
+inline constexpr const char* kVersion = "0.4.0";       // the release; the build (commit and date) comes from include/build_info.h
 inline constexpr const char* kLicence = "GPL-3.0";
 
 // The setup network is kApPrefix + four hex digits of the radio's address ("Gundam-Setup-0DB2"); the computer-setup host is kHostPrefix +

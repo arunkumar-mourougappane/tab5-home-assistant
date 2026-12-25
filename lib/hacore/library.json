@@ -1,6 +1,6 @@
 {
   "name": "hacore",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "description": "Home Assistant capability rules and setpoint logic (pure C++, host-testable)",
   "dependencies": [{ "name": "ArduinoJson", "version": "^7" }],
   "build": { "flags": ["-std=gnu++17"] }

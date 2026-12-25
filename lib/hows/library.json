@@ -1,6 +1,6 @@
 {
   "name": "hows",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "description": "WebSocket client over an Arduino Client, built on hacore's frame codec. Replies of any size, up to a set limit.",
   "frameworks": "arduino",
   "platforms": "espressif32",
