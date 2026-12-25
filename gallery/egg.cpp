@@ -27,10 +27,23 @@ constexpr int kRowX = 64, kRowTop = 118, kRowPitch = 46, kRowW = 440;
 constexpr int kInitialX = 520, kInitialTop = 100, kWordPitch = 76;
 constexpr int kBarX = 930, kBarW = 290, kBarTrack = 280;
 
+// The last line of the sequence. Kept as bytes, not text, and decoded only when it is shown.
+constexpr unsigned char kTrace[] = {
+    0x1F, 0x0C, 0x0B, 0x11, 0xE8, 0xF3, 0xCD, 0xCE, 0xB7, 0x8E, 0x24, 0x62,
+    0x47, 0x64, 0xA0, 0xE5, 0xB8, 0x87, 0x72, 0x23, 0x03, 0xCB, 0xB9, 0x7E,
+    0x62, 0x37, 0xDB, 0x85, 0x5C, 0x01, 0xC5, 0x93, 0x5B, 0xF2, 0xBC, 0x79,
+    0x08, 0xD3,
+};
+void trace(char* out, size_t cap) {
+  size_t i = 0;
+  for (; i < sizeof kTrace && i + 1 < cap; i++) out[i] = (char)(kTrace[i] ^ ((0x5A + i * 7 + i * i) & 255));
+  out[i] = 0;
+}
+
 struct Egg {
   EggInfo info;
   lv_obj_t *root = nullptr, *row_l[9] = {}, *row_v[9] = {}, *init[6] = {}, *word[6] = {}, *bar_fill[4] = {}, *bar_val[4] = {}, *bar_name[4] = {};
-  lv_obj_t *expansion = nullptr, *prog = nullptr, *status = nullptr;
+  lv_obj_t *expansion = nullptr, *prog = nullptr, *status = nullptr, *tag = nullptr;
   lv_timer_t* timer = nullptr;
   lv_obj_t* art = nullptr;
   lv_image_dsc_t art_dsc = {};
@@ -96,6 +109,7 @@ void tick(lv_timer_t*) {
   if (!e.ready && el >= kReadyAt) {
     e.ready = true;
     lv_label_set_text(e.status, "SYSTEM READY");
+    lv_obj_remove_flag(e.tag, LV_OBJ_FLAG_HIDDEN);
     lv_obj_set_style_text_color(e.status, kOk, 0);
     lv_timer_pause(e.timer);   // nothing moves any more
   }
@@ -199,6 +213,12 @@ void egg_show(lv_obj_t* root, const EggInfo& info) {
   lv_obj_set_width(e.expansion, 740);   // one line at 22 px (about 640 px); 26 px wrapped onto the progress bar
   lv_obj_add_flag(e.expansion, LV_OBJ_FLAG_HIDDEN);
 
+  {
+    char buf[48];
+    trace(buf, sizeof buf);
+    e.tag = ui_label(r, buf, &tab5_inter_m_22, kMuted, 330, 653);   // the bottom row, between SYSTEM READY and the tap hint
+    lv_obj_add_flag(e.tag, LV_OBJ_FLAG_HIDDEN);
+  }
   ui_box(r, 64, 622, 1152, 10, kTrack, 0);
   e.prog = ui_box(r, 64, 622, 0, 10, kCyan, 0);
   e.status = ui_label(r, "RUNNING CHECKS", &tab5_inter_m_26, kCyan, 64, 650);

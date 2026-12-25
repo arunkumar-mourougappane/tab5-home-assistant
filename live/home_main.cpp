@@ -1299,12 +1299,12 @@ void loop() {
         phase = 1; t = millis() + 900; }
       else if (phase == 1 && millis() > t) { live::dump_screen(); phase = 2; } }
 #endif
-#ifdef EGG_SHOT   // debug build only: Settings, About, seven taps on Version; screens at 1.2 s, 3.5 s and 7.6 s of the sequence
+#ifdef EGG_SHOT   // debug build only: Settings, About, seven taps on Version; screens at 1.2 s, 3.5 s and 8.5 s of the sequence (after SYSTEM READY, with or without the picture)
     { static int phase = 0; static uint32_t t = 0;
       if (phase == 0 && g_client.status().live && millis() > 12000) { on_settings(); home_settings_tab(2); phase = 1; t = millis() + 1000; }
       else if (phase == 1 && millis() > t) { home_debug_version_taps(7); phase = 2; t = millis() + 1200; }
       else if (phase == 2 && millis() > t) { live::dump_screen(); phase = 3; t = millis() + 2300; }
-      else if (phase == 3 && millis() > t) { live::dump_screen(); phase = 4; t = millis() + 4000; }
+      else if (phase == 3 && millis() > t) { live::dump_screen(); phase = 4; t = millis() + 4900; }
       else if (phase == 4 && millis() > t) { live::dump_screen(); phase = 5; } }
 #endif
 #ifdef ABOUT_SHOT   // debug build only: Settings, then a screen of each tab (Display, Setup, About), a second apart
