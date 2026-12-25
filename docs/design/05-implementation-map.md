@@ -26,6 +26,14 @@ application with the Wi-Fi and token from `.env` (`-DDEV_SECRETS`) for developme
 first profile from Home Assistant when none is saved (`live/provision.h`). Files of `env:panel` are
 prefixed `p.` (`-DSTORE_PREFIX`); drop the prefix when `env:panel` replaces `env:live_home`.
 
+### To do
+
+- **One device, several entities** (a TV exposed as Cast, Android TV Remote and DLNA players): group them by kind, name and room, give each
+  role (power, volume, transport, now playing) to the member that does it best, and show one tile. Today the panel keeps one player and
+  hides the rest, and the kept one can be the wrong one for power. Design in [08-device-groups.md](08-device-groups.md); not built.
+  A scan of the owner's instance on 2026-12-25 found one such group in 40 panel-relevant entities, so the interim tie-break fix
+  (08 §4, step 1) is the first small step.
+
 ## 2. Repository map
 
 ```

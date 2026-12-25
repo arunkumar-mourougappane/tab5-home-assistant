@@ -13,6 +13,7 @@ selection.
 | [05-implementation-map.md](05-implementation-map.md) | What exists in the repo, layer and component map, entity-to-UI-to-call table, measured baselines, milestone status |
 | [06-performance.md](06-performance.md) | Every memory and speed optimization, why it was done, what it measured, what was tried and dropped, how to reproduce |
 | [07-provisioning.md](07-provisioning.md) | Setup from a web page served by the panel (replaces the on-panel flow in 03): modes, the page, HTTP interface, storage, milestones |
+| [08-device-groups.md](08-device-groups.md) | One device exposed as several entities (a TV as Cast, Android TV and DLNA players): measurements, grouping, roles, profile changes, tests. Design only |
 
 ## Interactive mockups
 
