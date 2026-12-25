@@ -528,7 +528,7 @@ How the page fixes work: Show / Hide keeps no pressed state and its name says wh
 ### Accessibility review of the live thermostat (2026-12-21, WCAG 2.1 AA, by reading the code)
 
 Done: while the session is not live a veil dims the controls and readings, the readout says "Last known N°", and a tap
-says "Not sent: no connection"; an edit HA does not show within 6 s is undone with "Thermostat did not apply that change";
+says "Not sent: no connection"; an edit HA does not show within 6 s is undone with "Thermostat didn't apply that change. Try again";
 unavailable mode and fan chips draw at 40% and say "Not available on this thermostat" when tapped; the status line, the
 action text, the card labels and the chip text are 26 px (were 22); the status label is 260 px wide (the longest string is
 200 px, measured on the device); the fan chips are 88 px tall; heat and cool knobs differ in shape; the close button is
@@ -593,9 +593,13 @@ Four serial captures of the thermostat sheet against a Sensi through Home Assist
   68, which Home Assistant refused (`service_validation_error`, in 15 to 30 ms). `ClimateView` now carries the limits, the handle stops at them, and a drag
   past one says "Thermostat's lowest is 70°".
 - **A refusal is not a missing echo.** A refused call is answered at once, so the sheet no longer waits out the hold: it reverts as soon as the result
-  arrives, worded by the error code. `service_validation_error` is "Thermostat won't take that value"; `home_assistant_error` is "Thermostat didn't accept
-  it. Try again". One of those was `Unable to set temperature to 70.0. Forbidden`, 1.8 s after the call, and the mode then flipped back to Heat in the next
+  arrives, worded by the error code. `service_validation_error` is "Thermostat won't take that value. Try another"; `home_assistant_error` is "Thermostat didn't accept
+  that. Try again". One of those was `Unable to set temperature to 70.0. Forbidden`, 1.8 s after the call, and the mode then flipped back to Heat in the next
   state: the Sensi cloud, not a bad value. A retry has not been built; this is the case it would be for.
+- **Wording (2026-12-25, `design:ux-copy` review).** Contractions throughout the sheet; every failure note ends with what to do ("Try again",
+  "Try another"); the longest, "Thermostat didn't apply that change. Try again" (46 characters), measured on one line on the panel. The status
+  line and the tap note differ by one word on purpose: "Switching to Cool. Waiting for the thermostat" is what is happening, "… Wait for the
+  thermostat" is what to do. Off says "Thermostat is off. Choose a mode" in the dim grey (a status, not an error), because the empty dial gave no reason.
 
 ## Thermostat dial: range, mode first, motion (2026-12-24)
 

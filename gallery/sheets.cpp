@@ -663,7 +663,7 @@ static void t_refresh() {
     } else {
       lv_obj_set_style_text_color(g_sh->sub, K_DIM, 0);
       const bool known = aut ? (t_lo != T_UNKNOWN && t_hi != T_UNKNOWN) : v != T_UNKNOWN;
-      if (off) sheet_sub(g_sh, "Off");
+      if (off) sheet_sub(g_sh, "Thermostat is off. Choose a mode");
       else if (!known) sheet_sub(g_sh, "%s", *act ? act : "On");
       else if (aut) sheet_sub(g_sh, "%s · target %d to %d°F", *act ? act : "On", t_lo, t_hi);
       else sheet_sub(g_sh, "%s · target %d°F", *act ? act : "On", v);
@@ -821,7 +821,7 @@ static void t_tick(lv_timer_t*) {
       LOGI("sheet", "%s not applied after %u ms: showing what the thermostat reports", was_switch ? "mode change" : "edit", (unsigned)(millis() - t_edit_at));
       t_switch = -1;
       t_adopt(t_last);
-      t_note("Thermostat did not apply that change");
+      t_note("Thermostat didn't apply that change. Try again");
     }
     t_switch = -1;
     t_refresh();
@@ -1221,7 +1221,7 @@ int thermo_live_selftest() {
   while (t_pending && millis() - t0 < 64000) tr_pump(100);
   const uint32_t held = millis() - t0;
   ck(held > 59500 && held < 61500, "the hold lasts about 60 s");
-  ck(!t_pending && t_lo == 70 && !strcmp(tr_sub(), "Thermostat did not apply that change"), "it reverts and says so");
+  ck(!t_pending && t_lo == 70 && !strcmp(tr_sub(), "Thermostat didn't apply that change. Try again"), "it reverts and says so");
   LOGI("check", "thermostat live: unanswered edit reverted after %u ms", (unsigned)held);
   tr_pump(5500);
 
@@ -1229,7 +1229,7 @@ int thermo_live_selftest() {
   t_step_by(1);
   tr_pump(1000);
   thermo_live_rejected("service_validation_error");
-  ck(!t_pending && t_lo == 70 && !strcmp(tr_sub(), "Thermostat won't take that value"), "a refusal reverts at once");
+  ck(!t_pending && t_lo == 70 && !strcmp(tr_sub(), "Thermostat won't take that value. Try another"), "a refusal reverts at once");
   tr_pump(5500);
 
   // 10. Off: no number, and the dial does nothing.
@@ -1240,6 +1240,7 @@ int thermo_live_selftest() {
   tr_pump(1000);
   ck(!strcmp(tr_val(), "Off") && T_rec.n_sp == sp2, "Off locks the dial");
   ck(sel(0, K_DIM), "the selected Off button is grey");
+  ck(!strcmp(tr_sub(), "Thermostat is off. Choose a mode"), "Off says why the dial is empty and what to do");
   ck(lv_obj_get_style_arc_opa(t_band, LV_PART_INDICATOR) == LV_OPA_TRANSP && lv_obj_get_style_arc_opa(t_band2, LV_PART_INDICATOR) == LV_OPA_TRANSP, "Off draws no band, even when the handles have not moved");
 
   // 11. Reduced motion: the same states, landing at once (the ring stays on, still).
@@ -1296,7 +1297,9 @@ void thermo_live_shots() {
   tr_pump(300);
   t_set(0, 200);                           shot("11 heat at the top, note", 400);
   thermo_live_apply(tr_view(0, hacore::ClimateView::kUnknown, hacore::ClimateView::kUnknown, 70, 0, 45, 99));
+  t_note_until = 0; t_refresh();   // the note from shot 11 would cover the line this shot is for
   shot("12 off", 700);
+  t_note("Thermostat didn't apply that change. Try again");   shot("14 longest failure note", 400);
   thermo_live_status("Reconnecting…", false);
   shot("13 offline", 700);
   LOGI("shots", "DONE");
@@ -1326,9 +1329,9 @@ void thermo_live_rejected(const char* code) {
   t_dirty = false;
   if (t_have_last) t_adopt(t_last);
   LOGI("sheet", "edit refused (%s) after %u ms: showing what the thermostat reports", code, (unsigned)(millis() - t_edit_at));
-  t_note(!strcmp(code, "service_validation_error") ? "Thermostat won't take that value"
-         : !strcmp(code, "home_assistant_error")   ? "Thermostat didn't accept it. Try again"
-                                                   : "Home Assistant refused that change");
+  t_note(!strcmp(code, "service_validation_error") ? "Thermostat won't take that value. Try another"
+         : !strcmp(code, "home_assistant_error")   ? "Thermostat didn't accept that. Try again"
+                                                   : "Home Assistant didn't accept that change");
 }
 
 void thermo_live_apply(const hacore::ClimateView& v) {
