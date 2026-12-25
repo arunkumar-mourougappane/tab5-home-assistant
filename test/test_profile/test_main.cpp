@@ -242,6 +242,70 @@ void test_duplicate_prefers_available_then_room() {
   TEST_ASSERT_EQUAL(Hide::None, find(c, "media_player.tv_android")->hide);
 }
 
+// Players of one device, all named "Den TV", one device each, no room. {entity id, platform}.
+static Registry players(const std::vector<std::pair<const char*, const char*>>& ps) {
+  Registry r;
+  std::string dev = "[", ent = R"({"entity_categories":{},"entities":[)";
+  for (size_t i = 0; i < ps.size(); i++) {
+    const std::string d = "d" + std::to_string(i);
+    dev += std::string(i ? "," : "") + R"({"id":")" + d + R"(","name":"Den TV"})";
+    ent += std::string(i ? "," : "") + R"({"ei":")" + ps[i].first + R"(","di":")" + d + R"(","pl":")" + ps[i].second + R"(","hn":true})";
+  }
+  parse_devices((dev + "]").c_str(), r);
+  parse_entities_for_display((ent + "]}").c_str(), r);
+  return r;
+}
+
+static void player(std::vector<Capabilities>& v, const char* id, const char* state, unsigned long features, const char* device_class = nullptr) {
+  std::string j = std::string(R"({"entity_id":")") + id + R"(","state":")" + state + R"(","attributes":{"supported_features":)" + std::to_string(features);
+  if (device_class) j += std::string(R"(,"device_class":")") + device_class + "\"";
+  st(v, (j + "}}").c_str());
+}
+
+// Measured on a real TV (2026-12-25): the Cast and DLNA players tie on eleven features and the Android TV one has ten, but only
+// the Android TV one follows the TV's power and has device class tv. It must be the one that stays.
+void test_duplicate_keeps_the_tv_that_follows_power() {
+  Registry r = players({{"media_player.tv_cast", "cast"}, {"media_player.tv_android", "androidtv_remote"}, {"media_player.tv_dlna", "dlna_dmr"}});
+  std::vector<Capabilities> s;
+  player(s, "media_player.tv_cast", "playing", 21439);          // pause seek volume-set mute prev next on off play-media stop play
+  player(s, "media_player.tv_android", "on", 22457, "tv");      // pause mute prev next on off play-media volume-step stop play
+  player(s, "media_player.tv_dlna", "idle", 119359);            // no power; shuffle and sound mode instead
+  auto c = suggest(r, s);
+  TEST_ASSERT_EQUAL(Hide::None, find(c, "media_player.tv_android")->hide);
+  TEST_ASSERT_EQUAL(Hide::Duplicate, find(c, "media_player.tv_cast")->hide);
+  TEST_ASSERT_EQUAL(Hide::Duplicate, find(c, "media_player.tv_dlna")->hide);
+}
+
+void test_duplicate_power_beats_feature_count_without_a_device_class() {
+  Registry r = players({{"media_player.a_many", "dlna_dmr"}, {"media_player.b_power", "cast"}});
+  std::vector<Capabilities> s;
+  player(s, "media_player.a_many", "idle", 119359);   // eleven features, no power
+  player(s, "media_player.b_power", "on", 385);       // pause, turn on, turn off: three features
+  auto c = suggest(r, s);
+  TEST_ASSERT_EQUAL(Hide::None, find(c, "media_player.b_power")->hide);
+  TEST_ASSERT_EQUAL(Hide::Duplicate, find(c, "media_player.a_many")->hide);
+}
+
+void test_duplicate_volume_slider_beats_steps_when_power_ties() {
+  Registry r = players({{"media_player.a_steps", "androidtv_remote"}, {"media_player.b_slider", "cast"}});
+  std::vector<Capabilities> s;
+  player(s, "media_player.a_steps", "on", 1 + 8 + 16 + 32 + 128 + 256 + 512 + 1024 + 4096 + 16384);   // power, volume steps, ten features
+  player(s, "media_player.b_slider", "on", 4 + 128 + 256);                                              // power, volume slider, three features
+  auto c = suggest(r, s);
+  TEST_ASSERT_EQUAL(Hide::None, find(c, "media_player.b_slider")->hide);
+  TEST_ASSERT_EQUAL(Hide::Duplicate, find(c, "media_player.a_steps")->hide);
+}
+
+void test_duplicate_an_unavailable_tv_still_loses_to_an_available_player() {
+  Registry r = players({{"media_player.a_tv", "androidtv_remote"}, {"media_player.b_cast", "cast"}});
+  std::vector<Capabilities> s;
+  player(s, "media_player.a_tv", "unavailable", 22457, "tv");
+  player(s, "media_player.b_cast", "playing", 21439);
+  auto c = suggest(r, s);
+  TEST_ASSERT_EQUAL(Hide::None, find(c, "media_player.b_cast")->hide);
+  TEST_ASSERT_EQUAL(Hide::Duplicate, find(c, "media_player.a_tv")->hide);
+}
+
 void test_same_name_same_integration_is_not_a_duplicate() {
   Registry r;
   parse_devices(R"([{"id":"a","name":"Ceiling"},{"id":"b","name":"Ceiling"}])", r);
@@ -395,6 +459,10 @@ int main() {
   RUN_TEST(test_group_flag_and_unavailable);
   RUN_TEST(test_duplicate_across_integrations_keeps_the_richer_one);
   RUN_TEST(test_duplicate_prefers_available_then_room);
+  RUN_TEST(test_duplicate_keeps_the_tv_that_follows_power);
+  RUN_TEST(test_duplicate_power_beats_feature_count_without_a_device_class);
+  RUN_TEST(test_duplicate_volume_slider_beats_steps_when_power_ties);
+  RUN_TEST(test_duplicate_an_unavailable_tv_still_loses_to_an_available_player);
   RUN_TEST(test_same_name_same_integration_is_not_a_duplicate);
   RUN_TEST(test_order_is_room_then_kind_then_name);
   RUN_TEST(test_build_profile);

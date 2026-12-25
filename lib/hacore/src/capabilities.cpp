@@ -120,6 +120,7 @@ bool fill(const char* id, const char* state, JsonObjectConst a, Capabilities& c)
       c.power = has(f, M_TURN_ON) || has(f, M_TURN_OFF);
       c.transport = has(f, M_PAUSE) || has(f, M_PLAY) || has(f, M_PREV) || has(f, M_NEXT);
       c.playback = has(f, M_PAUSE) || has(f, M_PLAY);
+      c.tv = !strcmp(a["device_class"] | "", "tv");
       c.track = has(f, M_PREV) || has(f, M_NEXT);
       c.shuffle = has(f, M_SHUFFLE);
       strings(a["source_list"], c.source_list);

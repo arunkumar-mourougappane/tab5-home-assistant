@@ -28,7 +28,8 @@ struct Candidate {
 // last), then kind, then name. States without a registry entry (no unique id, so no room) are not offered.
 //
 // Duplicates: the same kind and name from different integrations (a TV that exposes both Cast and Android TV
-// players). The best one stays: available, then most features, then one that has a room, then the first. The
+// players). The best one stays: available, then the TV (device class tv), then one that can switch on and off, then a
+// volume slider (steps next), then most features, then one that has a room, then the first. The
 // others from a different integration start hidden, and the kept one takes a room from a duplicate when it has none.
 std::vector<Candidate> suggest(const Registry& r, const std::vector<Capabilities>& states);
 

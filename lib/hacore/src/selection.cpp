@@ -18,10 +18,26 @@ int popcount(unsigned long v) {
   return n;
 }
 
-// Is `a` a better one to keep than `b`?
-bool better(const Candidate& a, unsigned long fa, const Candidate& b, unsigned long fb) {
+// What decides which of several players of one device is kept. Only media players set the last three; they are false or 0
+// for every other kind, so those fall through to the feature count.
+struct Rank {
+  unsigned long features = 0;
+  bool tv = false;      // device_class tv: the integration that talks to the TV itself
+  bool power = false;   // can switch on or off
+  int volume = 0;       // 2 a slider, 1 steps, 0 none
+};
+
+Rank rank_of(const Capabilities& c) { return {c.features, c.tv, c.power, c.volume_set ? 2 : (c.volume_step ? 1 : 0)}; }
+
+// Is `a` a better one to keep than `b`? Available first. Then the one that is the TV, then the one that can switch on and
+// off, then the one with a volume slider (steps next), because a player that cannot be switched on makes the tile wrong
+// however many features it has. Then the most features, then one that has a room, then the earlier one.
+bool better(const Candidate& a, const Rank& ra, const Candidate& b, const Rank& rb) {
   if (a.available != b.available) return a.available;
-  if (popcount(fa) != popcount(fb)) return popcount(fa) > popcount(fb);
+  if (ra.tv != rb.tv) return ra.tv;
+  if (ra.power != rb.power) return ra.power;
+  if (ra.volume != rb.volume) return ra.volume > rb.volume;
+  if (popcount(ra.features) != popcount(rb.features)) return popcount(ra.features) > popcount(rb.features);
   return a.room.empty() < b.room.empty();   // a room beats none; otherwise the earlier one (a) stays
 }
 
@@ -46,7 +62,7 @@ std::vector<Candidate> suggest(const Registry& r, const std::vector<Capabilities
   for (const Capabilities& c : states) by_id[c.entity_id] = &c;
 
   std::vector<Candidate> out;
-  std::vector<unsigned long> features;
+  std::vector<Rank> ranks;
   for (const RegEntity& e : r.entities) {
     auto it = by_id.find(e.id);
     if (it == by_id.end()) continue;
@@ -67,7 +83,7 @@ std::vector<Candidate> suggest(const Registry& r, const std::vector<Capabilities
     else if (e.hidden) cd.hide = Hide::HiddenByUser;
     else if (d && d->disabled) cd.hide = Hide::DeviceDisabled;
     out.push_back(cd);
-    features.push_back(c.features);
+    ranks.push_back(rank_of(c));
   }
 
   // Duplicates: group the still-offered ones by kind and name.
@@ -78,7 +94,7 @@ std::vector<Candidate> suggest(const Registry& r, const std::vector<Capabilities
     std::vector<size_t>& idx = g.second;
     if (idx.size() < 2) continue;
     size_t best = idx[0];
-    for (size_t i : idx) if (better(out[i], features[i], out[best], features[best])) best = i;
+    for (size_t i : idx) if (better(out[i], ranks[i], out[best], ranks[best])) best = i;
     for (size_t i : idx) {
       if (i == best || out[i].platform == out[best].platform) continue;
       out[i].hide = Hide::Duplicate;
