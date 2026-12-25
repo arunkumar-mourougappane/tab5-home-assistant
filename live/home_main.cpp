@@ -1116,6 +1116,18 @@ void perf() {
 void loop() {
   if (g_setup) { live::setup_mode::poll(); delay(1); return; }
   if (g_halted) { delay(100); return; }
+#ifdef SOAK_HEARTBEAT   // debug build only, for a long run: one line a minute with uptime, memory, signal and the Home Assistant link; the numbers only
+  {
+    static uint32_t beat = 0;
+    if (millis() - beat >= 60000) {
+      beat = millis();
+      const hows::HaClient::Status st = g_client.status();
+      heap("soak");
+      LOGI("live", "soak up %u s, signal %d dBm, live=%d stale=%d attempts=%u calls_failed=%u", (unsigned)(millis() / 1000), (int)WiFi.RSSI(), (int)st.live,
+           (int)st.stale, (unsigned)st.attempts, (unsigned)st.calls_failed);
+    }
+  }
+#endif
 #ifdef SLOW_LOG   // debug build only: M5.update() (the touch read) and lv_timer_handler() each timed, a line when either is over 10 ms
   {
     const uint32_t t0 = micros();
