@@ -16,7 +16,8 @@ selection.
 
 ## Interactive mockups
 
-Claude artifact (private to the owner): <https://claude.ai/artifact/PCByhZ6mxxLTJ5en3mj6ZE>
+Claude artifact (private to the owner): <https://claude.ai/artifact/PCByhZ6mxxLTJ5en3mj6ZE>. A copy of its files is in
+[../../mockups/ux-mockups/](../../mockups/ux-mockups/); [../../mockups/](../../mockups/) has copies of every mockup artifact for this project.
 
 | Artboard | Try this |
 |---|---|

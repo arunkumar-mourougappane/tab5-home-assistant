@@ -32,7 +32,7 @@ Seven steps in a left stepper; the content area changes, the stepper never moves
 ### Scan a new token on the panel (built 2026-12-24)
 
 Entry: **Scan new token** on the start-up card "Home Assistant refused the token" (stacked above **Set up again**). A Settings > Setup entry is not built (it would
-need a restart into a scan mode, since the camera cannot be shut down). Mockups: boards C1 to C12 of <https://claude.ai/artifact/Xvo5uPcjn2H6cRYXRrVWKn> (private); the firmware is `live/scan_token.h`.
+need a restart into a scan mode, since the camera cannot be shut down). Mockups: boards C1 to C12 of <https://claude.ai/artifact/Xvo5uPcjn2H6cRYXRrVWKn> (private; files copied to [../../mockups/provisioning-stages/](../../mockups/provisioning-stages/)); the firmware is `live/scan_token.h`.
 
 **Screens** (plain M5GFX drawing like the start-up screen, 1280 x 720):
 1. **Get the token ready on your computer** (touch works): three numbered steps (open your profile, create a long-lived token named Gundam Tab, leave the Token created window open),

@@ -3,7 +3,7 @@
 Replaces the on-panel provisioning flow of [03-ux-spec.md](03-ux-spec.md) section 2 (seven screens, an on-screen keyboard).
 The panel serves a web page; the person fills it in on a phone or computer, where paste works and a 183-character token is not
 typed. Mockup (private artifact, the panel screens and the page, interactive):
-<https://claude.ai/artifact/TitNpYkJa8TV9btaSCom6m>
+<https://claude.ai/artifact/TitNpYkJa8TV9btaSCom6m> (files copied to [../../mockups/setup-from-web-page/](../../mockups/setup-from-web-page/))
 
 Status: **M3a to M3c built** (configuration store, setup mode and page, device list and commit, start from the saved configuration; section 8). `.env` / `secrets.h` still
 works in the development builds (`-DDEV_SECRETS`). Not built: the LVGL panel screens, the Settings switch and PIN, the start-up screen of section 2a (M3d).
@@ -247,7 +247,7 @@ a second. The prebuilt Arduino libraries already contain `esp_video` and the SC2
 camera never finds the code leaves no trace, and a brightness-based try counter was unreliable. What was seen: every frame with the code in view was read; a hold in which nothing read happened once, when the
 panel was probably too close or the code cut off. Not tried: glare at other screen brightness, a phone screen, a dim room, a code on paper.
 
-**The scan screen (built 2026-12-24, `live/scan_token.h`, flow in `scan_new_token()` of `live/home_main.cpp`).** Screens and copy: [03-ux-spec.md](03-ux-spec.md) "Scan a new token on the panel"; mockups: <https://claude.ai/artifact/Xvo5uPcjn2H6cRYXRrVWKn> (private).
+**The scan screen (built 2026-12-24, `live/scan_token.h`, flow in `scan_new_token()` of `live/home_main.cpp`).** Screens and copy: [03-ux-spec.md](03-ux-spec.md) "Scan a new token on the panel"; mockups: <https://claude.ai/artifact/Xvo5uPcjn2H6cRYXRrVWKn> (files copied to [../../mockups/provisioning-stages/](../../mockups/provisioning-stages/); private).
 - **Entry:** the **Scan new token** button of the token-refused card. It starts with a "get the token ready" screen (touch works), then the camera.
 - **Decoding:** ZXing-cpp from `lib/zxing/` (moved there from `camtest/`; `env:camtest` now uses the same copy). The decoder runs on core 0 in its own task; the picture is composed in a sprite so overlays do not flicker.
 - **The token is checked before it is saved:** `fetch_registries` with the scanned token; only on success `hacore::replace_token` writes it (`lib/hacore/src/token.cpp`, host-tested: 6 cases, the whole suite is 320). Wi-Fi, address and layout are untouched.

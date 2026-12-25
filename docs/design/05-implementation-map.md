@@ -610,6 +610,8 @@ Four serial captures of the thermostat sheet against a Sensi through Home Assist
 
 Replaces the 6 s hold and the per-mode limits above where they differ. Rules in `lib/hacore/src/thermo_range.{h,cpp}` (host-tested, `test_climate`), the sheet in `gallery/sheets.cpp`.
 
+Mockup of this sheet, 16 states and an interactive pretend thermostat (private artifact, brought in line with the firmware 2026-12-25): <https://claude.ai/artifact/G2QJhJiuRuo4EAf6JULxHH>; files in [../../mockups/thermostat/](../../mockups/thermostat/).
+
 - **Range.** The panel allows 65 to 85 in every mode (`kPanelMin`/`kPanelMax`; 99 °F is a safety concern and the Sensi's own Cool maximum). The thermostat's limits win inside
   that: Heat 65 to its `max_temp` (80 here), Cool its `min_temp` (65 here) to 85. The Sensi reports Heat's maximum only in Heat and Cool's minimum only in Cool, so the
   sheet keeps the last ones it saw in RAM (`LearnedLimits`) for Auto and for before the first report. The dial's scale is that range; a setpoint already outside it (set
