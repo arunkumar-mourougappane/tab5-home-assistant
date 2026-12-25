@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tab5 motion alternatives</title>
+<meta name="claude:search" content="Interactive comparison of cheaper animation options for a 1280 by 720 smart-home wall panel: edit mode, active-tile glow and view changes. Each option plays live next to the others, can be shown at the frame rate measured on the device, and carries its measured or predicted cost. Also known as a motion study or animation options board.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* Palette = the device palette. Layout: a sticky control bar, then three sections of side-by-side live options. */
+:root{
+  --bg:#0D1017; --surf:#1B202B; --raise:#232938; --line:#2A3140;
+  --text:#EEF1F6; --dim:#A3ACBD; --amber:#FFB02E; --mint:#6FD39A; --coral:#FF8A66; --sky:#5CC8F5; --violet:#B79CFF;
+  --font:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);font-weight:500;-webkit-font-smoothing:antialiased}
+body{line-height:1.45}
+.wrap{max-width:1180px;margin:0 auto;padding:0 20px 72px}
+h1{font-size:34px;line-height:1.1;margin:44px 0 10px;letter-spacing:-.02em;font-weight:700;text-wrap:balance}
+h2{font-size:24px;margin:0 0 6px;font-weight:700;letter-spacing:-.01em;text-wrap:balance}
+p{margin:0;color:var(--dim);max-width:68ch}
+.lead{font-size:17px}
+.bar{position:sticky;top:0;z-index:20;background:rgba(13,16,23,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);margin:24px -20px 0;padding:12px 20px}
+.bar-in{max-width:1180px;margin:0 auto;display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;font-size:15px}
+.chk{display:flex;gap:10px;align-items:center;cursor:pointer;font-weight:700}
+.chk input{width:20px;height:20px;accent-color:var(--amber)}
+.hint{color:var(--dim);font-weight:500}
+section{margin-top:56px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:20px}
+@media (max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:#141923;border:1px solid var(--line);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.ch{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.code{width:30px;height:30px;border-radius:9px;background:var(--raise);display:grid;place-items:center;font-weight:700;font-size:15px}
+.ch b{font-size:18px}
+.pill{margin-left:auto;font-size:13px;font-weight:700;padding:4px 10px;border-radius:99px;border:1px solid}
+.p-drop{color:var(--coral);border-color:rgba(255,138,102,.5)}
+.p-fall{color:var(--amber);border-color:rgba(255,176,46,.5)}
+.p-rec{color:var(--mint);border-color:rgba(111,211,154,.55)}
+.p-test{color:var(--sky);border-color:rgba(92,200,245,.5)}
+.stage{position:relative;width:100%;border-radius:12px;background:var(--bg);border:1px solid #1d2230;overflow:hidden}
+.canvas{position:absolute;left:0;top:0;width:1180px;transform-origin:0 0;padding:40px;isolation:isolate}
+.tiles{display:grid;grid-template-columns:repeat(3,356px);grid-auto-rows:148px;gap:16px;padding:0}
+.meta{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0;font-size:14px}
+.meta dt{color:var(--dim)}
+.meta dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums}
+.good{color:var(--mint)}.warn{color:var(--amber)}.bad{color:var(--coral)}.unk{color:var(--sky)}
+.note{font-size:14px;color:var(--dim)}
+button.replay{font:inherit;font-weight:700;font-size:14px;color:var(--text);background:var(--raise);border:0;border-radius:10px;padding:8px 14px;cursor:pointer}
+button.replay:focus-visible,.chk input:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.reco{margin-top:56px;background:#17201B;border:1px solid rgba(111,211,154,.4);border-radius:18px;padding:20px 22px}
+.reco ul{margin:10px 0 0;padding-left:20px;color:var(--text);max-width:75ch}
+.reco li{margin:6px 0}
+.src{margin-top:28px;font-size:13px;color:var(--dim);max-width:90ch}
+
+/* ---------- tile (native device pixels: 356 x 148, text 26 / 22) ---------- */
+.tile{position:relative;width:356px;height:148px;border-radius:24px;background:var(--surf);border:2px solid var(--surf);
+  transition:background .35s,border-color .35s,box-shadow .35s,transform .22s,opacity .22s;cursor:pointer;user-select:none;-webkit-user-select:none}
+.tile .ic{position:absolute;left:16px;top:12px;width:40px;height:40px;fill:none;stroke:var(--ac,var(--amber));stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transform-origin:50% 50%}
+.tile .nm{position:absolute;left:16px;top:68px;right:12px;font-weight:700;font-size:26px;line-height:34px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .st{position:absolute;left:16px;top:102px;right:12px;font-size:22px;line-height:28px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile.on .ic.spin{animation:spin 2.4s linear infinite}
+.tile .xb,.tile .gr{display:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ---------- B: active-tile treatments ---------- */
+.v-glow .tile.on{background:#2A2417;border-color:#8C6420;box-shadow:0 0 44px rgba(255,176,46,.32)}
+.v-flat .tile.on{background:#2A2417;border-color:#8C6420}
+.v-halo .tile.on{background:#2A2417;border-color:#8C6420}
+.v-halo .tile::before{content:"";position:absolute;inset:-30px;border-radius:50px;background:radial-gradient(closest-side,rgba(255,176,46,.30),rgba(255,176,46,0));opacity:0;transition:opacity .35s;z-index:-1;pointer-events:none}
+.v-halo .tile.on::before{opacity:1}
+.v-bar .tile.on{background:#212836;border-color:#323B4E}
+.v-bar .tile::after{content:"";position:absolute;left:-2px;top:22px;bottom:22px;width:8px;border-radius:0 6px 6px 0;background:var(--ac,var(--amber));transform:scaleY(0);transition:transform .3s}
+.v-bar .tile.on::after{transform:scaleY(1)}
+
+/* ---------- A: edit mode ---------- */
+.edit .tile .xb{display:grid;place-items:center;position:absolute;top:10px;right:10px;width:56px;height:56px;border-radius:50%;background:var(--coral);color:#1A0B05;font-style:normal;font-weight:700;font-size:32px;line-height:1}
+.edit .tile .gr{display:block;position:absolute;right:20px;bottom:18px;width:34px;height:22px;background:
+  linear-gradient(var(--dim),var(--dim)) 0 0/34px 3px no-repeat,linear-gradient(var(--dim),var(--dim)) 0 9.5px/34px 3px no-repeat,linear-gradient(var(--dim),var(--dim)) 0 19px/34px 3px no-repeat;border-radius:2px;opacity:.9}
+.v-chrome .tile,.v-pulse .tile{outline:2px dashed rgba(255,176,46,.75);outline-offset:-9px}
+.v-wob .tile{animation:wobR .28s var(--ease,ease-in-out) infinite alternate;animation-delay:calc(var(--i)*-40ms)}
+.v-shake .tile{animation:shk .14s var(--ease,ease-in-out) infinite alternate;animation-delay:calc(var(--i)*-25ms)}
+.v-pulse .xb{animation:pls .6s ease-in-out infinite alternate}
+.v-wob .tile .xb,.v-wob .tile .gr,.v-shake .tile .xb,.v-shake .tile .gr{display:none}
+@keyframes wobR{from{transform:rotate(-.8deg)}to{transform:rotate(.8deg)}}
+@keyframes shk{from{transform:translateX(-3px)}to{transform:translateX(3px)}}
+@keyframes pls{from{transform:scale(.88)}to{transform:scale(1.08)}}
+.edit .tile.lift{transform:scale(1.04);z-index:3;border-color:var(--amber);box-shadow:0 18px 36px rgba(0,0,0,.6)}
+.edit.has-lift .tile:not(.lift){opacity:.55}
+
+/* ---------- C: view change ---------- */
+.view{width:1100px}
+.v-rise .view.play{animation:rsF .3s var(--ease,cubic-bezier(.2,.8,.2,1)) both}
+.v-move .view.play{animation:rsM .3s var(--ease,cubic-bezier(.2,.8,.2,1)) both}
+.v-stagger .view.play .tile{animation:cin .22s ease-out both;animation-delay:calc(var(--i)*45ms)}
+@keyframes rsF{from{transform:translateY(22px);opacity:0}to{transform:none;opacity:1}}
+@keyframes rsM{from{transform:translateY(22px)}to{transform:none}}
+@keyframes cin{from{background:var(--bg);border-color:var(--bg)}}
+.view .tile .ic{stroke:var(--ac,var(--amber))}
+
+@media (prefers-reduced-motion:reduce){
+  .tile,.tile *{animation:none!important;transition:none!important}
+  .view.play,.view.play .tile{animation:none!important}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Motion alternatives for the Tab5</h1>
+  <p class="lead">On the real panel, edit-mode wobble ran at 4.9 fps and the tile glow halved the frame rate on every state change. These are the replacements, side by side, drawn at the panel's real tile size (356 × 148 px, 26/22 px text) and scaled to fit.</p>
+
+  <div class="bar"><div class="bar-in">
+    <label class="chk"><input type="checkbox" id="devrate" checked> Play at the frame rate measured on the device</label>
+    <span class="hint">Options that already run near 60 fps play smoothly.</span>
+  </div></div>
+
+  <!-- ===================== A ===================== -->
+  <section id="edit-mode" aria-labelledby="ha">
+    <h2 id="ha">A · Edit mode</h2>
+    <p>Rotating or shifting six whole tiles forces LVGL to repaint about a third of the screen every frame. Static edit chrome costs nothing while idle. Tap a tile in options C and D to pick it up.</p>
+    <div class="grid" id="gridA"></div>
+  </section>
+
+  <!-- ===================== B ===================== -->
+  <section id="active-glow" aria-labelledby="hb">
+    <h2 id="hb">B · Active tile look</h2>
+    <p>The soft amber glow is a blurred shadow that LVGL recomputes for every dirty region. Tap tiles to switch them on and off; one tile in each option also toggles by itself.</p>
+    <div class="grid" id="gridB"></div>
+  </section>
+
+  <!-- ===================== C ===================== -->
+  <section id="view-change" aria-labelledby="hc">
+    <h2 id="hc">C · Changing view</h2>
+    <p>Any motion of the whole content area repaints the whole screen, and one full-screen flush takes about 66 ms on this panel, so the best case is roughly 15 fps. The options either avoid moving the whole area or play for only a few frames.</p>
+    <div class="grid" id="gridC"></div>
+  </section>
+
+  <div class="reco">
+    <h2>Suggested set</h2>
+    <ul>
+      <li><b>Edit mode:</b> option C (static chrome, picked-up tile), measured at 66.8 fps. Pulsing badges (D) cost half of that, 34.5 fps, for little gain.</li>
+      <li><b>Active tiles:</b> flat tint and border (B) with the accent stripe (D), 52 fps toggling and 63 to 66 fps with spinning fans. The pre-rendered halo (C) is a fallback: it measured 32 fps toggling.</li>
+      <li><b>View change:</b> option C (tiles tint in, staggered), 67.6 fps. The swap itself is one ≈105 ms frame in both C and D. Drop the full-area fade and rise.</li>
+    </ul>
+    <p class="src" style="margin-top:14px">Frame rates marked measured come from the on-device gallery build (LVGL 9.6.1, ST7121 panel, 1280 × 720 RGB565, partial rendering, glow off for the edit-mode runs). All options are now measured except that the edit-mode outline is solid on the device, because LVGL has no dashed borders. Each figure is the average over a 4 to 5 s run with the performance overlay on.</p>
+  </div>
+</div>
+
+<script>
+const IC = {
+  light:'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z',
+  fan:'M12 12m-1.6 0a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0M12 10.4C12 6 13.6 3.5 15.6 4.3s1.2 4.7-2.3 6.3M13.6 12c4.4 0 7 1.6 6.2 3.6s-4.7 1.2-6.3-2.3M12 13.6c0 4.4-1.6 7-3.6 6.2s-1.2-4.7 2.3-6.3M10.4 12C6 12 3.4 10.4 4.2 8.4s4.7-1.2 6.3 2.3',
+  vac:'M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
+  tv:'M3 5h18v12H3zM8 21h8M12 17v4',
+  door:'M6 21V4h12v17M4 21h16M14 12v.01'
+};
+const SET1 = [
+  {i:'light',n:'Dinning table side',s:'On · 80%',on:1,ac:'var(--amber)'},
+  {i:'fan',n:'Core 400S purifier',s:'Auto · PM2.5 1',on:1,ac:'var(--sky)',spin:1},
+  {i:'vac',n:'Qrevo S Pro',s:'Cleaning',on:1,ac:'var(--mint)'},
+  {i:'light',n:'Hue Essential lamp 2',s:'Off',on:0,son:'On · 60%',ac:'var(--amber)'},
+  {i:'tv',n:'Soundwave',s:'Playing · Evening Jazz',on:1,ac:'var(--violet)'},
+  {i:'door',n:'Front door',s:'Closed',on:0,son:'Open',ac:'var(--coral)'}
+];
+const SET2 = [
+  {i:'light',n:'Kitchen ceiling',s:'On · 100%',on:1,ac:'var(--amber)'},
+  {i:'light',n:'Sink side left',s:'On · 70%',on:1,ac:'var(--amber)'},
+  {i:'light',n:'Stove side',s:'Off',on:0,son:'On · 40%',ac:'var(--amber)'},
+  {i:'fan',n:'Range hood',s:'Off',on:0,son:'Low',ac:'var(--sky)',spin:1},
+  {i:'light',n:'Pantry',s:'Off',on:0,son:'On',ac:'var(--amber)'},
+  {i:'door',n:'Back door',s:'Closed',on:0,son:'Open',ac:'var(--coral)'}
+];
+
+function tileHTML(t, i){
+  const svg = `<svg class="ic ${t.spin?'spin':''}" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[t.i]}"/></svg>`;
+  return `<div class="tile ${t.on?'on':''}" style="--i:${i};--ac:${t.ac}" data-off="${t.on?'Off':t.s}" data-on="${t.on?t.s:t.son}" role="button" tabindex="0" aria-pressed="${!!t.on}">
+    ${svg}<div class="nm">${t.n}</div><div class="st">${t.s}</div><i class="xb">×</i><i class="gr"></i></div>`;
+}
+function tilesHTML(set){ return set.map(tileHTML).map((h,i)=>h).join(''); }
+function setTiles(set){ return set.map((t,i)=>tileHTML(t,i)).join(''); }
+
+const METRIC = (k,v,c='') => `<dt>${k}</dt><dd class="${c}">${v}</dd>`;
+
+/* card definitions: cls = variant class, fps = measured fps (null if not measured), half = seconds per animation iteration */
+const A = [
+  {code:'A',cls:'v-wob',name:'Wobble (current)',pill:['Replace','p-drop'],fps:4.9,half:.28,
+   meta:[['Device','4.9 fps measured','bad'],['Repaint','≈41% of screen per frame','bad'],['Cost','Software rotation of 6 tiles, ≈200 ms a frame']]},
+  {code:'B',cls:'v-shake',name:'Sideways shake ±3 px',pill:['Fallback','p-fall'],fps:22.8,half:.14,
+   meta:[['Device','22.8 fps measured','warn'],['Repaint','≈31% of screen per frame','warn'],['Cost','No rotation, but every tile still moves']]},
+  {code:'C',cls:'v-chrome',name:'Static edit chrome, pick up one',pill:['Recommended','p-rec'],fps:null,lift:true,
+   meta:[['Device','66.8 fps measured, one pick-up every 1.4 s','good'],['Repaint','≈3% of screen on average; 0% while idle','good'],['Look','Dashed outline, × badge, grip; the lifted tile scales 1.04']]},
+  {code:'D',cls:'v-pulse',name:'Pulsing badges',pill:['Optional','p-fall'],fps:34.5,half:.6,lift:true,
+   meta:[['Device','34.5 fps measured: each badge needs a transform layer','warn'],['Repaint','≈8% of screen per frame','warn'],['Look','Same chrome, badges breathe so the mode reads as live']]}
+];
+const B = [
+  {code:'A',cls:'v-glow',name:'Glow shadow (current)',pill:['Replace','p-drop'],
+   meta:[['Device','29 fps tile fade, 28 fps spinning fan','bad'],['Cost','Blur recomputed for every dirty region']]},
+  {code:'B',cls:'v-flat',name:'Flat tint and border',pill:['Recommended','p-rec'],
+   meta:[['Device','52 fps tile fade, 66 fps spinning fan','good'],['Cost','Fills only; the glow shadow is simply gone']]},
+  {code:'C',cls:'v-halo',name:'Pre-rendered halo',pill:['Fallback','p-fall'],
+   meta:[['Device','32 fps tile toggle, 54 fps spinning fan','warn'],['Cost','One alpha image blitted behind each tile (≈ 416 × 208 px, tinted at runtime)','unk'],['Look','Keeps a soft glow outside the tile edge']]},
+  {code:'D',cls:'v-bar',name:'Accent stripe',pill:['Recommended','p-rec'],
+   meta:[['Device','52 fps tile toggle, 63 fps spinning fan','good'],['Cost','Fills plus one 8 px stripe; matches flat tint','good'],['Look','State reads from the stripe colour, which also helps colour-blind users']]}
+];
+const C = [
+  {code:'A',cls:'v-rise',name:'Rise and fade, full area (current)',pill:['Replace','p-drop'],fps:8.8,half:.3,
+   meta:[['Device','8.8 fps measured','bad'],['Repaint','94% of screen per frame','bad'],['Cost','Opacity layer plus full flush, ≈111 ms a frame']]},
+  {code:'B',cls:'v-move',name:'Rise only, no fade',pill:['Replace','p-drop'],fps:9.9,half:.3,
+   meta:[['Device','9.9 fps measured','bad'],['Repaint','94% of screen per frame','bad'],['Cost','Whole area moves, so the whole screen is flushed']]},
+  {code:'C',cls:'v-stagger',name:'Instant swap, tiles tint in',pill:['Recommended','p-rec'],fps:null,
+   meta:[['Device','67.6 fps over the run; the swap is one ≈105 ms frame','good'],['Repaint','≈4% of screen on average','good'],['Look','Content appears at once; tile surfaces fade in 45 ms apart, 220 ms each']]},
+  {code:'D',cls:'v-cut',name:'Instant swap',pill:['Fallback','p-fall'],fps:null,
+   meta:[['Device','90 fps over the run; the swap is one ≈105 ms frame','good'],['Repaint','100% once, then idle','good'],['Look','No motion; the rail highlight still slides']]}
+];
+
+function card(def, kind){
+  const meta = def.meta.map(m=>METRIC(m[0],m[1],m[2]||'')).join('');
+  const extra = kind==='C' ? `<button class="replay" type="button">Replay</button>` : '';
+  return `<article class="card ${def.cls} ${kind==='A'?'edit':''}" data-kind="${kind}" data-fps="${def.fps??''}" data-half="${def.half??''}" data-lift="${def.lift?1:''}">
+    <div class="ch"><span class="code">${def.code}</span><b>${def.name}</b><span class="pill ${def.pill[1]}">${def.pill[0]}</span></div>
+    <div class="stage"><div class="canvas"><div class="${kind==='C'?'view play':''}"><div class="tiles">${setTiles(SET1)}</div></div></div></div>
+    <dl class="meta">${meta}</dl>${extra}</article>`;
+}
+document.getElementById('gridA').innerHTML = A.map(d=>card(d,'A')).join('');
+document.getElementById('gridB').innerHTML = B.map(d=>card(d,'B')).join('');
+document.getElementById('gridC').innerHTML = C.map(d=>card(d,'C')).join('');
+
+/* ----- scale each canvas to its stage ----- */
+const CANVAS_W = 1180, CANVAS_H = 392;
+function fit(){
+  document.querySelectorAll('.stage').forEach(st=>{
+    const w = st.clientWidth, k = w/CANVAS_W;
+    const cv = st.firstElementChild;
+    cv.style.transform = `scale(${k})`;
+    st.style.height = Math.ceil(CANVAS_H*k + 2) + 'px';
+    st.style.padding = '0';
+  });
+}
+new ResizeObserver(fit).observe(document.body);
+addEventListener('resize', fit); fit();
+
+/* ----- frame-rate emulation: steps() easing for measured options ----- */
+const dev = document.getElementById('devrate');
+function applyRate(){
+  document.querySelectorAll('.card').forEach(c=>{
+    const fps = parseFloat(c.dataset.fps), half = parseFloat(c.dataset.half);
+    if (dev.checked && fps && half) {
+      const n = Math.max(1, Math.round(half*fps));
+      c.style.setProperty('--ease', `steps(${n}, end)`);
+    } else c.style.removeProperty('--ease');
+  });
+}
+dev.addEventListener('change', applyRate); applyRate();
+
+/* ----- interaction: toggle tiles (B), pick up tile (A) ----- */
+function setOn(t, on){
+  t.classList.toggle('on', on);
+  t.setAttribute('aria-pressed', on);
+  t.querySelector('.st').textContent = on ? t.dataset.on : 'Off';
+  if (t.dataset.off !== 'Off' && !on) t.querySelector('.st').textContent = t.dataset.off;
+}
+document.addEventListener('click', e=>{
+  const t = e.target.closest('.tile'); if (!t) return;
+  const card = t.closest('.card');
+  if (card.dataset.kind==='B') setOn(t, !t.classList.contains('on'));
+  if (card.dataset.kind==='A' && card.dataset.lift) {
+    const was = t.classList.contains('lift');
+    card.querySelectorAll('.tile.lift').forEach(x=>x.classList.remove('lift'));
+    if (!was) t.classList.add('lift');
+    card.classList.toggle('has-lift', !was);
+  }
+});
+document.addEventListener('keydown', e=>{
+  if ((e.key==='Enter'||e.key===' ') && e.target.classList?.contains('tile')) { e.preventDefault(); e.target.click(); }
+});
+
+/* ----- autoplay ----- */
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let flip = false;
+function playC(){
+  flip = !flip;
+  document.querySelectorAll('.card[data-kind="C"]').forEach(c=>{
+    const view = c.querySelector('.view');
+    view.classList.remove('play'); void view.offsetWidth;
+    view.querySelector('.tiles').innerHTML = setTiles(flip?SET2:SET1);
+    view.classList.add('play');
+  });
+}
+document.querySelectorAll('.card[data-kind="C"] .replay').forEach(b=>b.addEventListener('click',playC));
+if (!reduce) {
+  setInterval(playC, 2600);
+  setInterval(()=>{
+    document.querySelectorAll('.card[data-kind="B"]').forEach(c=>{
+      const ts = c.querySelectorAll('.tile'); [ts[0], ts[3]].forEach(t=>setOn(t, !t.classList.contains('on')));
+    });
+  }, 1800);
+}
+</script>
+</body>
+</html>

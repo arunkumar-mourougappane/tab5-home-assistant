@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tab5 dashboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0D1017}
+*{box-sizing:border-box}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0;text-align:left}
+a{text-decoration:none;color:inherit}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #FFB02E;outline-offset:2px}
+.t{transition:background .35s,box-shadow .35s,border-color .35s,transform .12s}.t:active{transform:scale(.97)}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;height:72px;padding:0 26px;border-radius:20px;font-size:26px;font-weight:700;background:#2A3140;transition:background .2s,transform .12s;white-space:nowrap}.btn:active{transform:scale(.96)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:56px;background:transparent;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:22px;border-radius:11px;background:transparent}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:52px;height:52px;border-radius:50%;background:#fff;margin-top:-15px;box-shadow:0 2px 10px rgba(0,0,0,.5)}
+input[type=range]::-moz-range-track{height:22px;border-radius:11px;background:transparent}input[type=range]::-moz-range-thumb{width:52px;height:52px;border:0;border-radius:50%;background:#fff}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes rise{from{transform:translateY(22px);opacity:0}to{transform:none;opacity:1}}@keyframes sheet{from{transform:translateY(100%)}to{transform:none}}@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes eq{from{transform:scaleY(.25)}to{transform:scaleY(1)}}@keyframes pulse{0%{transform:scale(.6);opacity:.7}100%{transform:scale(1.5);opacity:0}}@keyframes drop{from{transform:translateY(-120%)}to{transform:none}}
+@keyframes wob{0%,100%{transform:rotate(-.8deg)}50%{transform:rotate(.8deg)}}@keyframes glow{0%,100%{opacity:.55}50%{opacity:1}}@keyframes pop{from{transform:scale(.7)}to{transform:scale(1)}}
+.rise{animation:rise .3s cubic-bezier(.2,.8,.2,1) both}.sheet{animation:sheet .3s cubic-bezier(.2,.8,.2,1) both}.fade{animation:fade .25s both}.drop{animation:drop .35s cubic-bezier(.2,.8,.2,1) both}.wob{animation:wob .28s ease-in-out infinite}.pop{animation:pop .25s cubic-bezier(.3,1.6,.5,1) both}
+.rm *,.rm{animation:none!important;transition:none!important}
+@media (prefers-reduced-motion:reduce){.t,.btn,.rise,.sheet,.fade,.drop,.wob,.pop{animation:none;transition:none}}
+</style>
+</helmet>
+<div class="{{rmClass}}" style="width:1280px;height:720px;position:relative;overflow:hidden;display:flex;background:#0D1017;color:#EEF1F6;font-family:Inter,system-ui,sans-serif;font-weight:500;-webkit-font-smoothing:antialiased">
+
+<div style="display:flex;width:100%;height:100%;filter:brightness({{bf}})">
+
+<!-- Rail -->
+<nav aria-label="Main" style="width:136px;flex:none;background:#12161F;border-right:1px solid #232938;display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:10px">
+  <sc-for list="{{rail}}" as="r" hint-placeholder-count="4">
+    <button onClick="{{r.go}}" aria-label="{{r.label}}" aria-current="{{r.cur}}" style="width:120px;height:104px;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:{{r.bg}};color:{{r.fg}}">
+      <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.icon}}"/></svg>
+      <span style="font-size:22px;font-weight:700">{{r.label}}</span>
+    </button>
+  </sc-for>
+  <div style="margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:6px;padding-bottom:6px" title="Connected to Home Assistant"><div style="width:14px;height:14px;border-radius:50%;background:#6FD39A;box-shadow:0 0 0 5px rgba(111,211,154,.18)"></div><div style="font-size:22px;color:#A3ACBD">Live</div></div>
+</nav>
+
+<div style="flex:1;min-width:0;display:flex;flex-direction:column">
+
+<!-- Top bar -->
+<header style="height:88px;flex:none;display:flex;align-items:center;gap:16px;padding:0 24px">
+  <div style="display:flex;flex-direction:column;line-height:1.1"><div style="font-size:40px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums">{{clock}}</div><div style="font-size:22px;color:#A3ACBD;margin-top:2px">{{date}}</div></div>
+  <div style="flex:1"></div>
+  <div style="display:flex;align-items:center;gap:10px;height:56px;padding:0 18px;border-radius:18px;background:#1B202B;font-size:22px;font-weight:700"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#5CC8F5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>36°F · Clear night</div>
+  <div style="display:flex;align-items:center;gap:10px;height:56px;padding:0 18px;border-radius:18px;background:#1B202B;font-size:22px;font-weight:700;color:{{doorColor}}"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 21V4h12v17M4 21h16M14 12v.01"/></svg>{{doorText}}</div>
+  <button class="btn" onClick="{{toAmbient}}" aria-label="Ambient mode" style="width:72px;padding:0"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
+  <button class="btn" onClick="{{toggleEdit}}" aria-pressed="{{editP}}" style="background:{{editBg}};color:{{editFg}}"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg>{{editLabel}}</button>
+</header>
+
+<!-- Content -->
+<main style="flex:1;min-height:0;position:relative">
+
+<!-- HOME -->
+<sc-if value="{{v.home}}" hint-placeholder-val="{{ true }}">
+<section class="rise" style="position:absolute;inset:0;padding:0 24px 24px;display:flex;flex-direction:column;gap:16px">
+  <div style="display:flex;gap:14px;height:96px;flex:none">
+    <sc-for list="{{nowChips}}" as="c" hint-placeholder-count="4">
+      <button class="t" onClick="{{c.go}}" style="flex:1;min-width:0;border-radius:22px;padding:0 16px;display:flex;align-items:center;gap:12px;background:{{c.bg}};border:2px solid {{c.bd}}">
+        <svg style="flex:none;animation:{{c.anim}}" viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="{{c.ic}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{c.icon}}"/></svg>
+        <div style="min-width:0"><div style="font-size:26px;font-weight:700;white-space:nowrap">{{c.big}}</div><div style="font-size:22px;color:#A3ACBD;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{c.small}}</div></div>
+      </button>
+    </sc-for>
+  </div>
+  <div style="flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:16px">
+    <sc-for list="{{roomCards}}" as="rc" hint-placeholder-count="6">
+      <div class="{{rc.wob}}" style="position:relative;border-radius:26px;overflow:hidden;background:#1B202B">
+        <div style="position:absolute;inset:0;background:{{rc.glow}};transition:background .5s"></div>
+        <button class="t" onClick="{{rc.open}}" aria-label="Open {{rc.name}}" style="position:absolute;inset:0;padding:18px 20px;display:flex;flex-direction:column;border-radius:26px">
+          <div style="display:flex;align-items:center;gap:14px;height:40px"><svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="{{rc.ic}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="{{rc.icon}}"/></svg><div style="display:flex;gap:6px"><sc-for list="{{rc.dots}}" as="d" hint-placeholder-count="4"><div style="width:12px;height:12px;border-radius:50%;background:{{d.c}};transition:background .35s"></div></sc-for></div></div>
+          <div style="font-size:32px;font-weight:700;margin-top:auto;letter-spacing:-.01em">{{rc.name}}</div>
+          <div style="font-size:22px;color:#C0C8D6;margin-top:2px">{{rc.summary}}</div>
+          </button>
+        <sc-if value="{{rc.hasLights}}" hint-placeholder-val="{{ true }}"><button class="t" onClick="{{rc.power}}" aria-label="Toggle all lights in {{rc.name}}" aria-pressed="{{rc.powerP}}" style="position:absolute;top:14px;right:14px;width:76px;height:76px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:{{rc.pbg}};color:{{rc.pfg}}"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v8M6.5 6.5a8 8 0 1 0 11 0"/></svg></button></sc-if>
+        <sc-if value="{{edit}}" hint-placeholder-val="{{ false }}"><div style="position:absolute;left:14px;top:14px;display:flex;gap:8px"><button class="btn" onClick="{{rc.left}}" aria-label="Move {{rc.name}} earlier" style="height:60px;width:60px;padding:0;background:#0D1017"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><button class="btn" onClick="{{rc.right}}" aria-label="Move {{rc.name}} later" style="height:60px;width:60px;padding:0;background:#0D1017"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div></sc-if>
+      </div>
+    </sc-for>
+  </div>
+  <div style="display:flex;gap:14px;height:88px;flex:none;align-items:center">
+    <button class="btn" onClick="{{allOff}}" aria-label="Turn all lights off" style="height:88px;padding:0 22px;background:#2A1F1B;color:#FFB59E;border:2px solid #4A3029"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v8M6.5 6.5a8 8 0 1 0 11 0"/></svg>All off</button>
+    <sc-for list="{{quick}}" as="q" hint-placeholder-count="4"><button class="btn" onClick="{{q.go}}" style="height:88px;flex:1;min-width:0;padding:0 14px;justify-content:flex-start;background:{{q.bg}};border:2px solid {{q.bd}}"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#FFB02E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg><span style="min-width:0;display:flex;flex-direction:column;line-height:1.15;overflow:hidden"><span style="font-size:26px;font-weight:700;overflow:hidden;text-overflow:ellipsis">{{q.label}}</span><span style="font-size:22px;font-weight:500;color:#A3ACBD">{{q.room}}</span></span></button></sc-for>
+  </div>
+</section>
+</sc-if>
+
+<!-- ROOMS list -->
+<sc-if value="{{v.rooms}}" hint-placeholder-val="{{ false }}">
+<section class="rise" style="position:absolute;inset:0;padding:0 24px 24px;display:flex;flex-direction:column;gap:14px">
+  <div style="font-size:32px;font-weight:700;flex:none">Rooms</div>
+  <div style="flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-content:start">
+    <sc-for list="{{roomRows}}" as="rr" hint-placeholder-count="7">
+      <button class="t" onClick="{{rr.open}}" style="height:104px;border-radius:22px;background:#1B202B;display:flex;align-items:center;gap:18px;padding:0 22px">
+        <div style="width:60px;height:60px;border-radius:18px;background:{{rr.bg}};display:flex;align-items:center;justify-content:center;transition:background .35s"><svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="{{rr.ic}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{rr.icon}}"/></svg></div>
+        <div style="flex:1"><div style="font-size:32px;font-weight:700">{{rr.name}}</div><div style="font-size:22px;color:#A3ACBD;margin-top:2px">{{rr.summary}}</div></div>
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#8C96AA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
+    </sc-for>
+  </div>
+</section>
+</sc-if>
+
+<!-- ROOM detail -->
+<sc-if value="{{v.room}}" hint-placeholder-val="{{ false }}">
+<section class="rise" style="position:absolute;inset:0;padding:0 24px 24px;display:flex;flex-direction:column;gap:14px">
+  <div style="display:flex;align-items:center;gap:16px;flex:none;height:80px">
+    <button class="btn" onClick="{{backToRooms}}" aria-label="Back to rooms" style="width:88px;padding:0"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <div style="font-size:40px;font-weight:700;letter-spacing:-.01em">{{rd.name}}</div>
+    <div style="font-size:22px;color:#A3ACBD">{{rd.summary}}</div>
+    <div style="flex:1"></div>
+    <sc-if value="{{rd.hasLights}}" hint-placeholder-val="{{ true }}"><button class="btn t" onClick="{{rd.power}}" aria-pressed="{{rd.powerP}}" style="background:{{rd.pbg}};color:{{rd.pfg}}"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v8M6.5 6.5a8 8 0 1 0 11 0"/></svg>{{rd.powerLabel}}</button></sc-if>
+  </div>
+  <div style="flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:20px;padding-bottom:12px">
+    <sc-for list="{{rd.sections}}" as="sec" hint-placeholder-count="3">
+      <div>
+        <div style="display:flex;align-items:center;gap:10px;height:40px;font-size:22px;font-weight:700;color:#C0C8D6;letter-spacing:.02em;text-transform:uppercase"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#FFB02E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{sec.icon}}"/></svg>{{sec.title}}</div>
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px">
+          <sc-for list="{{sec.tiles}}" as="t" hint-placeholder-count="4">
+            <div class="{{t.wob}}" style="position:relative">
+              <button class="t" onClick="{{t.tap}}" aria-pressed="{{t.pressed}}" style="width:100%;height:148px;border-radius:24px;padding:16px 18px;display:flex;flex-direction:column;overflow:hidden;position:relative;background:{{t.bg}};border:2px solid {{t.bd}};box-shadow:{{t.shadow}}">
+                <svg style="animation:{{t.anim}};flex:none" viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="{{t.ic}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{t.icon}}"/></svg>
+                <div style="margin-top:auto;font-size:26px;font-weight:700;line-height:1.15;color:{{t.tx}};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%">{{t.name}}</div>
+                <div style="font-size:22px;color:{{t.sc}};margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{t.sub}}</div>
+                <sc-if value="{{t.bar}}" hint-placeholder-val="{{ false }}"><div style="position:absolute;left:0;bottom:0;height:6px;width:{{t.barW}}%;background:{{t.barC}};transition:width .3s"></div></sc-if>
+                <sc-if value="{{t.eq}}" hint-placeholder-val="{{ false }}"><div style="position:absolute;right:84px;top:20px;display:flex;gap:4px;align-items:flex-end;height:30px"><div style="width:6px;height:30px;border-radius:3px;background:#B79CFF;transform-origin:bottom;animation:eq .7s ease-in-out infinite alternate"></div><div style="width:6px;height:30px;border-radius:3px;background:#B79CFF;transform-origin:bottom;animation:eq .5s ease-in-out infinite alternate .1s"></div><div style="width:6px;height:30px;border-radius:3px;background:#B79CFF;transform-origin:bottom;animation:eq .9s ease-in-out infinite alternate .2s"></div></div></sc-if>
+                <sc-if value="{{t.pulse}}" hint-placeholder-val="{{ false }}"><div style="position:absolute;left:18px;top:16px;width:38px;height:38px;border-radius:50%;border:3px solid #6FD39A;animation:pulse 1.6s ease-out infinite"></div></sc-if>
+              </button>
+              <sc-if value="{{t.more}}" hint-placeholder-val="{{ true }}"><button onClick="{{t.open}}" aria-label="Details for {{t.name}}" style="position:absolute;right:6px;top:6px;width:64px;height:64px;border-radius:20px;display:flex;align-items:center;justify-content:center;color:#C0C8D6"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button></sc-if>
+              <sc-if value="{{edit}}" hint-placeholder-val="{{ false }}"><button onClick="{{t.remove}}" aria-label="Remove {{t.name}}" style="position:absolute;right:-8px;top:-8px;width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#FF8A66;color:#1A0B05;border:4px solid #0D1017"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></sc-if>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </sc-for>
+    <sc-if value="{{rd.hasScenes}}" hint-placeholder-val="{{ true }}">
+    <div>
+      <div style="display:flex;align-items:center;gap:10px;height:40px;font-size:22px;font-weight:700;color:#C0C8D6;letter-spacing:.02em;text-transform:uppercase"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#FFB02E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg>Scenes</div>
+      <div style="display:flex;flex-wrap:wrap;gap:12px">
+        <sc-for list="{{rd.scenes}}" as="sc" hint-placeholder-count="5"><button class="btn t" onClick="{{sc.go}}" aria-pressed="{{sc.p}}" style="height:76px;min-width:150px;background:{{sc.bg}};color:{{sc.fg}}">{{sc.label}}</button></sc-for>
+      </div>
+    </div>
+    </sc-if>
+    <sc-if value="{{edit}}" hint-placeholder-val="{{ false }}"><a class="btn" href="Main.dc.html" style="height:88px;border:2px dashed #3A4357;background:transparent;color:#C9D1E0">+ Add or remove devices from Home Assistant</a></sc-if>
+  </div>
+</section>
+</sc-if>
+
+<!-- TYPES -->
+<sc-if value="{{v.types}}" hint-placeholder-val="{{ false }}">
+<section class="rise" style="position:absolute;inset:0;padding:0 24px 24px;display:flex;flex-direction:column;gap:14px">
+  <div role="tablist" aria-label="Device type" style="display:flex;gap:8px;background:#161A23;padding:8px;border-radius:24px;flex:none">
+    <sc-for list="{{typeTabs}}" as="tb" hint-placeholder-count="6"><button role="tab" aria-selected="{{tb.sel}}" onClick="{{tb.go}}" style="flex:1;min-width:0;height:96px;border-radius:17px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:22px;font-weight:700;background:{{tb.bg}};color:{{tb.fg}}"><svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{tb.icon}}"/></svg><span style="white-space:nowrap">{{tb.label}} <span style="font-weight:500;opacity:.85">{{tb.n}}</span></span></button></sc-for>
+  </div>
+  <div style="flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:18px;padding-bottom:12px">
+    <sc-for list="{{typeGroups}}" as="g" hint-placeholder-count="3">
+      <div>
+        <div style="display:flex;align-items:center;gap:10px;height:40px;font-size:22px;font-weight:700;color:#C0C8D6;letter-spacing:.02em;text-transform:uppercase">{{g.room}}<span style="font-size:22px;font-weight:700;color:#A3ACBD;text-transform:none;letter-spacing:0">{{g.sum}}</span></div>
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px">
+          <sc-for list="{{g.tiles}}" as="t" hint-placeholder-count="4">
+            <div class="{{t.wob}}" style="position:relative">
+              <button class="t" onClick="{{t.tap}}" aria-pressed="{{t.pressed}}" style="width:100%;height:148px;border-radius:24px;padding:16px 18px;display:flex;flex-direction:column;overflow:hidden;position:relative;background:{{t.bg}};border:2px solid {{t.bd}};box-shadow:{{t.shadow}}">
+                <svg style="animation:{{t.anim}};flex:none" viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="{{t.ic}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{t.icon}}"/></svg>
+                <div style="margin-top:auto;font-size:26px;font-weight:700;line-height:1.15;color:{{t.tx}};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%">{{t.name}}</div>
+                <div style="font-size:22px;color:{{t.sc}};margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{t.sub}}</div>
+                <sc-if value="{{t.bar}}" hint-placeholder-val="{{ false }}"><div style="position:absolute;left:0;bottom:0;height:6px;width:{{t.barW}}%;background:{{t.barC}};transition:width .3s"></div></sc-if>
+                <sc-if value="{{t.eq}}" hint-placeholder-val="{{ false }}"><div style="position:absolute;right:84px;top:20px;display:flex;gap:4px;align-items:flex-end;height:30px"><div style="width:6px;height:30px;border-radius:3px;background:#B79CFF;transform-origin:bottom;animation:eq .7s ease-in-out infinite alternate"></div><div style="width:6px;height:30px;border-radius:3px;background:#B79CFF;transform-origin:bottom;animation:eq .5s ease-in-out infinite alternate .1s"></div><div style="width:6px;height:30px;border-radius:3px;background:#B79CFF;transform-origin:bottom;animation:eq .9s ease-in-out infinite alternate .2s"></div></div></sc-if>
+                <sc-if value="{{t.pulse}}" hint-placeholder-val="{{ false }}"><div style="position:absolute;left:18px;top:16px;width:38px;height:38px;border-radius:50%;border:3px solid #6FD39A;animation:pulse 1.6s ease-out infinite"></div></sc-if>
+              </button>
+              <sc-if value="{{t.more}}" hint-placeholder-val="{{ true }}"><button onClick="{{t.open}}" aria-label="Details for {{t.name}}" style="position:absolute;right:6px;top:6px;width:64px;height:64px;border-radius:20px;display:flex;align-items:center;justify-content:center;color:#C0C8D6"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button></sc-if>
+              <sc-if value="{{edit}}" hint-placeholder-val="{{ false }}"><button onClick="{{t.remove}}" aria-label="Remove {{t.name}}" style="position:absolute;right:-8px;top:-8px;width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#FF8A66;color:#1A0B05;border:4px solid #0D1017"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></sc-if>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+</section>
+</sc-if>
+
+<!-- SETTINGS -->
+<sc-if value="{{v.settings}}" hint-placeholder-val="{{ false }}">
+<section class="rise" style="position:absolute;inset:0;padding:0 24px 24px;display:flex;flex-direction:column;gap:14px;overflow:auto">
+  <div style="font-size:32px;font-weight:700;flex:none">Settings</div>
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
+    <div style="background:#1B202B;border-radius:24px;padding:22px 26px;display:flex;flex-direction:column;gap:10px">
+      <div style="font-size:22px;font-weight:700;color:#A3ACBD;text-transform:uppercase;letter-spacing:.04em">Connection</div>
+      <div style="display:flex;align-items:center;gap:12px;font-size:26px;font-weight:700"><span style="width:14px;height:14px;border-radius:50%;background:#6FD39A"></span>Home · connected</div>
+      <div style="font-size:22px;color:#C0C8D6;line-height:1.45">192.168.1.18:8123 · HA 2026.6.3<br>Live · 38 entities<br>Wi-Fi HomeNet-5G · −52 dBm</div>
+      <div style="display:flex;gap:12px;margin-top:6px"><button class="btn" style="height:72px;font-size:26px;color:#FFB59E">Sign out</button></div>
+    </div>
+    <div style="background:#1B202B;border-radius:24px;padding:22px 26px;display:flex;flex-direction:column;gap:10px">
+      <div style="font-size:22px;font-weight:700;color:#A3ACBD;text-transform:uppercase;letter-spacing:.04em">Display</div>
+      <div style="display:flex;justify-content:space-between;font-size:26px;font-weight:700"><span>Brightness</span><span style="font-variant-numeric:tabular-nums">{{bright}}%</span></div>
+      <div style="position:relative;height:56px"><div style="position:absolute;left:0;right:0;top:17px;height:22px;border-radius:11px;background:linear-gradient(90deg,#3A4357,#FFB02E)"></div><input type="range" min="10" max="100" value="{{bright}}" onInput="{{setBright}}" aria-label="Screen brightness" style="position:relative"></div>
+      <div style="font-size:26px;font-weight:700;margin-top:4px">Dim after</div>
+      <div style="display:flex;gap:8px;background:#12161F;padding:6px;border-radius:18px"><sc-for list="{{dimOpts}}" as="o" hint-placeholder-count="4"><button onClick="{{o.pick}}" style="flex:1;height:60px;border-radius:13px;text-align:center;font-size:22px;font-weight:700;background:{{o.bg}};color:{{o.fg}}">{{o.label}}</button></sc-for></div>
+    </div>
+    <div style="background:#1B202B;border-radius:24px;padding:22px 26px;display:flex;flex-direction:column;gap:10px">
+      <div style="font-size:22px;font-weight:700;color:#A3ACBD;text-transform:uppercase;letter-spacing:.04em">Motion</div>
+      <div style="font-size:22px;color:#C0C8D6;line-height:1.45">Keeps every state change, removes movement: no spinning, pulsing or sliding.</div>
+      <div style="display:flex;gap:8px;background:#12161F;padding:6px;border-radius:18px"><sc-for list="{{motionOpts}}" as="o" hint-placeholder-count="2"><button onClick="{{o.pick}}" style="flex:1;height:60px;border-radius:13px;text-align:center;font-size:22px;font-weight:700;background:{{o.bg}};color:{{o.fg}}">{{o.label}}</button></sc-for></div>
+    </div>
+    <div style="background:#1B202B;border-radius:24px;padding:22px 26px;display:flex;flex-direction:column;gap:12px">
+      <div style="font-size:22px;font-weight:700;color:#A3ACBD;text-transform:uppercase;letter-spacing:.04em">Devices &amp; testing</div>
+      <a class="btn" href="Main.dc.html" style="height:72px;font-size:26px;justify-content:flex-start;padding:0 22px">Manage devices</a>
+      <button class="btn" onClick="{{simDoor}}" style="height:72px;font-size:26px;justify-content:flex-start;padding:0 22px">Test: front door opens</button>
+      <button class="btn" onClick="{{simDisconnect}}" style="height:72px;font-size:26px;justify-content:flex-start;padding:0 22px">Test: Wi-Fi drops</button>
+      <button class="btn" onClick="{{toAmbient}}" style="height:72px;font-size:26px;justify-content:flex-start;padding:0 22px">Preview ambient mode</button>
+    </div>
+  </div>
+</section>
+</sc-if>
+
+<!-- Alert banner -->
+<sc-if value="{{alert.on}}" hint-placeholder-val="{{ false }}">
+<button class="drop" onClick="{{alert.dismiss}}" style="position:absolute;left:24px;right:24px;top:0;height:96px;border-radius:24px;background:{{alert.bg}};color:{{alert.fg}};display:flex;align-items:center;gap:18px;padding:0 24px;z-index:30;box-shadow:0 14px 40px rgba(0,0,0,.5)">
+  <svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{alert.icon}}"/></svg>
+  <div style="flex:1"><div style="font-size:26px;font-weight:700">{{alert.title}}</div><div style="font-size:22px;opacity:.85">{{alert.sub}}</div></div>
+  <div style="font-size:22px;font-weight:700">Dismiss</div>
+</button>
+</sc-if>
+
+</main>
+</div>
+</div>
+
+<!-- Control sheet -->
+<sc-if value="{{sh.open}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;z-index:40">
+  <button class="fade" onClick="{{sh.close}}" aria-label="Close details" style="position:absolute;inset:0;width:100%;background:rgba(5,7,11,.62)"></button>
+  <div class="sheet" role="dialog" aria-label="{{sh.name}}" style="position:absolute;left:0;right:0;bottom:0;height:480px;background:#161A23;border-radius:32px 32px 0 0;border-top:1px solid #2A3140;padding:24px 40px;display:flex;flex-direction:column;gap:18px">
+    <div style="display:flex;align-items:center;gap:20px;height:80px;flex:none">
+      <div style="width:72px;height:72px;border-radius:22px;background:{{sh.ibg}};display:flex;align-items:center;justify-content:center;transition:background .3s"><svg style="animation:{{sh.anim}}" viewBox="0 0 24 24" width="42" height="42" fill="none" stroke="{{sh.ic}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{sh.icon}}"/></svg></div>
+      <div style="flex:1"><div style="font-size:40px;font-weight:700;letter-spacing:-.01em">{{sh.name}}</div><div style="font-size:22px;color:#B4BCCB">{{sh.room}} · {{sh.state}}</div></div>
+      <sc-if value="{{sh.hasPower}}" hint-placeholder-val="{{ true }}"><button class="btn t" onClick="{{sh.power}}" aria-pressed="{{sh.powerP}}" style="height:72px;min-width:150px;background:{{sh.pbg}};color:{{sh.pfg}}"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v8M6.5 6.5a8 8 0 1 0 11 0"/></svg>{{sh.powerLabel}}</button></sc-if>
+      <button class="btn" onClick="{{sh.close}}" aria-label="Close" style="width:80px;padding:0"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+
+    <sc-if value="{{sh.light}}" hint-placeholder-val="{{ true }}">
+      <div style="display:flex;gap:48px;flex:1;min-height:0">
+        <div style="flex:1;display:flex;flex-direction:column;gap:6px">
+          <div style="display:flex;justify-content:space-between;font-size:26px;font-weight:700"><span>Brightness</span><span style="font-variant-numeric:tabular-nums;color:#FFB02E">{{sh.briV}}%</span></div>
+          <div style="position:relative;height:56px"><div style="position:absolute;left:0;right:0;top:17px;height:22px;border-radius:11px;background:linear-gradient(90deg,#2A3140,{{sh.color}})"></div><input type="range" min="1" max="100" value="{{sh.briV}}" onInput="{{sh.setBri}}" aria-label="Brightness" style="position:relative"></div>
+          <div style="display:flex;justify-content:space-between;font-size:26px;font-weight:700;margin-top:10px"><span>Color temperature</span><span style="color:#A3ACBD;font-size:22px">warm → cool</span></div>
+          <div style="position:relative;height:56px"><div style="position:absolute;left:0;right:0;top:17px;height:22px;border-radius:11px;background:linear-gradient(90deg,#FFA94D,#FFE9C9,#CFE3FF)"></div><input type="range" min="0" max="100" value="{{sh.ctV}}" onInput="{{sh.setCt}}" aria-label="Color temperature" style="position:relative"></div>
+        </div>
+        <div style="width:380px;display:flex;flex-direction:column;gap:12px">
+          <div style="font-size:26px;font-weight:700">Color</div>
+          <div style="display:grid;grid-template-columns:repeat(4,64px);gap:14px">
+            <sc-for list="{{sh.swatches}}" as="w" hint-placeholder-count="8"><button onClick="{{w.pick}}" aria-label="{{w.label}}" style="width:64px;height:64px;border-radius:50%;background:{{w.c}};border:4px solid {{w.bd}};display:flex;align-items:center;justify-content:center;transition:border-color .2s"><sc-if value="{{w.on}}" hint-placeholder-val="{{ false }}"><svg class="pop" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#0D1017" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></sc-if></button></sc-for>
+          </div>
+          <sc-if value="{{sh.noColor}}" hint-placeholder-val="{{ false }}"><div style="font-size:22px;color:#A3ACBD">White-only lamp: temperature only.</div></sc-if>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{sh.fan}}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;gap:48px;flex:1;min-height:0">
+        <div style="flex:1;display:flex;flex-direction:column;gap:12px">
+          <div style="font-size:26px;font-weight:700">Fan speed</div>
+          <div style="display:flex;gap:8px;background:#12161F;padding:8px;border-radius:22px"><sc-for list="{{sh.speeds}}" as="o" hint-placeholder-count="5"><button onClick="{{o.pick}}" style="flex:1;height:80px;border-radius:15px;text-align:center;font-size:26px;font-weight:700;background:{{o.bg}};color:{{o.fg}}">{{o.label}}</button></sc-for></div>
+        </div>
+        <div class="" style="width:380px;background:#1B202B;border-radius:24px;padding:20px 24px"><div style="font-size:22px;color:#A3ACBD">Air quality (PM2.5)</div><div style="font-size:56px;font-weight:700;color:#6FD39A;line-height:1.1;margin-top:6px">1<span style="font-size:22px;color:#B4BCCB;font-weight:500"> µg/m³</span></div><div style="font-size:26px;font-weight:700;margin-top:4px">Good</div></div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{sh.humid}}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;gap:48px;flex:1;min-height:0">
+        <div style="flex:1;display:flex;flex-direction:column;gap:6px">
+          <div style="display:flex;justify-content:space-between;font-size:26px;font-weight:700"><span>Target humidity</span><span style="color:#5CC8F5;font-variant-numeric:tabular-nums">{{sh.hum}}%</span></div>
+          <div style="position:relative;height:56px"><div style="position:absolute;left:0;right:0;top:17px;height:22px;border-radius:11px;background:linear-gradient(90deg,#2A3140,#5CC8F5)"></div><input type="range" min="30" max="80" value="{{sh.hum}}" onInput="{{sh.setHum}}" aria-label="Target humidity" style="position:relative"></div>
+          <div style="font-size:26px;font-weight:700;margin-top:12px">Mode</div>
+          <div style="display:flex;gap:8px;background:#12161F;padding:8px;border-radius:22px"><sc-for list="{{sh.modes}}" as="o" hint-placeholder-count="3"><button onClick="{{o.pick}}" style="flex:1;height:76px;border-radius:15px;text-align:center;font-size:26px;font-weight:700;background:{{o.bg}};color:{{o.fg}}">{{o.label}}</button></sc-for></div>
+        </div>
+        <div style="width:380px;background:#1B202B;border-radius:24px;padding:20px 24px"><div style="font-size:22px;color:#A3ACBD">In the room now</div><div style="font-size:56px;font-weight:700;line-height:1.1;margin-top:6px">72.5°F</div><div style="font-size:26px;font-weight:700;margin-top:4px;color:#5CC8F5">48% humidity</div></div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{sh.vac}}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;gap:48px;flex:1;min-height:0">
+        <div style="flex:1;display:flex;flex-direction:column;gap:16px">
+          <div style="display:flex;gap:14px"><sc-for list="{{sh.vacBtns}}" as="o" hint-placeholder-count="3"><button class="btn t" onClick="{{o.pick}}" style="flex:1;height:88px;font-size:26px;background:{{o.bg}};color:{{o.fg}}"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{o.icon}}"/></svg>{{o.label}}</button></sc-for></div>
+          <div style="font-size:26px;font-weight:700">Suction</div>
+          <div style="display:flex;gap:8px;background:#12161F;padding:8px;border-radius:22px"><sc-for list="{{sh.suction}}" as="o" hint-placeholder-count="4"><button onClick="{{o.pick}}" style="flex:1;height:68px;border-radius:15px;text-align:center;font-size:22px;font-weight:700;background:{{o.bg}};color:{{o.fg}}">{{o.label}}</button></sc-for></div>
+        </div>
+        <div style="width:380px;background:#1B202B;border-radius:24px;padding:20px 24px"><div style="font-size:22px;color:#A3ACBD">Battery</div><div style="font-size:56px;font-weight:700;line-height:1.1;margin-top:6px;color:#6FD39A">100%</div><div style="height:12px;border-radius:6px;background:#2A3140;margin-top:10px"><div style="height:12px;width:100%;border-radius:6px;background:#6FD39A"></div></div><div style="font-size:22px;color:#B4BCCB;margin-top:10px">{{sh.vacNote}}</div></div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{sh.media}}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;gap:48px;flex:1;min-height:0;align-items:center">
+        <div style="flex:1;display:flex;flex-direction:column;gap:14px">
+          <div style="font-size:32px;font-weight:700">Evening Jazz</div><div style="font-size:22px;color:#B4BCCB;margin-top:-8px">Illustrative track · Sony BRAVIA</div>
+          <div style="display:flex;gap:16px;align-items:center"><button class="btn" onClick="{{sh.prev}}" aria-label="Previous" style="width:88px;height:88px;padding:0;border-radius:50%"><svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 5l-9 7 9 7zM6 5v14"/></svg></button><button class="btn t" onClick="{{sh.playpause}}" aria-label="{{sh.ppLabel}}" style="width:104px;height:104px;padding:0;border-radius:50%;background:#B79CFF;color:#160F2B"><svg viewBox="0 0 24 24" width="42" height="42" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{sh.ppIcon}}"/></svg></button><button class="btn" onClick="{{sh.next}}" aria-label="Next" style="width:88px;height:88px;padding:0;border-radius:50%"><svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l9 7-9 7zM18 5v14"/></svg></button></div>
+        </div>
+        <div style="width:380px;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:26px;font-weight:700"><span>Volume</span><span style="font-variant-numeric:tabular-nums;color:#B79CFF">{{sh.vol}}%</span></div><div style="position:relative;height:56px"><div style="position:absolute;left:0;right:0;top:17px;height:22px;border-radius:11px;background:linear-gradient(90deg,#2A3140,#B79CFF)"></div><input type="range" min="0" max="100" value="{{sh.vol}}" onInput="{{sh.setVol}}" aria-label="Volume" style="position:relative"></div></div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{sh.ro}}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;gap:24px;flex:1;align-items:flex-start"><div style="background:#1B202B;border-radius:24px;padding:22px 28px;min-width:340px"><div style="font-size:22px;color:#A3ACBD">Status</div><div style="font-size:40px;font-weight:700;margin-top:4px;color:{{sh.roColor}}">{{sh.roState}}</div></div><div style="font-size:22px;color:#B4BCCB;line-height:1.5;max-width:520px;padding-top:12px">Contact sensors are read-only. Alerts for this sensor show as a banner at the top.</div></div>
+    </sc-if>
+  </div>
+</div>
+</sc-if>
+
+<!-- Ambient mode -->
+<sc-if value="{{ambient}}" hint-placeholder-val="{{ false }}">
+<button class="fade" onClick="{{wake}}" aria-label="Wake screen" style="position:absolute;inset:0;width:100%;z-index:60;background:#05070B;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px">
+  <div style="font-size:210px;font-weight:500;letter-spacing:-.04em;line-height:1;color:#CFD5E2;font-variant-numeric:tabular-nums">{{clock}}</div>
+  <div style="font-size:40px;color:#7C879B">{{date}} · 36°F · {{ambientLine}}</div>
+  <div style="position:absolute;bottom:34px;font-size:22px;color:#8A94A8">Tap anywhere to wake</div>
+</button>
+</sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+const IC = {
+  light:'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z',
+  plug:'M9 3v5M15 3v5M7 8h10v4a5 5 0 0 1-10 0zM12 17v4',
+  tv:'M3 6h18v11H3zM8 21h8', display:'M4 5h16v10H4zM8 19h8M12 15v4',
+  fan:'M12 12m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M12 10.5c0-4 1.5-6.5 4-6.5s2.5 4-2.5 7M13.5 12c4 0 6.5 1.5 6.5 4s-4 2.5-7-2.5M12 13.5c0 4-1.5 6.5-4 6.5s-2.5-4 2.5-7M10.5 12c-4 0-6.5-1.5-6.5-4s4-2.5 7 2.5',
+  drop:'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z',
+  vac:'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8z',
+  door:'M6 21V4h12v17M4 21h16M14 12v.01', scene:'M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z',
+  media:'M4 9v6h4l5 4V5L8 9H4zM16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12',
+  home:'M4 11l8-7 8 7M6 10v10h12V10', grid:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', layers:'M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5', sliders:'M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M6 15v4',
+  living:'M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3z', kitchen:'M5 10h14v8a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM3 10h18M9 6c0-1.5 1.5-1.5 1.5-3M14 6c0-1.5 1.5-1.5 1.5-3',
+  bedroom:'M3 18V7M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5', office:'M4 5h16v11H4zM9 20h6M12 16v4', hallway:'M8 21V6l4-3 4 3v15M5 21h14', alert:'M12 3l10 18H2L12 3zM12 10v5M12 18v.01',
+  play:'M8 5l11 7-11 7z', pause:'M7 5h3v14H7zM14 5h3v14h-3z', dock:'M4 11l8-7 8 7M6 10v10h12V10', stop:'M7 7h10v10H7z'
+};
+const ROOMS = [['living','Living Room','living'],['kitchen','Kitchen','kitchen'],['bedroom','Bedroom','bedroom'],['office','Home Office','office'],['entrance','Entrance','door'],['hallway','Hallway','hallway'],['home','Whole home','home']];
+const SCENEDEF = { bright:['Bright',100,'#FFE9C9',60], energize:['Energize',100,'#CFE3FF',100], concentrate:['Concentrate',90,'#E6F0FF',85], read:['Read',70,'#FFD9A6',35], relax:['Relax',45,'#FFA94D',5], nightlight:['Night',10,'#FF9A3C',0] };
+const SCENES = { living:['relax','read','energize','concentrate','nightlight'], kitchen:['relax','read','energize','concentrate','nightlight'], bedroom:['relax','read','energize','concentrate','nightlight'], office:['relax','read','energize','concentrate','nightlight'], entrance:['bright','relax','read','energize','concentrate','nightlight'], hallway:['bright','relax','read','energize','concentrate','nightlight'] };
+const SWATCH = [['Warm white','#FFD9A6'],['Cool white','#CFE3FF'],['Amber','#FFA94D'],['Rose','#FF7A9C'],['Violet','#B79CFF'],['Sky','#5CC8F5'],['Mint','#6FD39A'],['Lime','#D8F26B']];
+const TYPES = [['light','Lights','light'],['media','Media','media'],['climate','Climate','drop'],['clean','Cleaning','vac'],['security','Security','door'],['scene','Scenes','scene']];
+function L(id, name, room, o) { return Object.assign({ id, name, room, kind:'light', on:false, bri:80, color:'#FFD9A6', ct:30, rgb:true }, o || {}); }
+const INIT = [
+  L('l1','Dinning table side','living'), L('l2','Patio TV side','living'), L('l3','Patio couch side','living'), L('l4','Kitchen Entrance','living'),
+  L('k1','Kitchen 1','kitchen',{rgb:false}), L('k2','Sink side left','kitchen'), L('k3','Sink side right','kitchen'), L('k4','Stove side','kitchen'),
+  L('b1','Bedside','bedroom',{on:true,bri:60}), L('b2','Bedroom lamp 1','bedroom',{on:true,bri:40}), L('b3','Bedroom lamp 2','bedroom',{on:true,bri:40}),
+  L('o1','Office lamp 1','office'), L('o2','Office lamp 2','office'), L('o3','Floor lamp','office'),
+  L('e1','Hue Essential lamp 2','entrance',{rgb:false}),
+  L('h1','Hallway lamp 1','hallway',{rgb:false}), L('h2','Hallway lamp 2','hallway',{rgb:false}),
+  { id:'p1', name:'Hue smart plug 1', room:'home', kind:'plug', on:true },
+  { id:'m1', name:'Soundwave', room:'living', kind:'media', sub:'tv', on:true, vol:28 },
+  { id:'m2', name:'Living Room display', room:'living', kind:'media', sub:'display', on:false, vol:20 },
+  { id:'m3', name:'Bedroom display', room:'bedroom', kind:'media', sub:'display', on:false, vol:20 },
+  { id:'c1', name:'Core 400S purifier', room:'living', kind:'fan', speed:0 },
+  { id:'c2', name:'Sprout humidifier', room:'home', kind:'humid', on:false, hum:61, mode:'auto' },
+  { id:'v1', name:'Qrevo S Pro', room:'living', kind:'vac', st:'docked', fan:'balanced' },
+  { id:'s1', name:'Patio door', room:'living', kind:'door', open:false },
+  { id:'s2', name:'Front door', room:'home', kind:'door', open:false }
+];
+const MODE_LBL = { auto:'Auto', normal:'Normal', sleep:'Sleep' };
+const SPEEDS = [['Off',0],['25%',25],['50%',50],['75%',75],['100%',100],['Auto',-1],['Sleep',-2]];
+const TYPE_OF = { light:'light', plug:'light', media:'media', fan:'climate', humid:'climate', vac:'clean', door:'security' };
+const ACC = { light:['#FFB02E','rgba(255,176,46,'], media:['#B79CFF','rgba(183,156,255,'], fan:['#5CC8F5','rgba(92,200,245,'], humid:['#5CC8F5','rgba(92,200,245,'], vac:['#6FD39A','rgba(111,211,154,'], door:['#FF8A66','rgba(255,138,102,'], plug:['#FFB02E','rgba(255,176,46,'] };
+
+class Component extends DCLogic {
+  constructor(...a) {
+    super(...a);
+    const devs = {}; INIT.forEach(d => { devs[d.id] = Object.assign({}, d); });
+    this.state = { view:'home', room:'living', type:'light', sheet:null, edit:false, ambient:false, alert:null, devs, hidden:{},
+      order:['living','kitchen','bedroom','office','entrance','hallway'], scene:{}, bright:80, dim:'1m', motion:'full', now:new Date() };
+    const m = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (m && m.matches) this.state.motion = 'reduced';
+    this.t = [];
+  }
+  componentDidMount() { this.iv = setInterval(() => this.setState({ now:new Date() }), 15000); }
+  componentWillUnmount() { clearInterval(this.iv); this.t.forEach(clearTimeout); }
+  set(id, patch) { const devs = Object.assign({}, this.state.devs); devs[id] = Object.assign({}, devs[id], patch); this.setState({ devs }); }
+  devsIn(room) { return Object.values(this.state.devs).filter(d => d.room === room && !this.state.hidden[d.id]); }
+  lightsIn(room) { return this.devsIn(room).filter(d => d.kind === 'light'); }
+  setLights(room, on) { const devs = Object.assign({}, this.state.devs); this.lightsIn(room).forEach(d => { devs[d.id] = Object.assign({}, d, { on }); }); this.setState({ devs }); }
+  applyScene(room, key) {
+    const sc = SCENEDEF[key], devs = Object.assign({}, this.state.devs);
+    this.lightsIn(room).forEach(d => { devs[d.id] = Object.assign({}, d, { on:true, bri:sc[1], color:sc[2], ct:sc[3] }); });
+    this.setState({ devs, scene: Object.assign({}, this.state.scene, { [room]:key }) });
+  }
+  showAlert(a) { this.setState({ alert:a }); this.t.push(setTimeout(() => { if (this.state.alert === a) this.setState({ alert:null }); }, 7000)); }
+  // ---- presentation helpers ----
+  tileOf(d) {
+    const s = this.state, A = ACC[d.kind] || ACC.light, tint = A[1];
+    let on = false, sub = '', icon = IC[d.kind] || IC.light, anim = 'none', bar = false, barW = 0, eq = false, pulse = false, tap = null, more = true, ro = false, pressed = null;
+    if (d.kind === 'light') { on = d.on; sub = on ? 'On · ' + d.bri + '%' : 'Off'; bar = on; barW = d.bri; tap = () => this.set(d.id, { on:!d.on }); pressed = on ? 'true' : 'false'; }
+    if (d.kind === 'plug') { on = d.on; sub = on ? 'On' : 'Off'; icon = IC.plug; tap = () => this.set(d.id, { on:!d.on }); more = false; pressed = on ? 'true' : 'false'; }
+    if (d.kind === 'media') { on = d.on; sub = d.on ? 'Playing · Evening Jazz' : (d.sub === 'tv' ? 'Paused' : 'Off'); icon = d.sub === 'tv' ? IC.tv : IC.display; eq = d.on; tap = () => this.set(d.id, { on:!d.on }); pressed = on ? 'true' : 'false'; }
+    if (d.kind === 'fan') { on = d.speed !== 0; sub = d.speed === 0 ? 'Off · PM2.5 1' : (d.speed > 0 ? d.speed + '% · PM2.5 1' : (d.speed === -1 ? 'Auto' : 'Sleep') + ' · PM2.5 1'); anim = on ? 'spin ' + (d.speed > 0 ? (3.2 - d.speed / 40).toFixed(1) : '2.2') + 's linear infinite' : 'none'; tap = () => this.set(d.id, { speed: d.speed === 0 ? 50 : 0 }); pressed = on ? 'true' : 'false'; }
+    if (d.kind === 'humid') { on = d.on; sub = on ? MODE_LBL[d.mode] + ' · target ' + d.hum + '%' : 'Off · 48% in room'; icon = IC.drop; tap = () => this.set(d.id, { on:!d.on }); pressed = on ? 'true' : 'false'; }
+    if (d.kind === 'vac') { on = d.st === 'cleaning'; pulse = on; sub = d.st === 'cleaning' ? 'Cleaning' : d.st === 'returning' ? 'Returning to dock' : d.st === 'paused' ? 'Paused' : 'Docked · 100%'; icon = IC.vac; tap = () => this.set(d.id, { st: d.st === 'cleaning' ? 'returning' : 'cleaning' }); pressed = on ? 'true' : 'false'; }
+    if (d.kind === 'door') { on = d.open; sub = d.open ? 'Open' : 'Closed'; more = true; ro = true; tap = () => this.setState({ sheet:d.id }); }
+    let bg = '#1B202B', bd = 'transparent', shadow = 'none', ic = '#A3ACBD', tx = '#EEF1F6', sc = '#A3ACBD';
+    if (on) {
+      const col = d.kind === 'light' ? d.color : A[0], a = d.kind === 'light' ? (0.10 + d.bri / 100 * 0.28) : 0.20;
+      const rgb = this.hexRgb(col);
+      bg = 'linear-gradient(145deg,rgba(' + rgb + ',' + a + '),#1F2430 78%)'; bd = 'rgba(' + rgb + ',0.55)';
+      shadow = d.kind === 'light' ? '0 0 ' + Math.round(10 + d.bri * 0.34) + 'px rgba(' + rgb + ',' + (0.12 + d.bri / 100 * 0.22) + ')' : 'none';
+      ic = col; sc = '#D5DAE6';
+    }
+    if (d.kind === 'door' && !d.open) { ic = '#8C96AA'; }
+    return { id:d.id, name:d.name, sub, icon, anim, bar, barW, barC: on ? (d.color || A[0]) : A[0], eq, pulse, more, ro, bg, bd, shadow, ic, tx, sc, pressed: pressed || undefined,
+      tap, open: () => this.setState({ sheet:d.id }), remove: () => this.setState({ hidden: Object.assign({}, s.hidden, { [d.id]:true }) }),
+      wob: s.edit ? 'wob' : '' };
+  }
+  hexRgb(h) { const n = parseInt(h.slice(1), 16); return ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255); }
+  roomSummary(room) {
+    const ls = this.lightsIn(room), on = ls.filter(l => l.on).length, parts = [];
+    if (ls.length) parts.push(on ? on + ' of ' + ls.length + ' lights on' : 'Lights off');
+    const media = this.devsIn(room).filter(d => d.kind === 'media' && d.on).length; if (media) parts.push('Playing');
+    const v = this.devsIn(room).find(d => d.kind === 'vac' && d.st === 'cleaning'); if (v) parts.push('Vacuuming');
+    const f = this.devsIn(room).find(d => d.kind === 'fan' && d.speed !== 0); if (f) parts.push('Purifier on');
+    return parts.join(' · ') || 'All quiet';
+  }
+  renderVals() {
+    const s = this.state, now = s.now;
+    const clock = now.toLocaleTimeString('en-US', { hour:'numeric', minute:'2-digit' });
+    const date = now.toLocaleDateString('en-US', { weekday:'short', month:'short', day:'numeric' });
+    const v = { home:s.view === 'home', rooms:s.view === 'rooms', room:s.view === 'room', types:s.view === 'types', settings:s.view === 'settings' };
+    const navTo = (view) => () => this.setState({ view, sheet:null });
+    const rail = [['home','Home',IC.home],['rooms','Rooms',IC.grid],['types','Devices',IC.layers],['settings','Settings',IC.sliders]].map(r => {
+      const cur = s.view === r[0] || (r[0] === 'rooms' && s.view === 'room');
+      return { label:r[1], icon:r[2], cur: cur ? 'page' : undefined, bg: cur ? '#262B38' : 'transparent', fg: cur ? '#FFB02E' : '#A3ACBD', go: navTo(r[0]) }; });
+    const motionOpts = [['full','Full motion'],['reduced','Reduced']].map(o => ({ label:o[1], bg: s.motion === o[0] ? '#FFB02E' : 'transparent', fg: s.motion === o[0] ? '#1A1204' : '#C9D1E0', pick: () => this.setState({ motion:o[0] }) }));
+    const dimOpts = [['30s','30 s'],['1m','1 min'],['5m','5 min'],['never','Never']].map(o => ({ label:o[1], bg: s.dim === o[0] ? '#FFB02E' : 'transparent', fg: s.dim === o[0] ? '#1A1204' : '#C9D1E0', pick: () => this.setState({ dim:o[0] }) }));
+    const doorsOpen = Object.values(s.devs).filter(d => d.kind === 'door' && d.open);
+
+    // Home: now chips
+    const allLights = Object.values(s.devs).filter(d => d.kind === 'light' && !s.hidden[d.id]), lightsOn = allLights.filter(d => d.on).length;
+    const media = Object.values(s.devs).find(d => d.kind === 'media' && d.on);
+    const vac = s.devs.v1, fan = s.devs.c1;
+    const chip = (o) => Object.assign({ bg:'#1B202B', bd:'transparent', ic:'#A3ACBD', anim:'none' }, o);
+    const nowChips = [
+      chip({ icon:IC.light, big: lightsOn ? lightsOn + ' lights on' : 'Lights off', small: lightsOn ? 'Tap to review' : 'Nothing lit', ic: lightsOn ? '#FFB02E' : '#A3ACBD', bg: lightsOn ? '#2A2417' : '#1B202B', bd: lightsOn ? 'rgba(255,176,46,.45)' : 'transparent', go: () => this.setState({ view:'types', type:'light' }) }),
+      chip({ icon:IC.media, big: media ? 'Playing' : 'Media idle', small: media ? media.name + ' · Evening Jazz' : 'Nothing playing', ic: media ? '#B79CFF' : '#A3ACBD', bg: media ? '#211C33' : '#1B202B', bd: media ? 'rgba(183,156,255,.45)' : 'transparent', go: () => this.setState({ view:'types', type:'media' }) }),
+      chip({ icon:IC.vac, big: vac.st === 'cleaning' ? 'Vacuuming' : vac.st === 'returning' ? 'Returning' : 'Vacuum idle', small: vac.st === 'cleaning' ? 'Living Room · 100% battery' : 'Battery 100%', ic: vac.st === 'cleaning' ? '#6FD39A' : '#A3ACBD', bg: vac.st === 'cleaning' ? '#16281F' : '#1B202B', bd: vac.st === 'cleaning' ? 'rgba(111,211,154,.45)' : 'transparent', go: () => this.setState({ sheet:'v1' }) }),
+      chip({ icon:IC.fan, big: fan.speed !== 0 ? 'Purifier on' : 'Air is good', small: 'PM2.5 1 µg/m³', ic: fan.speed !== 0 ? '#5CC8F5' : '#A3ACBD', anim: fan.speed !== 0 ? 'spin 2.2s linear infinite' : 'none', bg: fan.speed !== 0 ? '#14262F' : '#1B202B', bd: fan.speed !== 0 ? 'rgba(92,200,245,.45)' : 'transparent', go: () => this.setState({ sheet:'c1' }) })
+    ];
+    const orderVis = s.order;
+    const move = (i, dir) => () => { const o = s.order.slice(), j = i + dir; if (j < 0 || j >= o.length) return; const t = o[i]; o[i] = o[j]; o[j] = t; this.setState({ order:o }); };
+    const roomCards = orderVis.map((id, i) => {
+      const R = ROOMS.find(r => r[0] === id), ls = this.lightsIn(id), on = ls.filter(l => l.on);
+      const avg = on.length ? on.reduce((a, l) => a + l.bri, 0) / on.length / 100 : 0;
+      const col = on.length ? on[0].color : '#FFB02E', rgb = this.hexRgb(col);
+      const dots = ls.map(l => ({ c: l.on ? l.color : '#2F3748' }));
+      return { name:R[1], icon:IC[R[2]] || IC.door, summary:this.roomSummary(id), hasLights: ls.length > 0, powerP: on.length ? 'true' : 'false',
+        glow: on.length ? 'radial-gradient(120% 120% at 100% 0%,rgba(' + rgb + ',' + (0.14 + avg * 0.34).toFixed(2) + '),transparent 70%)' : 'transparent',
+        ic: on.length ? col : '#A3ACBD', dots, pbg: on.length ? '#FFB02E' : '#2A3140', pfg: on.length ? '#1A1204' : '#EEF1F6', wob: s.edit ? 'wob' : '',
+        open: () => this.setState({ view:'room', room:id }), power: () => this.setLights(id, !on.length), left: move(i, -1), right: move(i, 1) };
+    });
+    const quick = [['living','relax','Relax','Living Room'],['bedroom','nightlight','Night','Bedroom'],['hallway','read','Read','Hallway'],['office','concentrate','Focus','Office']].map(q => ({
+      label:q[2], room:q[3], bg: s.scene[q[0]] === q[1] ? '#2A2417' : '#1B202B', bd: s.scene[q[0]] === q[1] ? 'rgba(255,176,46,.5)' : 'transparent', go: () => this.applyScene(q[0], q[1]) }));
+
+    // Rooms list
+    const roomRows = ROOMS.filter(r => this.devsIn(r[0]).length || r[0] === 'entrance').map(r => { const on = this.lightsIn(r[0]).some(l => l.on);
+      return { name:r[1], icon:IC[r[2]] || IC.door, summary:this.roomSummary(r[0]), bg: on ? '#2A2417' : '#232938', ic: on ? '#FFB02E' : '#A3ACBD', open: () => this.setState({ view:'room', room:r[0] }) }; });
+
+    // Room detail
+    const R = ROOMS.find(r => r[0] === s.room) || ROOMS[0], ds = this.devsIn(s.room), ls = this.lightsIn(s.room), lon = ls.filter(l => l.on).length;
+    const groupBy = (list, fn) => list.filter(fn);
+    const secDefs = [['Lights',IC.light,groupBy(ds, d => d.kind === 'light' || d.kind === 'plug')],['Media',IC.media,groupBy(ds, d => d.kind === 'media')],['Climate & air',IC.drop,groupBy(ds, d => d.kind === 'fan' || d.kind === 'humid')],['Cleaning',IC.vac,groupBy(ds, d => d.kind === 'vac')],['Doors & security',IC.door,groupBy(ds, d => d.kind === 'door')]];
+    const sceneKeys = (SCENES[s.room] || []).filter(k => ls.length);
+    const rd = { name:R[1], summary:this.roomSummary(s.room), hasLights: ls.length > 0, powerP: lon ? 'true' : 'false', pbg: lon ? '#FFB02E' : '#2A3140', pfg: lon ? '#1A1204' : '#EEF1F6', powerLabel: lon ? 'All lights off' : 'All lights on',
+      power: () => this.setLights(s.room, !lon),
+      sections: secDefs.filter(x => x[2].length).map(x => ({ title:x[0], icon:x[1], tiles:x[2].map(d => this.tileOf(d)) })),
+      hasScenes: sceneKeys.length > 0, scenes: sceneKeys.map(k => ({ label:SCENEDEF[k][0], p: s.scene[s.room] === k ? 'true' : 'false', bg: s.scene[s.room] === k ? '#FFB02E' : '#1B202B', fg: s.scene[s.room] === k ? '#1A1204' : '#EEF1F6', go: () => this.applyScene(s.room, k) })) };
+
+    // Types
+    const typeCount = k => Object.values(s.devs).filter(d => !s.hidden[d.id] && TYPE_OF[d.kind] === k).length + (k === 'scene' ? 38 : 0);
+    const typeTabs = TYPES.map(t => ({ label:t[1], icon:IC[t[2]], n: t[0] === 'scene' ? 6 : typeCount(t[0]), sel: s.type === t[0] ? 'true' : 'false', bg: s.type === t[0] ? '#FFB02E' : 'transparent', fg: s.type === t[0] ? '#1A1204' : '#C9D1E0', go: () => this.setState({ type:t[0] }) }));
+    let typeGroups = [];
+    if (s.type === 'scene') {
+      typeGroups = ROOMS.slice(0, 6).map(r => ({ room:r[1], sum:'', tiles: (SCENES[r[0]] || []).map(k => { const act = s.scene[r[0]] === k;
+        return { name:SCENEDEF[k][0], sub:r[1], icon:IC.scene, anim:'none', bar:false, barW:0, barC:'#FFB02E', eq:false, pulse:false, more:false, bg: act ? 'linear-gradient(145deg,rgba(255,176,46,.28),#1F2430 78%)' : '#1B202B', bd: act ? 'rgba(255,176,46,.55)' : 'transparent', shadow:'none', ic: act ? '#FFB02E' : '#A3ACBD', tx:'#EEF1F6', sc:'#A3ACBD', pressed: act ? 'true' : 'false', tap: () => this.applyScene(r[0], k), open: () => {}, remove: () => {}, wob:'' }; }) }));
+    } else {
+      ROOMS.forEach(r => { const items = this.devsIn(r[0]).filter(d => TYPE_OF[d.kind] === s.type); if (!items.length) return;
+        const onN = items.filter(d => d.on || d.speed > 0 || d.speed < 0 || d.st === 'cleaning' || d.open).length;
+        typeGroups.push({ room:r[1], sum: items.length + ' · ' + onN + ' active', tiles: items.map(d => this.tileOf(d)) }); });
+    }
+
+    // Sheet
+    const d = s.sheet ? s.devs[s.sheet] : null, sh = { open:!!d, close: () => this.setState({ sheet:null }) };
+    if (d) {
+      const t = this.tileOf(d), RM = (ROOMS.find(r => r[0] === d.room) || [])[1];
+      const A = ACC[d.kind] || ACC.light, on = (d.kind === 'fan') ? d.speed !== 0 : (d.kind === 'vac' ? d.st === 'cleaning' : (d.kind === 'door' ? d.open : d.on));
+      Object.assign(sh, { name:d.name, room:RM, state:t.sub, icon:t.icon, anim:t.anim, ic: on ? (d.color || A[0]) : '#A3ACBD', ibg: on ? 'rgba(' + this.hexRgb(d.color || A[0]) + ',.22)' : '#232938',
+        hasPower: ['light','media','humid','plug'].indexOf(d.kind) >= 0, powerP: on ? 'true' : 'false', pbg: on ? '#FFB02E' : '#2A3140', pfg: on ? '#1A1204' : '#EEF1F6', powerLabel: on ? 'Turn off' : 'Turn on', power: () => this.set(d.id, { on:!d.on }),
+        light: d.kind === 'light', fan: d.kind === 'fan', humid: d.kind === 'humid', vac: d.kind === 'vac', media: d.kind === 'media', ro: d.kind === 'door' || d.kind === 'plug' });
+      if (d.kind === 'light') Object.assign(sh, { briV:d.bri, ctV:d.ct, color:d.color, noColor: !d.rgb,
+        setBri: e => this.set(d.id, { bri:+e.target.value, on:true }),
+        setCt: e => { const x = +e.target.value; const c = x < 50 ? this.mix('#FFA94D', '#FFE9C9', x / 50) : this.mix('#FFE9C9', '#CFE3FF', (x - 50) / 50); this.set(d.id, { ct:x, color:c, on:true }); },
+        swatches: SWATCH.filter(w => d.rgb || w[0].indexOf('white') >= 0 || w[0] === 'Amber').map(w => ({ label:w[0], c:w[1], on: d.color === w[1], bd: d.color === w[1] ? '#fff' : 'transparent', pick: () => this.set(d.id, { color:w[1], on:true }) })) });
+      if (d.kind === 'fan') sh.speeds = SPEEDS.map(o => ({ label:o[0], bg: d.speed === o[1] ? '#5CC8F5' : 'transparent', fg: d.speed === o[1] ? '#07202B' : '#C9D1E0', pick: () => this.set(d.id, { speed:o[1] }) }));
+      if (d.kind === 'humid') Object.assign(sh, { hum:d.hum, setHum: e => this.set(d.id, { hum:+e.target.value }), modes: ['auto','normal','sleep'].map(m => ({ label:MODE_LBL[m], bg: d.mode === m ? '#5CC8F5' : 'transparent', fg: d.mode === m ? '#07202B' : '#C9D1E0', pick: () => this.set(d.id, { mode:m }) })) });
+      if (d.kind === 'vac') Object.assign(sh, { vacNote: d.st === 'cleaning' ? 'Cleaning · Living Room' : d.st === 'returning' ? 'Heading back to the dock' : d.st === 'paused' ? 'Paused mid-clean' : 'Charging on dock',
+        vacBtns: [['Start',IC.play,'cleaning','#6FD39A','#08210F'],['Pause',IC.pause,'paused','#2A3140','#EEF1F6'],['Dock',IC.dock,'returning','#2A3140','#EEF1F6']].map(b => ({ label: b[0] === 'Start' && d.st === 'paused' ? 'Resume' : b[0], icon:b[1], bg: d.st === b[2] ? b[3] : '#2A3140', fg: d.st === b[2] ? b[4] : '#EEF1F6', pick: () => this.set(d.id, { st: b[2] }) })),
+        suction: ['quiet','balanced','turbo','max'].map(f => ({ label:f.charAt(0).toUpperCase() + f.slice(1), bg: d.fan === f ? '#6FD39A' : 'transparent', fg: d.fan === f ? '#08210F' : '#C9D1E0', pick: () => this.set(d.id, { fan:f }) })) });
+      if (d.kind === 'media') Object.assign(sh, { vol:d.vol, setVol: e => this.set(d.id, { vol:+e.target.value }), ppIcon: d.on ? IC.pause : IC.play, ppLabel: d.on ? 'Pause' : 'Play', playpause: () => this.set(d.id, { on:!d.on }), prev: () => {}, next: () => {} });
+      if (d.kind === 'door') Object.assign(sh, { roState: d.open ? 'Open' : 'Closed', roColor: d.open ? '#FF8A66' : '#6FD39A' });
+      if (d.kind === 'plug') Object.assign(sh, { roState: d.on ? 'On' : 'Off', roColor: d.on ? '#FFB02E' : '#A3ACBD', hasPower:true });
+    }
+
+    const alert = s.alert ? Object.assign({ on:true, dismiss: () => this.setState({ alert:null }) }, s.alert) : { on:false };
+    return { ambient: s.ambient, rmClass: s.motion === 'reduced' ? 'rm' : '', bf: (0.45 + 0.55 * s.bright / 100).toFixed(2), rail, v, clock, date,
+      doorText: doorsOpen.length ? doorsOpen.map(x => x.name).join(', ') + ' open' : 'Doors closed', doorColor: doorsOpen.length ? '#FF8A66' : '#A3ACBD',
+      edit: s.edit, editP: s.edit ? 'true' : 'false', editBg: s.edit ? '#FFB02E' : '#2A3140', editFg: s.edit ? '#1A1204' : '#EEF1F6', editLabel: s.edit ? 'Done' : 'Edit',
+      toggleEdit: () => this.setState({ edit:!s.edit }), toAmbient: () => this.setState({ ambient:true }), wake: () => this.setState({ ambient:false }),
+      ambientLine: this.lightsOnText(), nowChips, roomCards, quick, allOff: () => { const devs = Object.assign({}, s.devs); Object.keys(devs).forEach(k => { if (devs[k].kind === 'light') devs[k] = Object.assign({}, devs[k], { on:false }); }); this.setState({ devs, scene:{} }); },
+      roomRows, rd, backToRooms: () => this.setState({ view:'rooms' }), typeTabs, typeGroups, sh, alert,
+      bright:s.bright, setBright: e => this.setState({ bright:+e.target.value }), dimOpts, motionOpts,
+      simDoor: () => { this.set('s2', { open:true }); this.setState({ view:'home' }); this.showAlert({ title:'Front door opened', sub:'Entrance · just now', icon:IC.alert, bg:'#FF8A66', fg:'#1A0B05' }); this.t.push(setTimeout(() => this.set('s2', { open:false }), 9000)); },
+      simDisconnect: () => this.showAlert({ title:'Wi-Fi connection lost', sub:'Retrying… controls are paused until Home Assistant is back', icon:IC.alert, bg:'#3A3017', fg:'#FFD97A' }) };
+  }
+  lightsOnText() { const n = Object.values(this.state.devs).filter(d => d.kind === 'light' && d.on).length; return n ? n + ' lights on' : 'All lights off'; }
+  mix(a, b, t) { const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16); const ch = sh => Math.round(((pa >> sh) & 255) * (1 - t) + ((pb >> sh) & 255) * t); return '#' + [16, 8, 0].map(sh => ch(sh).toString(16).padStart(2, '0')).join(''); }
+}
+</script>
+</body>
+</html>

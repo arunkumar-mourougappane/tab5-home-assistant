@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gundam Tab setup page</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button,input,textarea,select{font-family:inherit;font-size:16px}
+</style>
+</helmet>
+<div style="background:#EEF2F6;font-family:Inter,system-ui,sans-serif;color:#14202B;min-height:100%;box-sizing:border-box"><div style="max-width:720px;margin:0 auto;padding:20px 16px 40px;box-sizing:border-box;display:flex;flex-direction:column;gap:16px">
+
+<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px">
+  <div style="font-size:20px;font-weight:700">Gundam Tab setup</div>
+  <div style="font-size:14px;color:#3F4C5A;background:#fff;border:1px solid #C5CED8;border-radius:999px;padding:6px 12px">Panel Gundam-4F2A &middot; direct connection</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:8px">
+  <div style="display:flex;gap:6px" aria-hidden="true">
+    <sc-for list="{{segs}}" as="g" hint-placeholder-count="4"><div style="flex:1;height:6px;border-radius:3px;background:{{g.bg}}"></div></sc-for>
+  </div>
+  <div style="font-size:14px;color:#3F4C5A">Step {{step}} of 4 &middot; {{stepName}}</div>
+</div>
+
+<div style="background:#fff;border:1px solid #C5CED8;border-radius:16px;padding:24px 20px;display:flex;flex-direction:column;gap:18px">
+
+<sc-if value="{{s1}}" hint-placeholder-val="{{ true }}">
+  <h2 style="margin:0;font-size:24px">Join your home Wi-Fi</h2>
+  <p style="margin:0;font-size:16px;line-height:1.5;color:#3F4C5A">The panel needs it to reach Home Assistant. It joins 2.4 GHz networks.</p>
+  <div style="display:flex;flex-direction:column;gap:6px">
+    <div style="font-size:14px;font-weight:600">Nearby networks</div>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <sc-for list="{{nets}}" as="n" hint-placeholder-count="3">
+        <button onClick="{{n.pick}}" style="display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;padding:8px 14px;border-radius:10px;border:2px solid {{n.border}};background:{{n.bg}};color:#14202B;cursor:pointer;text-align:left">
+          <span style="font-weight:600">{{n.name}}</span>
+          <span style="font-size:14px;color:#3F4C5A">{{n.sig}}</span>
+        </button>
+      </sc-for>
+    </div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:6px">
+    <label for="ssid" style="font-size:14px;font-weight:600">Network name</label>
+    <input id="ssid" value="{{ssid}}" onInput="{{onSsid}}" autocomplete="off" style="height:48px;padding:0 12px;border:2px solid #738397;border-radius:10px;background:#fff;color:#14202B">
+  </div>
+  <div style="display:flex;flex-direction:column;gap:6px">
+    <label for="pw" style="font-size:14px;font-weight:600">Password</label>
+    <div style="display:flex;gap:8px">
+      <input id="pw" type="{{passType}}" value="{{pass}}" onInput="{{onPass}}" autocomplete="off" style="flex:1;min-width:0;height:48px;padding:0 12px;border:2px solid #738397;border-radius:10px;background:#fff;color:#14202B">
+      <button onClick="{{togglePass}}" style="min-width:72px;height:48px;border-radius:10px;border:2px solid #738397;background:#fff;color:#14202B;cursor:pointer">{{passLabel}}</button>
+    </div>
+    <div style="font-size:14px;color:#3F4C5A">Pasting works. 8 to 63 characters.</div>
+  </div>
+</sc-if>
+
+<sc-if value="{{s2}}" hint-placeholder-val="{{ false }}">
+  <h2 style="margin:0;font-size:24px">Connect Home Assistant</h2>
+  <div style="display:flex;flex-direction:column;gap:6px">
+    <label for="url" style="font-size:14px;font-weight:600">Home Assistant address</label>
+    <input id="url" value="{{url}}" onInput="{{onUrl}}" autocomplete="off" style="height:48px;padding:0 12px;border:2px solid #738397;border-radius:10px;background:#fff;color:#14202B">
+    <div style="font-size:14px;color:#3F4C5A">Use an http:// address. https:// is not supported yet.</div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:6px">
+    <label for="tok" style="font-size:14px;font-weight:600">Access token</label>
+    <textarea id="tok" rows="4" onInput="{{onToken}}" style="padding:10px 12px;border:2px solid #738397;border-radius:10px;background:#fff;color:#14202B;font-family:ui-monospace,Menlo,monospace;font-size:14px;resize:vertical;-webkit-text-security:{{tokMask}}">{{token}}</textarea>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between">
+      <div style="font-size:14px;color:#3F4C5A;flex:1 1 240px">In Home Assistant: your profile, Security tab, Long-lived access tokens, Create token. Copy the token and paste it here, or scan the QR code shown with it.</div>
+      <button onClick="{{toggleTok}}" style="min-width:72px;height:44px;border-radius:10px;border:2px solid #738397;background:#fff;color:#14202B;cursor:pointer">{{tokLabel}}</button>
+    </div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:6px">
+    <button onClick="{{scan}}" style="align-self:flex-start;min-height:48px;padding:0 20px;border-radius:10px;border:2px solid #738397;background:#fff;color:#14202B;font-weight:600;cursor:pointer">Scan the QR code from a photo</button>
+    <div style="font-size:14px;color:#3F4C5A">Opens your camera, or pick a screenshot. The code is read in this browser; the photo is not uploaded.</div>
+    <sc-if value="{{scanned}}" hint-placeholder-val="{{ false }}"><div aria-live="polite" style="font-size:14px;font-weight:600;color:#0F5A27">Token read from the photo. Now test the connection.</div></sc-if>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <button onClick="{{runTest}}" style="align-self:flex-start;min-height:48px;padding:0 20px;border-radius:10px;border:2px solid #0B5FD1;background:#fff;color:#0B5FD1;font-weight:600;cursor:pointer">{{testLabel}}</button>
+    <div aria-live="polite" style="display:flex;flex-direction:column;gap:2px">
+      <sc-if value="{{tOk}}" hint-placeholder-val="{{ false }}">
+        <div style="background:#E3F4E8;color:#0F5A27;border-radius:10px;padding:12px 14px"><div style="font-weight:600">Connected</div><div style="font-size:14px">Home Assistant 2026.6 &middot; 7 areas &middot; 58 devices &middot; 214 entities</div></div>
+      </sc-if>
+      <sc-if value="{{tBad}}" hint-placeholder-val="{{ false }}">
+        <div style="background:#FCE8E6;color:#8C1A12;border-radius:10px;padding:12px 14px"><div style="font-weight:600">Home Assistant refused this token</div><div style="font-size:14px">Create a new long-lived token in your profile and paste it here.</div></div>
+      </sc-if>
+      <sc-if value="{{tDown}}" hint-placeholder-val="{{ false }}">
+        <div style="background:#FCE8E6;color:#8C1A12;border-radius:10px;padding:12px 14px"><div style="font-weight:600">No answer from {{host}}</div><div style="font-size:14px">Check the address, and that the panel and Home Assistant are on the same network.</div></div>
+      </sc-if>
+    </div>
+  </div>
+</sc-if>
+
+<sc-if value="{{s3}}" hint-placeholder-val="{{ false }}">
+  <h2 style="margin:0;font-size:24px">Choose what the panel shows</h2>
+  <p style="margin:0;font-size:16px;line-height:1.5;color:#3F4C5A">Suggested items are ticked. Rooms come from your Home Assistant areas. <strong>{{selCount}} of {{allCount}} selected.</strong></p>
+  <div style="display:flex;flex-wrap:wrap;gap:16px">
+    <div style="flex:1 1 170px;display:flex;flex-wrap:wrap;align-content:flex-start;gap:6px">
+      <sc-for list="{{rooms}}" as="r" hint-placeholder-count="5">
+        <button onClick="{{r.pick}}" style="flex:1 1 130px;display:flex;justify-content:space-between;gap:8px;min-height:48px;align-items:center;padding:8px 12px;border-radius:10px;border:2px solid {{r.border}};background:{{r.bg}};color:#14202B;cursor:pointer;text-align:left"><span style="font-weight:600">{{r.name}}</span><span style="font-size:14px;color:#3F4C5A">{{r.count}}</span></button>
+      </sc-for>
+    </div>
+    <div style="flex:3 1 280px;min-width:0;display:flex;flex-direction:column;gap:8px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div style="font-weight:600">{{roomName}}</div>
+        <div style="display:flex;gap:8px"><button onClick="{{selAll}}" style="min-height:44px;padding:0 12px;border-radius:10px;border:2px solid #738397;background:#fff;color:#14202B;cursor:pointer">Select all</button><button onClick="{{selNone}}" style="min-height:44px;padding:0 12px;border-radius:10px;border:2px solid #738397;background:#fff;color:#14202B;cursor:pointer">Clear</button></div></div>
+      <sc-for list="{{items}}" as="it" hint-placeholder-count="5">
+        <label style="display:flex;align-items:center;gap:12px;min-height:52px;padding:6px 12px;border-radius:10px;border:1px solid #C5CED8;background:#F8FAFC;cursor:pointer">
+          <input type="checkbox" checked="{{it.on}}" onChange="{{it.flip}}" style="width:24px;height:24px;flex:none">
+          <span style="flex:1;min-width:0;font-weight:500">{{it.name}}</span>
+          <span style="font-size:14px;color:#3F4C5A">{{it.type}}</span>
+        </label>
+      </sc-for>
+    </div>
+  </div>
+  <div style="font-size:14px;color:#3F4C5A">9 items were left out on purpose: diagnostics, unavailable devices and phone trackers.</div>
+</sc-if>
+
+<sc-if value="{{s4}}" hint-placeholder-val="{{ false }}">
+  <sc-if value="{{notSaved}}" hint-placeholder-val="{{ true }}">
+    <h2 style="margin:0;font-size:24px">Name it and finish</h2>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <label for="pn" style="font-size:14px;font-weight:600">Panel name</label>
+      <input id="pn" value="{{pname}}" onInput="{{onName}}" style="height:48px;padding:0 12px;border:2px solid #738397;border-radius:10px;background:#fff;color:#14202B">
+    </div>
+    <fieldset style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px"><legend style="font-size:14px;font-weight:600;padding:0 0 6px">Start screen</legend>
+      <label style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="radio" name="start" checked="{{startHome}}" onChange="{{setHome}}" style="width:22px;height:22px">Home (rooms)</label>
+      <label style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="radio" name="start" checked="{{startClock}}" onChange="{{setClock}}" style="width:22px;height:22px">Clock</label>
+    </fieldset>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <label for="dim" style="font-size:14px;font-weight:600">Dim the screen after</label>
+      <select id="dim" style="height:48px;padding:0 10px;border:2px solid #738397;border-radius:10px;background:#fff;color:#14202B"><option>Never</option><option>1 minute</option><option selected>5 minutes</option><option>15 minutes</option></select>
+    </div>
+    <div style="background:#F1F5F9;border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;font-size:15px">
+      <div><strong>Wi-Fi</strong> &middot; {{ssidShow}}</div>
+      <div><strong>Home Assistant</strong> &middot; {{host}}, token saved on the panel</div>
+      <div><strong>Devices</strong> &middot; {{selCount}} items in 5 rooms</div>
+    </div>
+  </sc-if>
+  <sc-if value="{{saved}}" hint-placeholder-val="{{ false }}">
+    <div style="background:#E3F4E8;color:#0F5A27;border-radius:10px;padding:16px"><div style="font-size:20px;font-weight:700">Saved. The panel is starting.</div><div style="font-size:15px;margin-top:4px">This page stops responding in a moment. That is expected.</div></div>
+    <div style="font-size:15px;line-height:1.5;color:#3F4C5A">To change anything later, open Settings on the panel and turn on Setup from a computer. It shows an address and a PIN for this page.</div>
+  </sc-if>
+</sc-if>
+
+</div>
+
+<sc-if value="{{showNav}}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;justify-content:space-between;gap:12px">
+  <button onClick="{{back}}" style="min-height:52px;min-width:96px;padding:0 20px;border-radius:12px;border:2px solid #738397;background:#fff;color:#14202B;font-weight:600;cursor:pointer;visibility:{{backVis}}">Back</button>
+  <button onClick="{{next}}" style="min-height:52px;min-width:160px;padding:0 24px;border-radius:12px;border:0;background:{{nextBg}};color:{{nextFg}};font-weight:700;cursor:pointer">{{nextLabel}}</button>
+</div>
+</sc-if>
+
+</div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"startStep":{"editor":"int","default":1,"min":1,"max":4,"section":"Demo"},"scenario":{"editor":"enum","default":"ok","options":["ok","badToken","unreachable"],"section":"Demo"},"demoTest":{"editor":"enum","default":"","options":["","ok","badToken","unreachable"],"section":"Demo"},"prefilled":{"editor":"boolean","default":false,"section":"Demo"},"$preview":{"width":1000,"height":900}}'>
+class Component extends DCLogic {
+  v(k, d) { const s = this.state || {}; return s[k] !== undefined ? s[k] : d; }
+  renderVals() {
+    const P = this.props, pre = !!P.prefilled;
+    const step = this.v('step', Math.min(4, Math.max(1, Number(P.startStep) || 1)));
+    const ssid = this.v('ssid', pre ? 'Home-WiFi' : '');
+    const pass = this.v('pass', pre ? 'correct-horse-battery' : '');
+    const showPass = this.v('showPass', false);
+    const url = this.v('url', pre ? 'http://homeassistant.local:8123' : 'http://homeassistant.local:8123');
+    const token = this.v('token', pre ? 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.placeholder-token-not-real.0000000000000000000000000000000000000000' : '');
+    const showTok = this.v('showTok', false);
+    const test = this.v('test', P.demoTest || 'idle');
+    const saved = this.v('saved', false);
+    const scanned = this.v('scanned', false);
+    const room = this.v('room', 0);
+    const sel = this.v('sel', null);
+    const pname = this.v('pname', 'Hallway panel');
+    const start = this.v('start', 'home');
+    const set = (o) => this.setState(o);
+
+    const nets = [['Home-WiFi', 'Strong'], ['Home-Guest', 'Good'], ['Garage-IoT', 'Weak']].map(([name, sig]) => ({
+      name, sig, pick: () => set({ ssid: name }),
+      border: ssid === name ? '#0B5FD1' : '#C5CED8', bg: ssid === name ? '#E8F0FD' : '#fff' }));
+
+    const data = [
+      { n: 'Living room', i: [['Ceiling light','Light',1],['Floor lamp','Light',1],['TV','Media player',1],['Thermostat','Climate',1],['Air purifier','Air',1],['Movie night','Scene',1]] },
+      { n: 'Kitchen', i: [['Pendant lights','Light',1],['Counter strip','Light',1],['Display speaker','Media player',1],['Dishwasher plug','Plug',0],['Humidifier','Air',1]] },
+      { n: 'Bedroom', i: [['Bedside lamp','Light',1],['Ceiling light','Light',1],['Humidifier','Air',1],['Goodnight','Scene',1]] },
+      { n: 'Office', i: [['Desk lamp','Light',1],['Monitor plug','Plug',1],['Speaker','Media player',1],['Printer plug','Plug',0]] },
+      { n: 'Hallway', i: [['Hall light','Light',1],['Front door','Door sensor',1],['Robot vacuum','Vacuum',1]] }
+    ];
+    const isOn = (ri, ii) => sel ? !!sel[ri + '.' + ii] : !!data[ri].i[ii][2];
+    let selCount = 0, allCount = 0;
+    const rooms = data.map((r, ri) => {
+      const c = r.i.filter((_, ii) => isOn(ri, ii)).length; selCount += c; allCount += r.i.length;
+      return { name: r.n, count: c + '/' + r.i.length, pick: () => set({ room: ri }),
+        border: room === ri ? '#0B5FD1' : '#C5CED8', bg: room === ri ? '#E8F0FD' : '#fff' };
+    });
+    const cur = (o) => { const m = {}; data.forEach((r, ri) => r.i.forEach((_, ii) => { m[ri + '.' + ii] = isOn(ri, ii); })); return Object.assign(m, o); };
+    const items = data[room].i.map((it, ii) => ({ name: it[0], type: it[1], on: isOn(room, ii),
+      flip: () => set({ sel: cur({ [room + '.' + ii]: !isOn(room, ii) }) }) }));
+    const setRoom = (val) => { const o = {}; data[room].i.forEach((_, ii) => { o[room + '.' + ii] = val; }); set({ sel: cur(o) }); };
+
+    const wifiOk = ssid.length > 0 && pass.length >= 8;
+    const canNext = step === 1 ? wifiOk : step === 2 ? test === 'ok' : true;
+    const names = ['Wi-Fi', 'Home Assistant', 'Devices', 'Finish'];
+    const host = url.replace(/^https?:\/\//, '');
+    return {
+      step, stepName: names[step - 1], s1: step === 1, s2: step === 2, s3: step === 3, s4: step === 4,
+      segs: [1, 2, 3, 4].map((n) => ({ bg: n <= step ? '#0B5FD1' : '#C5CED8' })),
+      nets, ssid, pass, passType: showPass ? 'text' : 'password', passLabel: showPass ? 'Hide' : 'Show',
+      onSsid: (e) => set({ ssid: e.target.value }), onPass: (e) => set({ pass: e.target.value }), togglePass: () => set({ showPass: !showPass }),
+      scanned, scan: () => set({ token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.scanned-placeholder-not-real.0000000000000000000000000000000000000000', scanned: true, test: 'idle' }),
+      url, token, tokMask: showTok ? 'none' : 'disc', tokLabel: showTok ? 'Hide' : 'Show',
+      onUrl: (e) => set({ url: e.target.value, test: 'idle' }), onToken: (e) => set({ token: e.target.value, test: 'idle' }), toggleTok: () => set({ showTok: !showTok }),
+      testLabel: test === 'testing' ? 'Testing...' : 'Test connection',
+      runTest: () => { set({ test: 'testing' }); setTimeout(() => set({ test: P.scenario || 'ok' }), 900); },
+      tOk: test === 'ok', tBad: test === 'badToken', tDown: test === 'unreachable', host,
+      rooms, roomName: data[room].n, items, selCount, allCount,
+      selAll: () => setRoom(true), selNone: () => setRoom(false),
+      pname, onName: (e) => set({ pname: e.target.value }),
+      startHome: start === 'home', startClock: start === 'clock', setHome: () => set({ start: 'home' }), setClock: () => set({ start: 'clock' }),
+      ssidShow: ssid || 'Home-WiFi', saved, notSaved: !saved, showNav: !saved,
+      backVis: step === 1 ? 'hidden' : 'visible',
+      back: () => set({ step: Math.max(1, step - 1) }),
+      next: () => { if (!canNext) return; if (step === 4) set({ saved: true }); else set({ step: step + 1 }); },
+      nextLabel: step === 4 ? 'Save and start the panel' : 'Continue',
+      nextBg: canNext ? '#0B5FD1' : '#DDE3EA', nextFg: canNext ? '#FFFFFF' : '#4A5663'
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,247 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-24T17:00:00Z"
+ },
+ "title": "Gundam Tab: provisioning stages",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 720,
+   "title": "A1 \u00b7 Start-up, everything fine (built)"
+  },
+  "A2-wifi-down.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 720,
+   "title": "A2 \u00b7 Card: Wi-Fi won't join (built)"
+  },
+  "A3-ha-down.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 720,
+   "title": "A3 \u00b7 Card: Home Assistant doesn't answer (built)"
+  },
+  "A4-token-refused.dc.html": {
+   "x": 4080,
+   "y": 0,
+   "w": 1280,
+   "h": 720,
+   "title": "A4 \u00b7 Card: token refused, with Scan new token (built)"
+  },
+  "B1-join-wifi.dc.html": {
+   "x": 0,
+   "y": 1260,
+   "w": 1280,
+   "h": 720,
+   "title": "B1 \u00b7 Setup 1 of 3: join the panel's Wi-Fi (built)"
+  },
+  "B2-open-page.dc.html": {
+   "x": 1360,
+   "y": 1260,
+   "w": 1280,
+   "h": 720,
+   "title": "B2 \u00b7 Setup 2 of 3: open the setup page (built)"
+  },
+  "B3-setting-up.dc.html": {
+   "x": 2720,
+   "y": 1260,
+   "w": 1280,
+   "h": 720,
+   "title": "B3 \u00b7 Setup 3 of 3: someone is setting up (built)"
+  },
+  "B4-saved.dc.html": {
+   "x": 4080,
+   "y": 1260,
+   "w": 1280,
+   "h": 720,
+   "title": "B4 \u00b7 Saved, the panel starts (built)"
+  },
+  "C1-before-scan.dc.html": {
+   "x": 0,
+   "y": 2420,
+   "w": 1280,
+   "h": 720,
+   "title": "C1 \u00b7 Before the camera starts (built)"
+  },
+  "C2-looking.dc.html": {
+   "x": 1360,
+   "y": 2420,
+   "w": 1280,
+   "h": 720,
+   "title": "C2 \u00b7 Looking for the code (built)"
+  },
+  "C4-code-read.dc.html": {
+   "x": 4080,
+   "y": 2420,
+   "w": 1280,
+   "h": 720,
+   "title": "C4 \u00b7 Code read, picture frozen (built)"
+  },
+  "C5-checking.dc.html": {
+   "x": 0,
+   "y": 3260,
+   "w": 1280,
+   "h": 720,
+   "title": "C5 \u00b7 Checking with Home Assistant (built)"
+  },
+  "C6-saved.dc.html": {
+   "x": 1360,
+   "y": 3260,
+   "w": 1280,
+   "h": 720,
+   "title": "C6 \u00b7 Token saved, the panel restarts (built)"
+  },
+  "C7-not-a-token.dc.html": {
+   "x": 2720,
+   "y": 3260,
+   "w": 1280,
+   "h": 720,
+   "title": "C7 \u00b7 A code that isn't a token, scanning goes on (built)"
+  },
+  "C8-refused.dc.html": {
+   "x": 4080,
+   "y": 3260,
+   "w": 1280,
+   "h": 720,
+   "title": "C8 \u00b7 Home Assistant refused this token (built)"
+  },
+  "C9-no-answer.dc.html": {
+   "x": 0,
+   "y": 4100,
+   "w": 1280,
+   "h": 720,
+   "title": "C9 \u00b7 No answer from Home Assistant (built)"
+  },
+  "C10-not-saved.dc.html": {
+   "x": 1360,
+   "y": 4100,
+   "w": 1280,
+   "h": 720,
+   "title": "C10 \u00b7 The token couldn't be saved (built)"
+  },
+  "C11-timed-out.dc.html": {
+   "x": 2720,
+   "y": 4100,
+   "w": 1280,
+   "h": 720,
+   "title": "C11 \u00b7 Nothing read in 45 seconds (built)"
+  },
+  "C12-no-camera.dc.html": {
+   "x": 4080,
+   "y": 4100,
+   "w": 1280,
+   "h": 720,
+   "title": "C12 \u00b7 The camera didn't start (built)"
+  },
+  "D1-page-wifi.dc.html": {
+   "x": 0,
+   "y": 5240,
+   "w": 390,
+   "h": 844,
+   "title": "D1 \u00b7 Page step 1: Wi-Fi (built)"
+  },
+  "D2-page-ha.dc.html": {
+   "x": 470,
+   "y": 5240,
+   "w": 390,
+   "h": 844,
+   "title": "D2 \u00b7 Page step 2: Home Assistant and token (built, photo scan in M3e)"
+  },
+  "D3-page-devices.dc.html": {
+   "x": 940,
+   "y": 5240,
+   "w": 390,
+   "h": 844,
+   "title": "D3 \u00b7 Page step 3: devices (built)"
+  },
+  "D4-page-finish.dc.html": {
+   "x": 1410,
+   "y": 5240,
+   "w": 390,
+   "h": 844,
+   "title": "D4 \u00b7 Page step 4: finish (built)"
+  },
+  "D5-page-done.dc.html": {
+   "x": 1880,
+   "y": 5240,
+   "w": 390,
+   "h": 844,
+   "title": "D5 \u00b7 Page: saved (built)"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "A2-wifi-down.dc.html",
+  "A3-ha-down.dc.html",
+  "A4-token-refused.dc.html",
+  "B1-join-wifi.dc.html",
+  "B2-open-page.dc.html",
+  "B3-setting-up.dc.html",
+  "B4-saved.dc.html",
+  "C1-before-scan.dc.html",
+  "C2-looking.dc.html",
+  "C4-code-read.dc.html",
+  "C5-checking.dc.html",
+  "C6-saved.dc.html",
+  "C7-not-a-token.dc.html",
+  "C8-refused.dc.html",
+  "C9-no-answer.dc.html",
+  "C10-not-saved.dc.html",
+  "C11-timed-out.dc.html",
+  "C12-no-camera.dc.html",
+  "D1-page-wifi.dc.html",
+  "D2-page-ha.dc.html",
+  "D3-page-devices.dc.html",
+  "D4-page-finish.dc.html",
+  "D5-page-done.dc.html"
+ ],
+ "notes": {
+  "tA": {
+   "x": 0,
+   "y": -340,
+   "text": "A. Start-up and its failure cards",
+   "kind": "title1",
+   "maxW": 5440
+  },
+  "tB": {
+   "x": 0,
+   "y": 900,
+   "text": "B. Setup mode: the panel's own Wi-Fi",
+   "kind": "title1",
+   "maxW": 5440
+  },
+  "tC": {
+   "x": 0,
+   "y": 2060,
+   "text": "C. Scan a new token with the camera",
+   "kind": "title1",
+   "maxW": 5440
+  },
+  "tD": {
+   "x": 0,
+   "y": 4880,
+   "text": "D. The setup page on a phone",
+   "kind": "title1",
+   "maxW": 2270
+  },
+  "nC": {
+   "x": 5560,
+   "y": 2420,
+   "w": 560,
+   "size": "m",
+   "fill": "orange",
+   "text": "Built 2026-12-24. Touch works on C1 and the start-up cards. Once the camera starts, touch is gone (the camera takes the touch controller's I2C bus), so Cancel is a touch anywhere, read from the controller's interrupt pin, and every exit restarts the panel. Pictures are illustrative; the code is not a real one."
+  }
+ },
+ "designSystems": []
+}

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Panel: scan the token</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width:1280px;height:720px;box-sizing:border-box;background:#05070B;color:#EAF0F7;font-family:Inter,system-ui,sans-serif;padding:44px 72px;display:flex;flex-direction:column;gap:24px">
+<div style="font-size:24px;font-weight:600;letter-spacing:2px;color:#9AA9BA">SETUP &middot; HOME ASSISTANT</div>
+<div style="display:flex;gap:56px;flex:1;min-height:0">
+  <div style="flex:none;width:600px;height:500px;border-radius:20px;background:linear-gradient(160deg,#1B2430,#0B1119);position:relative;overflow:hidden">
+    <svg width="600" height="500" viewBox="0 0 600 500" aria-hidden="true" style="position:absolute;inset:0" fill="none" stroke="#5AB0FF" stroke-width="8" stroke-linecap="round">
+      <path d="M170 110 V70 H210"/><path d="M430 110 V70 H390"/><path d="M170 390 V430 H210"/><path d="M430 390 V430 H390"/>
+    </svg>
+    <div style="position:absolute;left:0;right:0;bottom:22px;text-align:center;font-size:24px;color:#C9D4E0">Camera preview</div>
+  </div>
+  <div style="flex:1;display:flex;flex-direction:column;gap:24px;min-width:0">
+    <h1 style="margin:0;font-size:44px;line-height:1.15;font-weight:700">Scan the token</h1>
+    <div style="display:flex;flex-direction:column;gap:14px;font-size:30px;line-height:1.35">
+      <div>1. In Home Assistant, open your profile, then Security.</div>
+      <div>2. Create a long-lived token. A QR code appears with it.</div>
+      <div>3. Hold the code in the frame. The panel reads it by itself.</div>
+    </div>
+    <div style="font-size:26px;color:#9AA9BA">Keep the screen steady and bright, about a hand span away.</div>
+    <div style="margin-top:auto;display:flex;gap:20px">
+      <div style="min-height:76px;display:flex;align-items:center;padding:0 36px;border-radius:16px;border:2px solid #4B5B6E;font-size:28px;font-weight:600">Cancel</div>
+      <div style="min-height:76px;display:flex;align-items:center;padding:0 36px;border-radius:16px;border:2px solid #4B5B6E;font-size:28px;font-weight:600">Use the setup page instead</div>
+    </div>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

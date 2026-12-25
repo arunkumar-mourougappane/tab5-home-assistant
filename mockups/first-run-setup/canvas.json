@@ -1,0 +1,37 @@
+{
+  "v": 3,
+  "createdOnFiles": { "v": 1, "at": "2026-11-10T21:05:00Z" },
+  "title": "Tab5 first-run setup",
+  "launch": { "view": "canvas" },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": { "x": 0, "y": 0, "w": 420, "h": 900, "title": "Tab5 screen (shown at half size)", "is_interactive": true },
+    "Portal.dc.html": { "x": 500, "y": 0, "w": 390, "h": 844, "title": "Setup page on the phone", "is_interactive": true },
+    "Sleep.dc.html": { "x": 970, "y": 0, "w": 520, "h": 560, "title": "Sleep mode" }
+  },
+  "order": ["Main.dc.html", "Portal.dc.html", "Sleep.dc.html"],
+  "notes": {
+    "title": { "x": 0, "y": -300, "text": "Tab5 first-run setup and quick settings", "kind": "title1", "maxW": 1490 },
+    "flow": {
+      "x": 0, "y": 1020, "w": 420, "fill": "blue",
+      "text": "First run\n1. Nothing saved, so the Tab5 opens its own Wi-Fi network and shows the QR.\n2. Scan it. The phone joins and the setup page opens.\n3. Enter Wi-Fi, broker, certificate and a PIN.\n4. The Tab5 saves, closes its network, joins your Wi-Fi and connects.\nThe Wi-Fi details in secrets.h are removed from the firmware."
+    },
+    "rerun": {
+      "x": 460, "y": 1020, "w": 430, "fill": "purple",
+      "text": "Set up again\nSwipe down, tap Set up again, enter the PIN. The Tab5 opens its setup network again for 10 minutes.\nOn the setup page, saved passwords show as unchanged and only change if you type a new one. The certificate shows its current name with a Replace button."
+    },
+    "stored": {
+      "x": 930, "y": 640, "w": 400, "fill": "teal",
+      "text": "What gets stored\nEncrypted: Wi-Fi password, broker password or device private key, whichever you use.\nPIN: salted hash only, 5 wrong tries then a 1 minute wait.\nPlain: Wi-Fi name, broker address, CA and device certificates (public).\nNo fuses are burned. The key comes from the chip's unique ID, so this keeps the values out of reach of the screen, serial port and network, not out of reach of someone with a flash dump."
+    },
+    "broker": {
+      "x": 1370, "y": 640, "w": 360, "fill": "blue",
+      "text": "Two ways to sign in to the broker\nUsername and password: port 8883, as today. Needs the CA certificate.\nDevice certificate: port 8884. Needs the CA certificate, tab5.crt and tab5.key. A script issues the last two from the existing CA, and the device name comes from the certificate.\nMosquitto cannot mix the two on one port, so the broker gets a second listener."
+    },
+    "agreed": {
+      "x": 1370, "y": 1020, "w": 360, "fill": "green",
+      "text": "Agreed\nSleep starts only when you choose it.\nSleep samples the IMU at 10 Hz and sends 2 IMU readings and 1 power reading per second.\nWake by touch, or a Wake command from the viewer."
+    }
+  },
+  "designSystems": []
+}

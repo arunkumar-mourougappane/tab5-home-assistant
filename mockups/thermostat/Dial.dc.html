@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Thermostat dial</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:'Inter',system-ui,sans-serif}
+@keyframes ringpulse{0%{transform:scale(1);opacity:.75}100%{transform:scale(2.3);opacity:0}}
+@keyframes popA{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}
+@keyframes popB{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion: reduce){
+  .glide{transition:none!important}
+  .ring{animation:none!important;transform:scale(1.7)!important;opacity:.6!important}
+  .pop{animation:none!important}
+}
+</style>
+</helmet>
+<div style="position:relative;width:290px;height:290px;background:#161A23;font-family:'Inter',system-ui,sans-serif">
+  <svg width="290" height="290" viewBox="0 0 290 290" aria-hidden="true" style="position:absolute;left:0;top:0;transform:rotate(135deg)">
+    <circle cx="145" cy="145" r="134" fill="none" stroke-width="22" stroke-linecap="round" style="{{trackStyle}}"></circle>
+    <circle class="glide" cx="145" cy="145" r="134" fill="none" stroke-width="22" stroke-linecap="round" style="{{spanStyle}}"></circle>
+    <circle class="glide" cx="145" cy="145" r="134" fill="none" stroke-width="22" stroke-linecap="round" style="{{span2Style}}"></circle>
+  </svg>
+  <div class="glide" style="{{knobWrapStyle}}">
+    <div class="ring" style="{{ringStyle}}"></div>
+    <div class="pop" style="{{knobStyle}}"></div>
+  </div>
+  <div class="glide" style="{{knob2WrapStyle}}">
+    <div class="ring" style="{{ring2Style}}"></div>
+    <div class="pop" style="{{knob2Style}}"></div>
+  </div>
+  <div style="{{leadStyle}}">{{lead}}</div>
+  <div class="glide" style="{{valueStyle}}">{{valueText}}</div>
+  <div class="glide" style="{{nowStyle}}">{{nowText}}</div>
+  <div style="{{end1Style}}" aria-hidden="true">{{endLo}}</div>
+  <div style="{{end2Style}}" aria-hidden="true">{{endHi}}</div>
+  <div style="{{hitStyle}}" onPointerDown="{{down}}" onPointerMove="{{move}}" onPointerUp="{{up}}" onPointerCancel="{{up}}"></div>
+  <button onClick="{{pickHeat}}" aria-pressed="{{heatOn}}" style="{{heatChip}}">{{heatText}}</button>
+  <button onClick="{{pickCool}}" aria-pressed="{{coolOn}}" style="{{coolChip}}">{{coolText}}</button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"mode":{"editor":"int","default":1},"value":{"editor":"int","default":74},"value2":{"editor":"int","default":77},"sel":{"editor":"int","default":0},"scaleLo":{"editor":"int","default":45},"scaleHi":{"editor":"int","default":80},"valueText":{"editor":"text","default":""},"locked":{"editor":"boolean","default":false},"muted":{"editor":"boolean","default":false},"target":{"editor":"int","default":-1},"pending":{"editor":"boolean","default":false},"pop":{"editor":"int","default":0},"lead":{"editor":"text","default":"Heat to"},"nowText":{"editor":"text","default":"Now 71°"},"onPick":{"editor":null},"onSel":{"editor":null},"onBlocked":{"editor":null},"$preview":{"width":290,"height":290}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const p = this.props;
+    // literal attributes arrive as strings, so everything is coerced here
+    const mode = Number(p.mode ?? 1), v1 = Number(p.value ?? 74), v2 = Number(p.value2 ?? 77), sel = Number(p.sel ?? 0);
+    const MIN = Number(p.scaleLo ?? 45), MAX = Number(p.scaleHi ?? 80), pop = Number(p.pop ?? 0);
+    const pending = p.pending === true || p.pending === 'true', locked = p.locked === true || p.locked === 'true';
+    // muted: a mode change is waiting, so the arc, handle and ends belong to the old mode and nothing on them can be set (the panel greys them)
+    const muted = p.muted === true || p.muted === 'true';
+    const tmode = p.target != null && Number(p.target) >= 0 ? Number(p.target) : mode;   // the mode being switched to: the ring shows its colour
+    const vt = p.valueText ? String(p.valueText) : '';
+    const auto = mode === 3, chips = auto && !vt;
+    const C = 2 * Math.PI * 134, SWEEP = 270 / 360 * C;
+    const fr = (v) => Math.max(0, Math.min(1, (v - MIN) / (MAX - MIN)));
+    const f1 = fr(v1), f2 = fr(v2);
+    const CORAL = '#FF8A66', SKY = '#5CC8F5', GREY = '#A3ACBD', MUTED = '#4D535F';   // MUTED: the text grey mixed 39% into the sheet, just above the track
+    const cA = muted ? MUTED : mode === 2 ? SKY : mode === 0 ? GREY : CORAL;
+    const cT = tmode === 2 ? SKY : tmode === 0 ? GREY : CORAL;
+    const ease = 'cubic-bezier(.2,.8,.2,1)';
+    const T = '220ms ' + ease;
+    const tr = 'transition:stroke-dasharray ' + T + ',stroke-dashoffset ' + T + ',stroke ' + T + ',opacity ' + T + ';';
+    const track = 'stroke:#262C3A;stroke-dasharray:' + SWEEP + ' ' + C + ';';
+    // Heat: coral from the start to the handle. Cool: sky from the handle to the end. Auto: both, with the quiet middle between the handles.
+    let a;
+    if (mode === 2) a = 'stroke-dasharray:' + ((1 - f1) * SWEEP) + ' ' + C + ';stroke-dashoffset:' + (-f1 * SWEEP) + ';opacity:1;';
+    else if (mode === 0) a = 'stroke-dasharray:0 ' + C + ';opacity:0;';
+    else a = 'stroke-dasharray:' + (f1 * SWEEP) + ' ' + C + ';stroke-dashoffset:0;opacity:1;';
+    const spanStyle = a + 'stroke:' + cA + ';' + tr;
+    const b = auto ? 'stroke-dasharray:' + ((1 - f2) * SWEEP) + ' ' + C + ';stroke-dashoffset:' + (-f2 * SWEEP) + ';opacity:1;' : 'stroke-dasharray:0 ' + C + ';opacity:0;';
+    const span2Style = b + 'stroke:' + (muted ? MUTED : SKY) + ';' + tr;
+    const wrap = (f, vis) => 'position:absolute;left:0;top:0;width:290px;height:290px;transform:rotate(' + (135 + f * 270) + 'deg);opacity:' + vis + ';transition:transform ' + T + ',opacity 160ms linear;pointer-events:none;';
+    const knob = (on) => 'position:absolute;left:265px;top:131px;width:28px;height:28px;border-radius:50%;background:#EEF1F6;box-shadow:0 0 0 3px #161A23;animation:' + (on && pop !== 0 ? (pop % 2 ? 'popA' : 'popB') + ' 240ms ' + ease : 'none') + ';';
+    const ring = (col, on) => 'position:absolute;left:265px;top:131px;width:28px;height:28px;border-radius:50%;border:3px solid ' + col + ';box-sizing:border-box;opacity:' + (on ? 1 : 0) + ';transition:opacity 120ms linear;' + (on ? 'animation:ringpulse 1300ms ease-out infinite;' : '');
+    const second = auto && !vt && sel === 1;     // in Auto the handle that was moved is the one that pulses and pops
+    const lbl = 'position:absolute;top:252px;width:60px;text-align:center;font-size:22px;font-weight:500;line-height:28px;color:#A3ACBD;opacity:' + (muted ? 0.35 : 1) + ';transition:opacity 160ms linear;';
+    const chip = (col, on) => 'position:absolute;left:70px;width:150px;height:46px;box-sizing:border-box;border-radius:14px;border:3px solid ' + (on ? '#EEF1F6' : '#3A4256') + ';background:' + (on ? '#262C3A' : '#1B202B') + ';color:' + col + ';font-size:26px;font-weight:700;line-height:1;padding:0;opacity:' + (chips ? (pending ? 0.75 : 1) : 0) + ';pointer-events:' + (chips ? 'auto' : 'none') + ';transition:opacity 160ms linear,border-color 160ms linear;';
+    const pick = locked ? null : this.props.onPick, onSel = locked ? null : this.props.onSel;
+    const toValue = (e) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      if (Math.sqrt(dx * dx + dy * dy) < 90 * (r.width / 290)) return null;   // the middle belongs to the chips
+      let rel = ((Math.atan2(dy, dx) * 180 / Math.PI) - 135 + 720) % 360;
+      if (rel > 270) rel = rel > 315 ? 0 : 270;
+      return MIN + Math.round(rel / 270 * (MAX - MIN));
+    };
+    return {
+      trackStyle: track, spanStyle, span2Style,
+      knobWrapStyle: wrap(f1, mode === 0 ? 0 : muted ? 0.27 : 1), knobStyle: knob(!second), ringStyle: ring(cT, pending && !second),
+      knob2WrapStyle: wrap(f2, auto ? (muted ? 0.27 : 1) : 0), knob2Style: knob(second), ring2Style: ring(SKY, pending && second),
+      leadStyle: 'position:absolute;left:0;top:76px;width:290px;text-align:center;font-size:26px;font-weight:500;line-height:32px;color:#A3ACBD;display:' + (chips ? 'none' : 'block') + ';',
+      valueStyle: 'position:absolute;left:0;top:108px;width:290px;text-align:center;font-size:56px;font-weight:700;line-height:64px;color:#EEF1F6;display:' + (chips ? 'none' : 'block') + ';opacity:' + (pending ? 0.62 : 1) + ';transition:opacity 200ms linear;',
+      lead: p.lead ?? 'Heat to', valueText: vt || (mode === 0 ? 'Off' : v1 + '°'), nowText: p.nowText ?? 'Now 71°',
+      nowStyle: 'position:absolute;left:0;top:' + (chips ? 249 : 200) + 'px;width:290px;text-align:center;font-size:26px;font-weight:500;line-height:32px;color:#A3ACBD;transition:top 160ms linear;',
+      endLo: mode === 0 ? '' : String(MIN), endHi: mode === 0 ? '' : String(MAX),
+      end1Style: lbl + 'left:20px;', end2Style: lbl + 'left:210px;',
+      heatText: 'Heat ' + v1 + '°', coolText: 'Cool ' + v2 + '°', heatOn: sel === 0, coolOn: sel === 1,
+      heatChip: chip(CORAL, sel === 0) + 'top:80px;', coolChip: chip(SKY, sel === 1) + 'top:132px;',
+      pickHeat: () => { if (onSel) onSel(0); }, pickCool: () => { if (onSel) onSel(1); },
+      hitStyle: 'position:absolute;left:0;top:0;width:290px;height:290px;touch-action:none;cursor:' + (pick ? 'pointer' : 'default') + ';',
+      down: (e) => { if (!pick) { if (this.props.onBlocked) this.props.onBlocked(); return; } const v = toValue(e); if (v == null) return; this._drag = true; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) {} pick(v, true); },
+      move: (e) => { if (!pick || !this._drag) return; const v = toValue(e); if (v != null) pick(v, false); },
+      up: () => { this._drag = false; }
+    };
+  }
+}
+</script>
+</body>
+</html>

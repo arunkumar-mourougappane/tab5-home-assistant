@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Panel: Settings, setup from a computer</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>body{margin:0}@keyframes pulse{from{opacity:.35}to{opacity:1}}@media (prefers-reduced-motion: reduce){.pulse{animation:none!important}}</style>
+</helmet>
+<div style="width:1280px;height:720px;box-sizing:border-box;background:#05070B;color:#EAF0F7;font-family:Inter,system-ui,sans-serif;padding:40px 72px;display:flex;flex-direction:column;gap:20px">
+<div style="display:flex;justify-content:space-between;align-items:center"><h1 style="margin:0;font-size:44px;font-weight:700">Settings</h1><div style="min-height:64px;display:flex;align-items:center;padding:0 28px;border-radius:14px;background:#16202C;font-size:28px;font-weight:600">Done</div></div>
+<div style="display:flex;gap:40px;flex:1;min-height:0">
+  <div style="flex:1;background:#0B1119;border-radius:16px;overflow:hidden"><div style="display:flex;justify-content:space-between;align-items:center;min-height:84px;padding:0 28px;border-bottom:1px solid #1B2633;font-size:30px"><span>Start screen</span><span style="color:#9AA9BA">Home</span></div><div style="display:flex;justify-content:space-between;align-items:center;min-height:84px;padding:0 28px;border-bottom:1px solid #1B2633;font-size:30px"><span>Dim after</span><span style="color:#9AA9BA">5 minutes</span></div><div style="display:flex;justify-content:space-between;align-items:center;min-height:84px;padding:0 28px;border-bottom:1px solid #1B2633;font-size:30px"><span>Brightness</span><span style="color:#9AA9BA">70 %</span></div><div style="display:flex;justify-content:space-between;align-items:center;min-height:84px;padding:0 28px;border-bottom:1px solid #1B2633;font-size:30px"><span>Motion</span><span style="color:#9AA9BA">Full</span></div><div style="display:flex;justify-content:space-between;align-items:center;min-height:84px;padding:0 28px;border-bottom:1px solid #1B2633;font-size:30px"><span>Wi-Fi and Home Assistant</span><span style="color:#9AA9BA">Edit on a computer</span></div></div>
+  <div style="flex:1.1;background:#0E141C;border:2px solid #243242;border-radius:16px;padding:24px 32px;display:flex;flex-direction:column;gap:12px">
+    <div style="display:flex;justify-content:space-between;align-items:center"><div style="font-size:32px;font-weight:700">Setup from a computer</div>
+      <div style="display:flex;align-items:center;gap:12px;font-size:26px;font-weight:600"><span>On</span><span style="display:inline-block;width:76px;height:44px;border-radius:22px;background:#5AB0FF;position:relative"><span style="position:absolute;right:5px;top:5px;width:34px;height:34px;border-radius:17px;background:#05070B"></span></span></div></div>
+    <div style="font-size:26px;color:#9AA9BA">Open one of these addresses in a browser on this network, then enter the PIN.</div>
+    <div style="font-size:30px;line-height:1.5"><strong>http://gundam-4f2a.local</strong><br><strong>http://192.168.1.48</strong></div>
+    <div style="display:flex;align-items:center;gap:20px"><span style="font-size:26px;color:#9AA9BA">PIN</span><span style="font-size:60px;font-weight:700;letter-spacing:14px">4827</span></div>
+    <div style="font-size:26px;color:#9AA9BA">Turns off by itself in 9:41. The PIN changes each time.</div>
+    <div style="margin-top:auto;min-height:76px;display:flex;align-items:center;justify-content:center;border-radius:16px;border:2px solid #4B5B6E;font-size:28px;font-weight:600">Turn off now</div>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Thermostat sheet, interactive</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:'Inter',system-ui,sans-serif;background:#0D1017}
+button{font-family:'Inter',system-ui,sans-serif;cursor:pointer}
+button:focus-visible{outline:3px solid #EEF1F6;outline-offset:2px}
+@keyframes breathe{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}}
+@keyframes modering{0%,100%{border-color:#EEF1F6}50%{border-color:#3A4256}}
+@media (prefers-reduced-motion: reduce){
+  .dot{animation:none!important;opacity:1!important}
+  .modepend{animation:none!important;border-color:#EEF1F6!important}
+  .glide{transition:none!important}
+}
+</style>
+</helmet>
+<div style="width:1280px;height:1040px;background:#0D1017;position:relative;color:#EEF1F6;overflow:hidden">
+
+  <!-- the sheet, at the panel's size and positions (gallery/sheets.cpp) -->
+  <div style="position:absolute;left:0;top:0;width:1280px;height:502px;background:#161A23;border-radius:0 0 28px 28px">
+    <div style="position:absolute;left:36px;top:22px;width:56px;height:56px;border-radius:50%;background:#2A2118;display:flex;align-items:center;justify-content:center" aria-hidden="true">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FF8A66" stroke-width="2" stroke-linecap="round"><path d="M4 18a9 9 0 1 1 16 0"></path><path d="M12 14l4-5"></path></svg>
+    </div>
+    <h1 style="position:absolute;left:112px;top:16px;margin:0;font-size:30px;line-height:38px;font-weight:700;white-space:nowrap">Thermostat</h1>
+    <div style="position:absolute;left:112px;top:56px;height:34px;display:flex;align-items:center;font-size:24px;font-weight:500;white-space:nowrap" aria-live="polite">
+      <span class="dot" style="{{dotStyle}}"></span>
+      <span style="{{subStyle}}">{{subText}}</span>
+    </div>
+    <button aria-label="Close" style="position:absolute;left:1172px;top:14px;width:72px;height:72px;border-radius:50%;border:2px solid #3A4256;background:#1B202B;color:#EEF1F6;font-size:34px;line-height:1">&times;</button>
+
+    <div style="position:absolute;left:0;top:110px;width:1280px;height:392px">
+      <div style="position:absolute;left:36px;top:4px;width:290px;height:290px">
+        <dc-import name="Dial" mode="{{ mode }}" target="{{ target }}" muted="{{ muted }}" on-blocked="{{ onBlocked }}" value="{{ shownValue }}" value2="{{ shownValue2 }}" sel="{{ sel }}" on-sel="{{ onSel }}" scale-lo="{{ scaleLo }}" scale-hi="{{ scaleHi }}" value-text="{{ valueText }}" locked="{{ locked }}" pending="{{ pending }}" pop="{{ pop }}" lead="{{ lead }}" now-text="{{ nowText }}" on-pick="{{ onPick }}" hint-size="290px,290px"></dc-import>
+      </div>
+      <button aria-label="Lower the target" onClick="{{ stepDown }}" style="position:absolute;left:36px;top:300px;width:138px;height:80px;border-radius:22px;border:2px solid #3A4256;background:#1B202B;color:#FF8A66;font-size:40px;font-weight:700;line-height:1;{{ lockedBtn }}">&minus;</button>
+      <button aria-label="Raise the target" onClick="{{ stepUp }}" style="position:absolute;left:188px;top:300px;width:138px;height:80px;border-radius:22px;border:2px solid #3A4256;background:#1B202B;color:#FF8A66;font-size:40px;font-weight:700;line-height:1;{{ lockedBtn }}">+</button>
+
+      <div style="position:absolute;left:380px;top:16px;width:868px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px">
+        <sc-for list="{{ modes }}" as="b" hint-placeholder-count="4">
+          <button class="{{ b.cls }}" onClick="{{ b.pick }}" aria-pressed="{{ b.pressed }}" style="{{ b.style }}">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;margin:0 auto 6px"><path d="{{ b.icon }}"></path></svg>
+            <span style="display:block;font-size:26px;font-weight:700;line-height:32px">{{ b.label }}</span>
+          </button>
+        </sc-for>
+      </div>
+
+      <div style="position:absolute;left:380px;top:182px;font-size:26px;font-weight:700;line-height:32px">Fan</div>
+      <div style="position:absolute;left:480px;top:148px;width:768px;height:100px;box-sizing:border-box;border-radius:24px;background:#10141C;border:2px solid #3A4256;padding:4px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">
+        <sc-for list="{{ fans }}" as="f" hint-placeholder-count="3">
+          <button onClick="{{ f.pick }}" aria-pressed="{{ f.pressed }}" style="{{ f.style }}">{{ f.label }}</button>
+        </sc-for>
+      </div>
+
+      <div style="position:absolute;left:380px;top:260px;width:428px;height:120px;border-radius:22px;background:#1B202B">
+        <div style="position:absolute;left:24px;top:10px;font-size:26px;font-weight:500;line-height:32px;color:#A3ACBD">Indoor</div>
+        <div style="position:absolute;left:24px;top:46px;font-size:56px;font-weight:700;line-height:64px">{{ indoor }}</div>
+      </div>
+      <div style="position:absolute;left:820px;top:260px;width:428px;height:120px;border-radius:22px;background:#1B202B">
+        <div style="position:absolute;left:24px;top:10px;font-size:26px;font-weight:500;line-height:32px;color:#A3ACBD">Humidity</div>
+        <div style="position:absolute;left:24px;top:46px;font-size:56px;font-weight:700;line-height:64px">43%</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- the pretend thermostat: what it does with the commands -->
+  <div style="position:absolute;left:36px;top:530px;width:1208px;display:flex;gap:32px;align-items:flex-start">
+    <div style="flex:0 0 700px;display:flex;flex-direction:column;gap:14px">
+      <h2 style="margin:0;font-size:20px;line-height:26px;font-weight:700;color:#A3ACBD;letter-spacing:.04em;text-transform:uppercase">Pretend thermostat</h2>
+      <sc-for list="{{ rows }}" as="r" hint-placeholder-count="5">
+        <div style="display:flex;align-items:center;gap:12px">
+          <div style="flex:0 0 170px;font-size:20px;font-weight:500;line-height:26px;color:#A3ACBD">{{ r.label }}</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <sc-for list="{{ r.opts }}" as="o" hint-placeholder-count="3">
+              <button onClick="{{ o.pick }}" aria-pressed="{{ o.on }}" style="{{ o.style }}">{{ o.label }}</button>
+            </sc-for>
+          </div>
+        </div>
+      </sc-for>
+      <div style="display:flex;gap:10px;margin-top:4px">
+        <button onClick="{{ reset }}" style="height:48px;padding:0 22px;border-radius:14px;border:2px solid #3A4256;background:#1B202B;color:#EEF1F6;font-size:20px;font-weight:700">Reset</button>
+      </div>
+      <p style="margin:6px 0 0;font-size:19px;line-height:28px;color:#A3ACBD;max-width:690px">Pick a mode first: the dial locks and says <b style="color:#EEF1F6">Switching to</b> until the thermostat reports the new mode, then the arc takes that mode's range and you can set the temperature. Drag the dial or use the buttons: the handle glides, and until the thermostat answers it pulses and the sheet says <b style="color:#EEF1F6">Setting</b>. While the mode change waits, the old mode stays selected, the new button's border breathes, and the arc, handle and end numbers go grey; a tap on the dial or on − and + says <b style="color:#EEF1F6">Switching to … Wait for the thermostat</b>. In Auto the two chips pick which handle the − and + buttons move; tapping the arc moves the nearer one, and the handles keep 2 degrees apart. The 60 s hold and the 4 s wait are the values on the panel. A Sensi says "accepted" at once and its thermostat takes the change about 30 s later, so while the hold runs a state that still shows the old value is ignored and the sheet keeps saying Setting; try <b style="color:#EEF1F6">Slow thermostat</b>.</p>
+    </div>
+    <div style="flex:1 1 0;min-width:0">
+      <h2 style="margin:0 0 10px;font-size:20px;line-height:26px;font-weight:700;color:#A3ACBD;letter-spacing:.04em;text-transform:uppercase">What the panel saw</h2>
+      <div style="background:#10141C;border-radius:16px;padding:16px 18px;height:360px;box-sizing:border-box;overflow:hidden;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:15px;line-height:24px;color:#C9D0DD">
+        <sc-for list="{{ log }}" as="l" hint-placeholder-count="6"><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ l }}</div></sc-for>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic {
+  m() {
+    if (this._m) return this._m;
+    this._m = {
+      c: { mode: 1, t: { 1: 74, 2: 71 } }, mode: 1, t: { 1: 74, 2: 71 }, sel: 0,
+      // limits the panel has seen the thermostat report, per mode (the integration only reports a mode's limit while in that mode)
+      learned: { heatMax: 80, coolMin: null },
+      stage: 'idle', sent: false, pop: 0, note: '', noteUntil: 0, action: 'idle', unmetSince: 0, editAt: 0,
+      fan: 0, sim: { echo: 1200, equip: 10000, outcome: 'accept', cur: 71, coolMin: 65 }, log: [], tm: {}
+    };
+    this.say('ready: heat 74, cool 71, room 71, thermostat idle');
+    this.equipment();
+    return this._m;
+  }
+  componentDidMount() { this.m(); this._tick = setInterval(() => this.forceUpdate(), 250); }
+  componentWillUnmount() { clearInterval(this._tick); const t = this._m && this._m.tm; if (t) Object.keys(t).forEach((k) => clearTimeout(t[k])); }
+  say(s) { const m = this._m; const n = ((Date.now() - (this._t0 = this._t0 || Date.now())) / 1000).toFixed(1).padStart(5, ' '); m.log.unshift(n + 's  ' + s); m.log.length = Math.min(m.log.length, 14); }
+  after(k, ms, fn) { const m = this._m; clearTimeout(m.tm[k]); m.tm[k] = setTimeout(() => { fn(); this.forceUpdate(); }, ms); }
+  // The scale of the dial: the entity's min_temp..max_temp for the mode, cut to the panel's own 65 to 85.
+  limitsFor(mode) { const m = this._m, FLOOR = 65, CAP = 85; const e = mode === 2 ? [m.sim.coolMin, 99] : mode === 3 ? [45, 99] : [45, 80]; return [Math.max(FLOOR, e[0]), Math.min(CAP, e[1])]; }
+  // What one handle may take. In Auto the entity only says 45..99, so the panel falls back on what it learned in Heat and Cool.
+  handleLimits(mode, which) {
+    const m = this._m, sc = this.limitsFor(mode === 3 ? 3 : mode);
+    if (mode !== 3) return sc;
+    return which === 0 ? [sc[0], Math.min(sc[1], m.learned.heatMax || sc[1])] : [Math.max(sc[0], m.learned.coolMin || sc[0]), sc[1]];
+  }
+  name(v) { return ['off', 'heat', 'cool', 'auto'][v]; }
+  note(text) { const m = this._m; m.note = text; m.noteUntil = Date.now() + 5000; }
+  hold() {
+    const m = this._m;
+    this.after('hold', 60000, () => { if (m.stage !== 'idle') { this.revert(); this.note("Thermostat didn't apply that change. Try again"); this.say('no echo after ' + ((Date.now() - m.editAt) / 1000).toFixed(1) + 's: reverted'); } });
+  }
+  // step 1: the mode goes out alone. The dial is locked and rescales only when the thermostat reports the new mode.
+  setMode(v) {
+    const m = this.m(); if (m.stage === 'mode' || (v === m.c.mode && m.stage === 'idle')) return;
+    clearTimeout(m.tm.commit); clearTimeout(m.tm.answer);
+    m.mode = v; m.t = { 1: m.c.t[1], 2: m.c.t[2] }; m.stage = 'mode'; m.sent = true; m.editAt = Date.now();
+    this.say('sent set_hvac_mode ' + this.name(v));
+    this.hold();
+    const o = m.sim.outcome;
+    if (o === 'cloud') this.after('answer', 1800, () => { this.say('refused: home_assistant_error (1.8 s)'); this.revert(); this.note("Thermostat didn't accept that. Try again"); });
+    else if (o !== 'silent') this.after('answer', m.sim.echo, () => this.applyMode(v));
+    this.forceUpdate();
+  }
+  applyMode(v) {
+    const m = this._m; clearTimeout(m.tm.hold);
+    if (v === 3 && m.c.t[2] < m.c.t[1] + 2) { m.c.t[2] = Math.min(85, m.c.t[1] + 2); }   // the thermostat keeps its 2 degree gap when it enters Auto
+    if (v === 1) m.learned.heatMax = 80;
+    if (v === 2) m.learned.coolMin = m.sim.coolMin;
+    if (m.lockNote) { m.noteUntil = 0; m.lockNote = false; }
+    m.c.mode = v; m.stage = 'idle'; m.sent = false; m.pop++; m.sel = 0;
+    m.t = { 1: m.c.t[1], 2: m.c.t[2] };
+    const lim = this.limitsFor(v);
+    this.say('echo after ' + ((Date.now() - m.editAt) / 1000).toFixed(1) + 's: thermostat reports ' + this.name(v) + (v ? ', limits ' + lim[0] + ' to ' + lim[1] + ', target ' + (v === 3 ? m.c.t[1] + ' to ' + m.c.t[2] : m.c.t[v]) : ''));
+    this.equipment();
+  }
+  // a touch on the dial or on - and + while a mode change waits: the panel says why nothing happened (and stops saying it when the mode is reported)
+  blockedTap() {
+    const m = this._m; if (m.stage !== 'mode' || Date.now() < m.noteUntil) return;
+    this.note('Switching to ' + this.name(m.mode)[0].toUpperCase() + this.name(m.mode).slice(1) + '. Wait for the thermostat'); m.lockNote = true;
+    this.forceUpdate();
+  }
+  // step 2 (only after the mode echo): the setpoint, clamped to the limits the thermostat just reported (or, in Auto, learned).
+  setTarget(v, handle) {
+    const m = this.m();
+    if (m.stage === 'mode') { this.blockedTap(); return; }
+    if (m.c.mode === 0) return;
+    const mode = m.c.mode;
+    let h = 0;
+    if (mode === 3) h = handle != null ? handle : m.sel;
+    const key = mode === 3 ? (h === 0 ? 1 : 2) : mode;
+    const lim = this.handleLimits(mode, h);
+    const x = Math.max(lim[0], Math.min(lim[1], v));
+    if (x !== v && Date.now() > m.noteUntil) {
+      if (v < lim[0]) this.note(lim[0] === 65 ? 'Lowest allowed here is 65°' : "Thermostat's lowest is " + lim[0] + '°');
+      else this.note(lim[1] === 85 ? 'Highest allowed here is 85°' : "Thermostat's highest is " + lim[1] + '°');
+    }
+    if (m.stage === 'idle') m.editAt = Date.now();
+    m.t[key] = x; m.sel = h;
+    if (mode === 3) {   // the two handles keep 2 degrees between them: the one that was not touched gives way, inside its own limits
+      const GAP = 2;
+      if (h === 0 && m.t[2] < m.t[1] + GAP) { const l2 = this.handleLimits(3, 1); m.t[2] = Math.min(l2[1], m.t[1] + GAP); if (m.t[2] < m.t[1] + GAP) m.t[1] = m.t[2] - GAP; }
+      if (h === 1 && m.t[1] > m.t[2] - GAP) { const l1 = this.handleLimits(3, 0); m.t[1] = Math.max(l1[0], m.t[2] - GAP); if (m.t[1] > m.t[2] - GAP) m.t[2] = m.t[1] + GAP; }
+    }
+    m.stage = 'temp'; m.sent = false;
+    this.after('commit', 700, () => this.send());
+    this.hold();
+    this.forceUpdate();
+  }
+  send() {
+    const m = this._m; const mode = m.c.mode; m.sent = true; const lo = m.t[1], hi = m.t[2];
+    this.say(mode === 3 ? 'sent set_temperature low ' + lo + ' high ' + hi : 'sent set_temperature ' + m.t[mode]);
+    // the thermostat's own limits, which the panel may not know in Auto: it refuses through the cloud, not through Home Assistant
+    const outside = mode === 3 && (lo > 80 || hi < m.sim.coolMin);
+    const o = outside ? 'cloud' : m.sim.outcome;
+    if (o === 'accept') this.after('answer', m.sim.echo, () => this.applyTemp(mode, lo, hi, m.t[mode]));
+    else if (o === 'late') {   // a Sensi: the cloud accepted it, then reports the old state until the thermostat has taken the change (about 33 s)
+      this.after('stale', 2000, () => this.say('thermostat reports the old value again (the cloud has not heard from it yet): ignored while the hold runs'));
+      this.after('answer', 33000, () => this.applyTemp(mode, lo, hi, m.t[mode]));
+    }
+    else if (o === 'invalid') this.after('answer', 40, () => { this.say('refused: service_validation_error (40 ms)'); this.revert(); this.note("Thermostat won't take that value. Try another"); });
+    else if (o === 'cloud') this.after('answer', 1800, () => { this.say('refused: home_assistant_error, Forbidden (1.8 s)' + (outside ? ' (outside the thermostat\'s own limits)' : '')); this.revert(); this.note("Thermostat didn't accept that. Try again"); });
+  }
+  applyTemp(mode, lo, hi, val) {
+    const m = this._m;
+    let same;
+    if (mode === 3) { m.c.t[1] = lo; m.c.t[2] = hi; same = m.t[1] === lo && m.t[2] === hi; }
+    else { m.c.t[mode] = val; same = m.t[mode] === val; }
+    if (!same) { this.say('thermostat reports an older value; still waiting for the latest'); this.equipment(); return; }
+    clearTimeout(m.tm.hold);
+    m.stage = 'idle'; m.sent = false; m.pop++;
+    this.say('echo after ' + ((Date.now() - m.editAt) / 1000).toFixed(1) + 's: thermostat reports ' + this.name(mode) + ' ' + (mode === 3 ? lo + ' to ' + hi : val));
+    this.equipment();
+  }
+  revert() {
+    const m = this._m; clearTimeout(m.tm.commit); clearTimeout(m.tm.hold); clearTimeout(m.tm.answer); clearTimeout(m.tm.stale); m.lockNote = false;
+    m.stage = 'idle'; m.sent = false; m.mode = m.c.mode; m.t = { 1: m.c.t[1], 2: m.c.t[2] };
+  }
+  want() {
+    const m = this._m, c = m.c, cur = m.sim.cur;
+    if ((c.mode === 1 || c.mode === 3) && cur < c.t[1]) return 'heating';
+    if ((c.mode === 2 || c.mode === 3) && cur > c.t[2]) return 'cooling';
+    return null;
+  }
+  equipment() {
+    const m = this._m, want = this.want();
+    clearTimeout(m.tm.equip);
+    if (!want) { m.action = 'idle'; m.unmetSince = 0; return; }
+    if (m.action === want) { m.unmetSince = 0; return; }
+    if (m.sim.equip === 0) { m.action = want; m.unmetSince = 0; this.say('thermostat reports ' + want); return; }
+    if (!m.unmetSince) { m.unmetSince = Date.now(); this.say('asks for ' + (want === 'heating' ? 'heat' : 'cool') + ' and reports ' + m.action + ' (protection delay)'); }
+    this.after('equip', m.sim.equip, () => { m.action = want; m.unmetSince = 0; this.say('thermostat reports ' + want); });
+  }
+  renderVals() {
+    const m = this.m(); const now = Date.now();
+    const switching = m.stage === 'mode', busy = m.stage !== 'idle';
+    const auto = m.c.mode === 3;
+    const scale = this.limitsFor(m.c.mode === 0 ? 1 : m.c.mode);
+    const want = this.want();
+    const waiting = !!want && m.action !== want && m.unmetSince && now - m.unmetSince >= 4000 && now - m.unmetSince < 300000;
+    const fresh = !!want && m.action === want;   // an action the setpoints do not call for is the thermostat catching up: not shown
+    const actLabel = m.c.mode === 0 ? 'Off' : waiting ? 'Waiting to start' : fresh ? (m.action === 'heating' ? 'Heating' : 'Cooling') : 'Idle';
+    const noteOn = m.noteUntil > now;
+    const v1 = m.c.mode === 2 ? m.t[2] : m.t[1], v2 = m.t[2];
+    const Mname = ['Off', 'Heat', 'Cool', 'Auto'][m.mode];
+    let subText, subColor = '#A3ACBD', dot = 0;
+    if (noteOn) { subText = m.note; subColor = '#FF8A66'; }
+    else if (switching) { subText = 'Switching to ' + Mname + '. Waiting for the thermostat'; subColor = '#EEF1F6'; dot = 1; }
+    else if (busy) { subText = m.sent ? 'Setting. Waiting for the thermostat' : 'Setting. Not sent yet'; subColor = '#EEF1F6'; dot = 1; }
+    else { subText = m.c.mode === 0 ? 'Thermostat is off. Choose a mode' : actLabel + (m.c.mode ? ' · target ' + (auto ? m.c.t[1] + ' to ' + m.c.t[2] : m.c.t[m.c.mode]) + '°F' : ''); if (waiting) dot = 1; }
+    const T = '200ms cubic-bezier(.2,.8,.2,1)';
+    const modeDefs = [[0, 'M12 3v8 M6.5 6.5a8 8 0 1 0 11 0', 'Off'], [1, 'M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-6 1-9z', 'Heat'], [2, 'M12 3v18 M4.2 7.5l15.6 9 M4.2 16.5l15.6-9', 'Cool'], [3, 'M6 19l6-14 6 14 M8.5 14h7', 'Auto']];
+    const modes = modeDefs.map(([v, icon, label]) => {
+      const on = m.c.mode === v, pend = switching && m.mode === v, col = v === 1 ? '#FF8A66' : v === 2 ? '#5CC8F5' : v === 3 ? '#EEF1F6' : '#A3ACBD';   // the selected button wears the mode's colour
+      return {
+        label, icon, pressed: on, cls: pend ? 'modepend' : '',
+        pick: () => this.setMode(v),
+        style: 'height:120px;border-radius:24px;box-sizing:border-box;border:' + (pend ? 4 : 2) + 'px solid ' + (on ? col : '#3A4256') + ';background:' + (on ? col : '#1B202B') + ';color:' + (on ? '#1A1204' : '#EEF1F6') + ';transition:background ' + T + ',border-color ' + T + ',color ' + T + ';' + (pend ? 'animation:modering 1300ms ease-in-out infinite;' : '')
+      };
+    });
+    const fans = ['Auto', 'On', 'Circulate'].map((label, i) => ({
+      label, pressed: m.fan === i, pick: () => { m.fan = i; this.forceUpdate(); },
+      style: 'height:100%;border:0;border-radius:17px;font-size:26px;font-weight:700;background:' + (m.fan === i ? '#EEF1F6' : 'transparent') + ';color:' + (m.fan === i ? '#1A1204' : '#A3ACBD') + ';transition:background ' + T + ',color ' + T + ';'
+    }));
+    const opt = (key, val, label) => ({
+      label, on: m.sim[key] === val,
+      pick: () => { m.sim[key] = val; if (key === 'cur' || key === 'equip') this.equipment(); if (key === 'coolMin') { this.say('thermostat limits changed: cool lowest ' + val + ' (panel range 65 to 85)'); if (m.c.mode === 2) m.learned.coolMin = val; } this.forceUpdate(); },
+      style: 'height:48px;padding:0 18px;border-radius:14px;border:2px solid ' + (m.sim[key] === val ? '#EEF1F6' : '#3A4256') + ';background:' + (m.sim[key] === val ? '#EEF1F6' : '#1B202B') + ';color:' + (m.sim[key] === val ? '#1A1204' : '#EEF1F6') + ';font-size:20px;font-weight:700;'
+    });
+    const rows = [
+      { label: 'Next command', opts: [opt('outcome', 'accept', 'Accepted'), opt('outcome', 'invalid', 'Value refused'), opt('outcome', 'cloud', 'Cloud error'), opt('outcome', 'silent', 'No answer'), opt('outcome', 'late', 'Slow thermostat (33 s)')] },
+      { label: 'Answers after', opts: [opt('echo', 500, '0.5 s'), opt('echo', 1200, '1.2 s'), opt('echo', 3500, '3.5 s')] },
+      { label: 'Equipment starts', opts: [opt('equip', 0, 'At once'), opt('equip', 10000, 'After 10 s'), opt('equip', 25000, 'After 25 s')] },
+      { label: 'Room temperature', opts: [opt('cur', 68, '68°'), opt('cur', 71, '71°'), opt('cur', 76, '76°')] },
+      { label: 'Cool range', opts: [opt('coolMin', 65, '65 to 85 (set in the app)'), opt('coolMin', 70, '70 to 85 (before)')] }
+    ];
+    const lockedBtn = 'opacity:' + (switching || m.c.mode === 0 ? 0.45 : 1) + ';transition:opacity 150ms linear;';
+    const cur = m.c.mode === 3 ? (m.sel === 0 ? m.t[1] : m.t[2]) : m.t[m.c.mode];
+    const lead = switching ? 'Switching to' : m.c.mode === 0 ? 'Thermostat' : busy ? 'Setting to' : m.mode === 1 ? 'Heat to' : 'Cool to';
+    return {
+      subText, subStyle: 'color:' + subColor + ';transition:color ' + T + ';',
+      dotStyle: 'display:inline-block;width:' + (dot ? 12 : 0) + 'px;margin-right:' + (dot ? 12 : 0) + 'px;height:12px;border-radius:50%;background:' + (busy ? '#EEF1F6' : '#FF8A66') + ';opacity:' + (dot ? 1 : 0) + ';' + (dot ? 'animation:breathe 1600ms ease-in-out infinite;' : '') + 'transition:opacity 150ms linear;',
+      mode: m.c.mode, target: m.mode, muted: switching, shownValue: v1, shownValue2: v2, sel: m.sel, scaleLo: scale[0], scaleHi: scale[1], pending: busy, pop: m.pop, locked: switching || m.c.mode === 0,
+      valueText: switching ? Mname : '',
+      lead,
+      nowText: 'Now ' + m.sim.cur + '°', indoor: m.sim.cur + '°F',
+      modes, fans, rows, log: m.log, lockedBtn,
+      onPick: (v, start) => { const mm = this._m; if (mm.c.mode === 3 && start) { mm.sel = Math.abs(v - mm.t[1]) <= Math.abs(v - mm.t[2]) ? 0 : 1; } this.setTarget(v); },
+      onSel: (i) => { this._m.sel = i; this.forceUpdate(); },
+      onBlocked: () => this.blockedTap(),
+      stepDown: () => this.setTarget(cur - 1),
+      stepUp: () => this.setTarget(cur + 1),
+      reset: () => { Object.keys(m.tm).forEach((k) => clearTimeout(m.tm[k])); this._m = null; this._t0 = 0; this.forceUpdate(); }
+    };
+  }
+}
+</script>
+</body>
+</html>

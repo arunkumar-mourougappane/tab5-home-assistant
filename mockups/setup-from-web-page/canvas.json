@@ -1,0 +1,237 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-22T12:00:00Z"
+ },
+ "title": "Gundam Tab setup from a web page: mockup",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Panel-Setup.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 720,
+   "title": "1 \u00b7 Panel: setup mode (first draft, replaced by the options below)"
+  },
+  "Panel-Progress.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 720,
+   "title": "2 \u00b7 Panel: while the browser is working"
+  },
+  "Panel-Settings.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 720,
+   "title": "3 \u00b7 Panel: Settings, reopen setup later"
+  },
+  "Web-Desktop.dc.html": {
+   "x": 0,
+   "y": 1100,
+   "w": 1000,
+   "h": 900,
+   "title": "5 \u00b7 Setup page, desktop (try it)",
+   "is_interactive": true
+  },
+  "Web-Phone-Token.dc.html": {
+   "x": 1080,
+   "y": 1100,
+   "w": 390,
+   "h": 844,
+   "title": "6 \u00b7 Phone: token refused",
+   "is_interactive": true
+  },
+  "Web-Phone-Devices.dc.html": {
+   "x": 1550,
+   "y": 1100,
+   "w": 390,
+   "h": 844,
+   "title": "7 \u00b7 Phone: choose devices",
+   "is_interactive": true
+  },
+  "Setup.dc.html": {
+   "x": 2020,
+   "y": 1100,
+   "w": 1000,
+   "h": 900,
+   "title": "The page itself (shared by 5 to 7)",
+   "is_interactive": true
+  },
+  "Panel-Scan.dc.html": {
+   "x": 4080,
+   "y": 0,
+   "w": 1280,
+   "h": 720,
+   "title": "4 \u00b7 Panel: scan the token (camera, later)"
+  },
+  "Panel-About.dc.html": {
+   "x": 5440,
+   "y": 0,
+   "w": 1280,
+   "h": 720,
+   "title": "About page and boot easter egg (tap Version 7 times)",
+   "is_interactive": true
+  },
+  "Panel-Setup-B1.dc.html": {
+   "x": 0,
+   "y": 2500,
+   "w": 1280,
+   "h": 720,
+   "title": "B1 \u00b7 Recommended, screen 1: join the Wi-Fi"
+  },
+  "Panel-Setup-B2.dc.html": {
+   "x": 1360,
+   "y": 2500,
+   "w": 1280,
+   "h": 720,
+   "title": "B2 \u00b7 Recommended, screen 2: after a phone joins, open the page"
+  },
+  "Panel-Setup-A.dc.html": {
+   "x": 2720,
+   "y": 2500,
+   "w": 1280,
+   "h": 720,
+   "title": "A \u00b7 Alternative: both codes on one screen"
+  },
+  "Panel-Boot.dc.html": {
+   "x": 0,
+   "y": 3500,
+   "w": 1280,
+   "h": 720,
+   "title": "1 \u00b7 Start-up, every boot: the checks follow the real stages"
+  },
+  "Panel-Boot-New.dc.html": {
+   "x": 1360,
+   "y": 3500,
+   "w": 1280,
+   "h": 720,
+   "title": "2 \u00b7 Start-up, new panel: nothing saved, so setup mode"
+  },
+  "Panel-Boot-NoWifi.dc.html": {
+   "x": 2720,
+   "y": 3500,
+   "w": 1280,
+   "h": 720,
+   "title": "3 \u00b7 Start-up failure: Wi-Fi not reachable"
+  },
+  "Panel-Boot-NoHA.dc.html": {
+   "x": 0,
+   "y": 4300,
+   "w": 1280,
+   "h": 720,
+   "title": "4 \u00b7 Start-up failure: Home Assistant not reachable"
+  },
+  "Panel-Boot-Rejected.dc.html": {
+   "x": 1360,
+   "y": 4300,
+   "w": 1280,
+   "h": 720,
+   "title": "5 \u00b7 Start-up failure: sign-in rejected"
+  }
+ },
+ "order": [
+  "Panel-Setup.dc.html",
+  "Panel-Progress.dc.html",
+  "Panel-Settings.dc.html",
+  "Web-Desktop.dc.html",
+  "Web-Phone-Token.dc.html",
+  "Web-Phone-Devices.dc.html",
+  "Setup.dc.html",
+  "Panel-Scan.dc.html",
+  "Panel-About.dc.html",
+  "Panel-Setup-B1.dc.html",
+  "Panel-Setup-B2.dc.html",
+  "Panel-Setup-A.dc.html",
+  "Panel-Boot.dc.html",
+  "Panel-Boot-New.dc.html",
+  "Panel-Boot-NoWifi.dc.html",
+  "Panel-Boot-NoHA.dc.html",
+  "Panel-Boot-Rejected.dc.html"
+ ],
+ "notes": {
+  "t1": {
+   "x": 0,
+   "y": -260,
+   "text": "On the panel",
+   "kind": "title1",
+   "maxW": 6720
+  },
+  "t2": {
+   "x": 0,
+   "y": 840,
+   "text": "In the browser",
+   "kind": "title1",
+   "maxW": 3020
+  },
+  "n1": {
+   "x": 0,
+   "y": 2100,
+   "w": 560,
+   "fill": "blue",
+   "text": "How it works\nNo profile, or Settings > Reset: the panel starts its own Wi-Fi (Gundam-Setup-XXXX, WPA2, password shown on screen) and a web page at 192.168.4.1. Joining it opens no pop-up (see the note under the new boards); the page is opened in the phone's browser by a second code or by typing 192.168.4.1. Copy and paste work, so the long token is pasted, never typed. The panel keeps the page's answers only when Save is pressed."
+  },
+  "n2": {
+   "x": 620,
+   "y": 2100,
+   "w": 560,
+   "fill": "orange",
+   "text": "Security\nThe token is stored on the panel and never shown again. Setup mode is only on first run or when the owner turns it on in Settings; on the home network it needs the PIN from the screen and switches itself off after 10 minutes. The page is plain http, as the Home Assistant link is today."
+  },
+  "n3": {
+   "x": 1240,
+   "y": 2100,
+   "w": 640,
+   "fill": "purple",
+   "text": "Decided\n- No on-panel keyboard flow in v1; .env stays for development.\n- Devices: picked in the browser first, quick show/hide on the panel later. Both save the same profile; a stale save is refused.\n- The Wi-Fi test can drop the phone for a moment; the page reconnects by itself.\n- Token: paste, or scan Home Assistant's own QR code. It holds the plain token (183 characters, nothing around it). In the browser by photo or screenshot, on the panel by camera.\nOpen\n- The Tab5 camera is untested under Arduino: a short spike comes first."
+  },
+  "t3": {
+   "x": 0,
+   "y": 2240,
+   "text": "Setup screen, decided after the phone test",
+   "kind": "title1",
+   "maxW": 4000
+  },
+  "n4": {
+   "x": 0,
+   "y": 3300,
+   "w": 640,
+   "fill": "yellow",
+   "text": "What the phone test showed\nAn iPhone shows a captive portal in a stripped-down pop-up with no camera or photo picker, and leaving it drops the Wi-Fi. So the panel answers the phone's connectivity check \"online\" from the first request: joining opens no pop-up and the phone stays connected. The setup page is then opened in a real browser, by the second code or by typing the address.\nOption B shows one code at a time (the second code is useless before the phone has joined). Option A shows both. The address is always on screen as the typed fallback."
+  },
+  "n5": {
+   "x": 700,
+   "y": 3300,
+   "w": 640,
+   "fill": "blue",
+   "text": "Panel screen follows the phone\nStep 1 ends when a phone joins the access point. Step 2 ends when a browser requests the setup page. Then the existing screen \"Someone is setting up this panel\" takes over (board 2)."
+  },
+  "t4": {
+   "x": 0,
+   "y": 3360,
+   "text": "Start-up screen: the G.U.N.D.A.M sequence, driven by the real boot",
+   "kind": "title1",
+   "maxW": 4000
+  },
+  "n6": {
+   "x": 2720,
+   "y": 4300,
+   "w": 640,
+   "fill": "blue",
+   "text": "How it behaves\nThe same HUD as the About easter egg, but every row is a real stage and ticks when that stage finishes; the stage that fails sits on CONNECTING, JOINING or SIGNING IN first. G, U, N, D, A and M appear in the first second and the words fill in as the checks pass. It is paced by the boot, not by a timer: today the screen is black for 12 to 15 s, and this fills that time without adding any. At SYSTEM READY the home screen replaces it. Every board plays on its own and has a REPLAY button. The timings here are a 6 to 8 s demo. Reduced motion shows the end state at once."
+  },
+  "n7": {
+   "x": 2720,
+   "y": 4760,
+   "w": 640,
+   "fill": "orange",
+   "text": "Failures stay on the same screen\nThe failed row turns red or amber, the letters dim and a card says what is wrong, what the panel is doing and what to do. Wi-Fi and Home Assistant being down show a bar for the next automatic try (a router that was off at power-up needs no one). A refused token does not retry and has no Try now button, because retrying cannot help: Set up again is the only button. Set up again re-opens setup mode and keeps the saved devices and layout (to be built in M3d: do not ship that sentence before it is true).\nTo decide: the splash should wait for Home Assistant at most about 10 s, then open the home screen with the ribbon showing the state, as it does today; the card stays reachable from the ribbon. New copy goes through design:ux-copy before it is built."
+  }
+ },
+ "designSystems": []
+}

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tab5 status ribbon</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700&amp;display=swap">
+<style>
+body{margin:0;background:#0A0D13;font-family:Inter,system-ui,sans-serif;color:#EEF1F6}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spin{animation:spin 1.1s linear infinite;transform-origin:50% 50%}
+@media (prefers-reduced-motion: reduce){.spin{animation:none}}
+</style>
+</helmet>
+<div style="width:1280px;box-sizing:border-box;padding:48px 0 64px;display:flex;flex-direction:column;gap:20px">
+  <div style="padding:0 32px">
+    <h1 style="margin:0;font-size:40px;line-height:1.15">Status ribbon: symbols and battery</h1>
+    <p style="margin:12px 0 0;font-size:20px;line-height:1.5;color:#A3ACBD;max-width:900px">The 1280 px top ribbon of the home screen, drawn at device size. Healthy shows symbols only. Anything wrong turns its symbol coral or amber and adds a short word, so colour is never the only signal.</p>
+  </div>
+
+  <div style="padding:0 32px;font-size:18px;font-weight:700;color:#A3ACBD;letter-spacing:.04em">TODAY</div>
+  <div style="height:88px;background:#0D1017;display:flex;align-items:center;justify-content:space-between;padding:0 32px;box-sizing:border-box;border-top:1px solid #2A3140;border-bottom:1px solid #2A3140">
+    <div style="font-size:40px;font-weight:700">Tab5</div>
+    <div style="display:flex;align-items:center;gap:14px;font-size:26px;font-weight:500;color:#A3ACBD"><span style="width:14px;height:14px;border-radius:50%;background:#6FD39A;display:inline-block"></span>Connected</div>
+  </div>
+
+  <div style="padding:16px 32px 0;font-size:18px;font-weight:700;color:#A3ACBD;letter-spacing:.04em">PROPOSED, IN EACH STATE</div>
+  <sc-for list="{{states}}" as="s" hint-placeholder-count="7">
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <div style="padding:0 32px;font-size:18px;color:#A3ACBD">{{s.label}}</div>
+      <div style="height:88px;background:#0D1017;display:flex;align-items:center;justify-content:space-between;padding:0 32px;box-sizing:border-box;border-top:1px solid #2A3140;border-bottom:1px solid #2A3140">
+        <div style="font-size:40px;font-weight:700">Tab5</div>
+        <div style="display:flex;align-items:center;gap:28px">
+          <sc-if value="{{s.hasText}}" hint-placeholder-val="{{ false }}"><div style="font-size:26px;font-weight:500;color:{{s.textColor}}">{{s.text}}</div></sc-if>
+          <!-- Home Assistant link -->
+          <sc-if value="{{s.haOk}}" hint-placeholder-val="{{ true }}"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="{{s.haColor}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="{{s.haName}}"><path d="M4 11l8-7 8 7M6 10v10h12V10M9.5 15l2 2 3.5-4"/></svg></sc-if>
+          <sc-if value="{{s.haUnknown}}" hint-placeholder-val="{{ false }}"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="{{s.haColor}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="{{s.haName}}"><path d="M4 11l8-7 8 7M6 10v10h12V10" stroke-dasharray="2 3"/></svg></sc-if>
+          <sc-if value="{{s.haSpin}}" hint-placeholder-val="{{ false }}"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="{{s.haColor}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="{{s.haName}}"><path class="spin" d="M12 3a9 9 0 1 0 9 9"/></svg></sc-if>
+          <sc-if value="{{s.haRefresh}}" hint-placeholder-val="{{ false }}"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="{{s.haColor}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="{{s.haName}}"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"/></svg></sc-if>
+          <sc-if value="{{s.haLock}}" hint-placeholder-val="{{ false }}"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="{{s.haColor}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="{{s.haName}}"><path d="M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3"/></svg></sc-if>
+          <!-- Wi-Fi -->
+          <div role="img" aria-label="{{s.wifiName}}" style="position:relative;width:40px;height:40px">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M1.42 9a16 16 0 0 1 21.16 0" stroke="{{s.w3}}"/>
+              <path d="M5 12.55a11 11 0 0 1 14.08 0" stroke="{{s.w2}}"/>
+              <path d="M8.53 16.11a6 6 0 0 1 6.95 0" stroke="{{s.w1}}"/>
+              <path d="M12 20h.01" stroke="{{s.w0}}" stroke-width="3"/>
+            </svg>
+            <sc-if value="{{s.wifiCut}}" hint-placeholder-val="{{ false }}"><svg width="40" height="40" viewBox="0 0 40 40" style="position:absolute;left:0;top:0" aria-hidden="true"><path d="M5 35L35 5" stroke="#FF8A66" stroke-width="3.5" stroke-linecap="round"/></svg></sc-if>
+          </div>
+          <!-- Battery -->
+          <div role="img" aria-label="{{s.batName}}" style="display:flex;align-items:center;gap:10px">
+            <div style="display:flex;align-items:center">
+              <div style="width:52px;height:26px;border:3px solid {{s.batColor}};border-radius:7px;box-sizing:border-box;padding:2px">
+                <div style="width:{{s.batFill}}%;height:100%;border-radius:3px;background:{{s.batColor}}"></div>
+              </div>
+              <div style="width:4px;height:10px;border-radius:0 2px 2px 0;background:{{s.batColor}}"></div>
+            </div>
+            <div style="font-size:26px;font-weight:700;color:{{s.batColor}};min-width:62px">{{s.batText}}</div>
+            <sc-if value="{{s.charging}}" hint-placeholder-val="{{ false }}"><svg width="22" height="26" viewBox="0 0 24 24" fill="#FFB02E" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></sc-if>
+          </div>
+        </div>
+      </div>
+    </div>
+  </sc-for>
+
+  <div style="padding:20px 32px 0;font-size:18px;font-weight:700;color:#A3ACBD;letter-spacing:.04em">TAP THE CLUSTER FOR THE FULL STORY</div>
+  <div style="margin:0 32px;position:relative;height:330px;background:#0D1017;border:1px solid #2A3140;border-radius:20px;overflow:hidden">
+    <div style="position:absolute;right:24px;top:20px;width:520px;box-sizing:border-box;background:#161A23;border:2px solid #6A7388;border-radius:24px;padding:24px 28px;display:flex;flex-direction:column;gap:18px">
+      <div style="display:flex;justify-content:space-between;font-size:26px"><span style="font-weight:700">Home Assistant</span><span style="color:#6FD39A;font-weight:500">Connected</span></div>
+      <div style="display:flex;justify-content:space-between;font-size:26px"><span style="font-weight:700">Wi-Fi</span><span style="color:#A3ACBD;font-weight:500">Strong, 3 of 3 arcs</span></div>
+      <div style="display:flex;justify-content:space-between;font-size:26px"><span style="font-weight:700">Battery</span><span style="color:#A3ACBD;font-weight:500">82%, charging</span></div>
+      <div style="display:flex;justify-content:space-between;font-size:26px"><span style="font-weight:700">Screen off after</span><span style="color:#A3ACBD;font-weight:500">60 s</span></div>
+    </div>
+    <div style="position:absolute;left:32px;top:28px;font-size:20px;line-height:1.5;color:#A3ACBD;max-width:520px">A 72 px tap target around the three symbols opens this card. Symbols alone are enough on a healthy day; this is where the details live, so the ribbon never needs long words.</div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1700}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const MINT = '#6FD39A', CORAL = '#FF8A66', AMBER = '#FFB02E', DIM = '#A3ACBD', OFF = '#6A7388';
+    // Wi-Fi fan: the dot plus up to three arcs, lit from the inside out. n = arcs lit (0 to 3); the dot is lit while there is a link.
+    const fan = (n, c) => ({ w0: n > 0 ? c : '#6A7388', w1: n >= 1 ? c : '#2A3140', w2: n >= 2 ? c : '#2A3140', w3: n >= 3 ? c : '#2A3140' });
+    const st = (o) => Object.assign({
+      label: '', haColor: MINT, haName: 'Home Assistant connected', haOk: true, haUnknown: false, haSpin: false, haRefresh: false, haLock: false,
+      ...fan(3, '#EEF1F6'), wifiName: 'Wi-Fi strong', wifiCut: false,
+      batFill: 82, batColor: '#EEF1F6', batText: '82%', batName: 'Battery 82 percent, charging', charging: true,
+      hasText: false, text: '', textColor: CORAL
+    }, o);
+    const states = [
+      st({ label: 'Healthy, on the wall charger. Symbols only.' }),
+      st({ label: 'Healthy, running on battery (no bolt).', batFill: 64, batText: '64%', charging: false, batName: 'Battery 64 percent' }),
+      st({ label: 'Battery low, not charging: turns coral and says so.', batFill: 12, batColor: CORAL, batText: '12%', charging: false, batName: 'Battery 12 percent, low', hasText: true, text: 'Low battery' }),
+      st({ label: 'Home Assistant reconnecting: amber symbol and a word.', haColor: AMBER, haName: 'Home Assistant reconnecting', haOk: false, haRefresh: true, hasText: true, text: 'Reconnecting…', textColor: AMBER }),
+      st({ label: 'No Wi-Fi: the fan goes grey and is crossed out.', haColor: OFF, haName: 'Home Assistant unknown', haOk: false, haUnknown: true, ...fan(0, OFF), wifiName: 'No Wi-Fi', wifiCut: true, hasText: true, text: 'No Wi-Fi' }),
+      st({ label: 'Token refused: lock, because retrying will not help.', haColor: CORAL, haName: 'Home Assistant sign-in rejected', haOk: false, haLock: true, hasText: true, text: 'Sign-in rejected' }),
+      st({ label: 'Weak Wi-Fi: one arc lit, still connected.', ...fan(1, '#EEF1F6'), wifiName: 'Wi-Fi weak', batFill: 100, batText: '100%', batName: 'Battery full, charging' })
+    ];
+    return { states };
+  }
+}
+</script>
+</body>
+</html>

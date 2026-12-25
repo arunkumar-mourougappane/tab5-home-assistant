@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tab5 design spec</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0D1017}
+*{box-sizing:border-box}
+h2{margin:0}
+.mono{font-family:'JetBrains Mono',ui-monospace,Menlo,monospace}
+</style>
+</helmet>
+<div style="width:100%;max-width:1280px;margin:0 auto;padding:56px 56px 72px;background:#0D1017;color:#EEF1F6;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;gap:64px">
+
+<header>
+  <div style="font-size:16px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#FFB02E">Design spec · v0.2</div>
+  <h1 style="margin:10px 0 0;font-size:56px;line-height:1.05;letter-spacing:-.025em">Tab5 Home Assistant panel</h1>
+  <p style="margin:16px 0 0;font-size:21px;line-height:1.5;color:#B4BCCB;max-width:860px">A registry-driven wall panel: nothing about your home is compiled in. The device discovers Home Assistant, signs in, reads areas, devices and entities, lets you choose what to show, and keeps only that selection live. Data in these mockups comes from a real instance (6 areas, 55 devices, 209 active entities).</p>
+</header>
+
+<!-- Principles -->
+<section>
+  <h2 style="font-size:32px;letter-spacing:-.01em;margin-bottom:20px">Principles</h2>
+  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px">
+    <sc-for list="{{principles}}" as="p" hint-placeholder-count="4"><div style="background:#161A23;border-radius:20px;padding:22px"><div style="font-size:21px;font-weight:700">{{p.t}}</div><div style="font-size:17px;line-height:1.5;color:#B4BCCB;margin-top:8px">{{p.d}}</div></div></sc-for>
+  </div>
+</section>
+
+<!-- Architecture -->
+<section>
+  <h2 style="font-size:32px;letter-spacing:-.01em;margin-bottom:8px">Data flow</h2>
+  <p style="margin:0 0 20px;font-size:18px;color:#B4BCCB;max-width:820px">One direction of dependency: network → Home Assistant client → profile → UI. The UI never talks to the network; it reads a model and sends intents.</p>
+  <div style="display:flex;align-items:stretch;gap:0;flex-wrap:wrap;row-gap:16px">
+    <sc-for list="{{lanes}}" as="l" hint-placeholder-count="6">
+      <div style="display:flex;align-items:center">
+        <div style="width:160px;min-height:210px;background:#161A23;border-radius:18px;padding:16px;border-top:4px solid {{l.c}};height:100%"><div style="font-size:15px;font-weight:700;color:{{l.c}};letter-spacing:.04em;text-transform:uppercase">{{l.k}}</div><div style="font-size:19px;font-weight:700;margin-top:6px">{{l.t}}</div><div style="font-size:15px;line-height:1.45;color:#B4BCCB;margin-top:8px">{{l.d}}</div></div>
+        <div style="width:24px;text-align:center;font-size:22px;color:#8A94A8" aria-hidden="true">{{l.arrow}}</div>
+      </div>
+    </sc-for>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:24px">
+    <div style="background:#161A23;border-radius:20px;padding:22px"><div style="font-size:19px;font-weight:700">What lives on the device</div>
+      <sc-for list="{{storage}}" as="r" hint-placeholder-count="4"><div style="display:flex;gap:14px;margin-top:12px;font-size:16px;line-height:1.45"><span class="mono" style="color:#FFB02E;width:196px;flex:none;font-size:14px">{{r.k}}</span><span style="color:#B4BCCB">{{r.v}}</span></div></sc-for></div>
+    <div style="background:#161A23;border-radius:20px;padding:22px"><div style="font-size:19px;font-weight:700">Registry joins (verified on HA 2026.6.3)</div>
+      <sc-for list="{{joins}}" as="r" hint-placeholder-count="5"><div style="display:flex;gap:14px;margin-top:12px;font-size:16px;line-height:1.45"><span class="mono" style="color:#5CC8F5;width:196px;flex:none;font-size:14px">{{r.k}}</span><span style="color:#B4BCCB">{{r.v}}</span></div></sc-for></div>
+  </div>
+</section>
+
+<!-- Provisioning states -->
+<section>
+  <h2 style="font-size:32px;letter-spacing:-.01em;margin-bottom:8px">Provisioning state machine</h2>
+  <p style="margin:0 0 20px;font-size:18px;color:#B4BCCB;max-width:820px">Every state has a visible failure path with a plain-language message and a way forward. “Retry” never loses what the user already typed.</p>
+  <div style="background:#161A23;border-radius:20px;overflow:hidden">
+    <div style="display:grid;grid-template-columns:150px 1fr 1fr 1fr;gap:0;font-size:14px;font-weight:700;color:#A3ACBD;letter-spacing:.06em;text-transform:uppercase;padding:14px 22px;border-bottom:1px solid #232938"><div>State</div><div>Enter when</div><div>Success →</div><div>Failure shows</div></div>
+    <sc-for list="{{fsm}}" as="r" hint-placeholder-count="7">
+      <div style="display:grid;grid-template-columns:150px 1fr 1fr 1fr;gap:0;font-size:16px;line-height:1.45;padding:14px 22px;border-bottom:1px solid #1D2230"><div style="font-weight:700">{{r.s}}</div><div style="color:#B4BCCB;padding-right:16px">{{r.a}}</div><div style="color:#B4BCCB;padding-right:16px">{{r.b}}</div><div style="color:#FFB59E">{{r.c}}</div></div>
+    </sc-for>
+  </div>
+</section>
+
+<!-- IA -->
+<section>
+  <h2 style="font-size:32px;letter-spacing:-.01em;margin-bottom:8px">Information architecture</h2>
+  <p style="margin:0 0 20px;font-size:18px;color:#B4BCCB;max-width:820px">Two ways into the same devices: by place (rooms) and by kind (devices). Both end at the same tile and the same control sheet.</p>
+  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px">
+    <sc-for list="{{ia}}" as="n" hint-placeholder-count="4"><div style="background:#161A23;border-radius:20px;padding:22px;border-top:4px solid {{n.c}}"><div style="font-size:22px;font-weight:700">{{n.t}}</div><div style="font-size:15px;color:#A3ACBD;margin-top:2px">{{n.s}}</div>
+      <sc-for list="{{n.items}}" as="i" hint-placeholder-count="4"><div style="font-size:16px;line-height:1.4;color:#C9D1E0;margin-top:10px;padding-left:14px;border-left:2px solid #2A3140">{{i}}</div></sc-for></div></sc-for>
+  </div>
+</section>
+
+<!-- Tokens -->
+<section>
+  <h2 style="font-size:32px;letter-spacing:-.01em;margin-bottom:20px">Tokens</h2>
+  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px">
+    <sc-for list="{{colors}}" as="c" hint-placeholder-count="12"><div style="background:#161A23;border-radius:16px;overflow:hidden"><div style="height:64px;background:{{c.hex}}"></div><div style="padding:12px 14px"><div style="font-size:16px;font-weight:700">{{c.n}}</div><div class="mono" style="font-size:13px;color:#A3ACBD;margin-top:2px">{{c.hex}} · {{c.cr}}</div><div style="font-size:14px;color:#B4BCCB;margin-top:4px;line-height:1.35">{{c.u}}</div></div></div></sc-for>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px">
+    <div style="background:#161A23;border-radius:20px;padding:22px"><div style="font-size:19px;font-weight:700;margin-bottom:6px">Type (Inter 500 and 700 only, px = device px)</div>
+      <sc-for list="{{types}}" as="t" hint-placeholder-count="6"><div style="display:flex;align-items:baseline;gap:16px;margin-top:10px"><span class="mono" style="font-size:13px;color:#A3ACBD;width:92px;flex:none">{{t.k}}</span><span style="font-size:{{t.px}}px;font-weight:{{t.w}};line-height:1.1;white-space:nowrap">{{t.sample}}</span></div></sc-for></div>
+    <div style="background:#161A23;border-radius:20px;padding:22px"><div style="font-size:19px;font-weight:700;margin-bottom:6px">Spacing &amp; shape</div>
+      <sc-for list="{{shape}}" as="r" hint-placeholder-count="6"><div style="display:flex;gap:14px;margin-top:12px;font-size:16px"><span class="mono" style="color:#FFB02E;width:150px;flex:none;font-size:14px">{{r.k}}</span><span style="color:#B4BCCB;line-height:1.4">{{r.v}}</span></div></sc-for></div>
+  </div>
+</section>
+
+<!-- Touch -->
+<section>
+  <h2 style="font-size:32px;letter-spacing:-.01em;margin-bottom:8px">Touch targets on a 5-inch panel</h2>
+  <p style="margin:0 0 20px;font-size:18px;color:#B4BCCB;max-width:900px">Tab5 is a nominal 5″ 16:9 panel at 1280×720. That is about 110.7 mm wide, so roughly 11.6 px per millimetre (≈294 ppi). Google recommends 7–10 mm targets (48 dp ≈ 9 mm). A 44-px “iOS-sized” button here would be only 3.8 mm, which is why the mockups use far larger numbers than a phone UI.</p>
+  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px">
+    <sc-for list="{{targets}}" as="t" hint-placeholder-count="4"><div style="background:#161A23;border-radius:20px;padding:22px"><div style="font-size:40px;font-weight:700;color:{{t.c}};font-variant-numeric:tabular-nums">{{t.px}}</div><div style="font-size:18px;font-weight:700;margin-top:2px">{{t.t}}</div><div style="font-size:15px;color:#B4BCCB;line-height:1.45;margin-top:6px">{{t.d}}</div></div></sc-for>
+  </div>
+  <div style="background:#2A1F1B;border:2px solid #4A3029;border-radius:20px;padding:22px 26px;margin-top:16px">
+    <div style="font-size:19px;font-weight:700;color:#FFB59E">Known deviations in these mockups (fix before implementation)</div>
+    <sc-for list="{{deviations}}" as="d" hint-placeholder-count="4"><div style="font-size:16px;line-height:1.5;color:#E6C9BE;margin-top:8px">• {{d}}</div></sc-for>
+  </div>
+</section>
+
+<!-- Text size -->
+<section>
+  <h2 style="font-size:32px;letter-spacing:-.01em;margin-bottom:8px">Text size on a 5-inch panel</h2>
+  <p style="margin:0 0 20px;font-size:18px;color:#B4BCCB;max-width:900px">At about 294 ppi one device pixel is 0.087 mm. A browser shows a CSS pixel roughly three times larger, so text that looks fine in a mockup is small on the Tab5. In version 0.1, 35 % of the dashboard’s text was under 20 px (below 11 sp). The minimum is now 22 px and the whole UI uses six sizes in two weights. The two device mockups use only these sizes; this documentation page is not held to them.</p>
+  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px">
+    <sc-for list="{{textSizes}}" as="t" hint-placeholder-count="4"><div style="background:#161A23;border-radius:20px;padding:22px"><div style="font-size:40px;font-weight:700;color:{{t.c}};font-variant-numeric:tabular-nums">{{t.px}}</div><div style="font-size:18px;font-weight:700;margin-top:2px">{{t.t}}</div><div style="font-size:15px;color:#B4BCCB;line-height:1.45;margin-top:6px">{{t.d}}</div></div></sc-for>
+  </div>
+  <div style="background:#161A23;border-radius:20px;padding:22px 26px;margin-top:16px">
+    <div style="font-size:19px;font-weight:700">What changed from v0.1 and why</div>
+    <sc-for list="{{textNotes}}" as="d" hint-placeholder-count="4"><div style="font-size:16px;line-height:1.5;color:#C9D1E0;margin-top:8px">• {{d}}</div></sc-for>
+  </div>
+</section>
+
+<!-- Motion -->
+<section>
+  <h2 style="font-size:32px;letter-spacing:-.01em;margin-bottom:8px">Motion</h2>
+  <p style="margin:0 0 20px;font-size:18px;color:#B4BCCB;max-width:900px">Animate transform and opacity only; never layout. At most three full-width animations at once, and everything has a reduced-motion equivalent that keeps the state change and drops the movement. Budget target: 30 fps minimum on a 1280×720 RGB565 double buffer; measure before adding more.</p>
+  <div style="background:#161A23;border-radius:20px;overflow:hidden">
+    <div style="display:grid;grid-template-columns:180px 200px 110px 1fr;gap:0;font-size:14px;font-weight:700;color:#A3ACBD;letter-spacing:.06em;text-transform:uppercase;padding:14px 22px;border-bottom:1px solid #232938"><div>Animation</div><div>Trigger</div><div>Time</div><div>Implementation note (LVGL 9)</div></div>
+    <sc-for list="{{motion}}" as="m" hint-placeholder-count="9"><div style="display:grid;grid-template-columns:180px 200px 110px 1fr;gap:0;font-size:16px;line-height:1.45;padding:13px 22px;border-bottom:1px solid #1D2230"><div style="font-weight:700">{{m.a}}</div><div style="color:#B4BCCB;padding-right:12px">{{m.t}}</div><div class="mono" style="font-size:14px;color:#FFB02E">{{m.d}}</div><div style="color:#B4BCCB">{{m.n}}</div></div></sc-for>
+  </div>
+</section>
+
+<footer style="font-size:15px;color:#A3ACBD;line-height:1.5;border-top:1px solid #232938;padding-top:22px">Prototype caveats: Wi-Fi scan, mDNS and sign-in are simulated; track titles are illustrative; the QR code is a placeholder pattern, not scannable. Entity names, rooms and counts come from a real Home Assistant 2026.6.3 instance. Full write-up in <span class="mono">docs/design/</span> in the repository.</footer>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":3300}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      principles: [
+        { t:'Nothing hard-coded', d:'Rooms, devices and types come from Home Assistant’s registries. A new lamp shows up as a suggestion, never as a firmware change.' },
+        { t:'Glanceable first', d:'From across the room you can tell what is on, playing or open: colour, glow and motion carry state, text confirms it.' },
+        { t:'Big, forgiving targets', d:'Primary controls ≥ 88 px (7.6 mm). Whole tiles are the tap target; the ⋯ button is only for detail.' },
+        { t:'Honest connectivity', d:'Always show whether the data is live. Controls pause visibly when Home Assistant or Wi-Fi is gone.' }
+      ],
+      lanes: [
+        { k:'1 · Discover', t:'mDNS', d:'Browse _home-assistant._tcp; read internal_url, uuid, version from TXT. Manual URL as fallback.', c:'#FFB02E', arrow:'→' },
+        { k:'2 · Authenticate', t:'Login flow', d:'Username/password (+ MFA) via /auth/login_flow, or phone hand-off. Keep refresh token in NVS; access token lasts 30 min.', c:'#5CC8F5', arrow:'→' },
+        { k:'3 · Read', t:'Registries', d:'WebSocket: area list, device list and entity list_for_display once at setup, and again on “Manage devices”.', c:'#B79CFF', arrow:'→' },
+        { k:'4 · Choose', t:'Profile', d:'User picks entities. Saved as JSON: ids, room overrides, order, settings.', c:'#6FD39A', arrow:'→' },
+        { k:'5 · Live', t:'Subscribe', d:'subscribe_entities with only the chosen ids. Compressed diffs, auto-reconnect with backoff.', c:'#FFB02E', arrow:'→' },
+        { k:'6 · Render', t:'UI + intents', d:'LVGL widgets bind to the model. Taps become call_service intents; UI updates on the echoed state.', c:'#5CC8F5', arrow:'' }
+      ],
+      storage: [
+        { k:'NVS (encrypted)', v:'Wi-Fi credentials, HA base URL, refresh token, device name.' },
+        { k:'LittleFS /profile.json', v:'Selected entity ids with room and type, room order, hidden items, last scene per room, display settings.' },
+        { k:'RAM / PSRAM', v:'Registry snapshot while choosing: about 76 KB of JSON (areas 1.5 KB, devices 41 KB, entity list_for_display 34 KB). Afterwards only the selected entities’ state.' },
+        { k:'Never stored', v:'Your HA username and password. They exist only while the sign-in form is open.' }
+      ],
+      joins: [
+        { k:'entity → room', v:'entity.area_id, else its device’s area_id, else “No room set”. 14 of 55 devices have no area on this instance.' },
+        { k:'noise filter', v:'Use config/entity_registry/list_for_display: it already omits disabled entities (209 of 403 here). Then hide entity_category diagnostic or config (76 of 209) by default.' },
+        { k:'type', v:'Entity domain: light, media_player, fan/humidifier → Climate, vacuum, binary_sensor door → Security, scene, switch.' },
+        { k:'groups', v:'Hue “Room” groups are also lights. Offer the group as a master toggle and keep member lamps individually selectable.' },
+        { k:'duplicates', v:'Same device exposed by several integrations (“Soundwave” ×3). Group by device name and flag extras as duplicates.' }
+      ],
+      fsm: [
+        { s:'Welcome', a:'First boot, or factory reset.', b:'Wi-Fi', c:'—' },
+        { s:'Wi-Fi', a:'No stored network, or join failed 3×.', b:'Find HA (IP via DHCP)', c:'“Wrong password” vs “Can’t reach the network”; keep the typed password.' },
+        { s:'Find HA', a:'Wi-Fi up. Search runs 5 s.', b:'Sign in', c:'“No Home Assistant found” + Enter address + Search again.' },
+        { s:'Sign in', a:'Instance chosen.', b:'Scan', c:'Wrong login, MFA required (extra step), or “this Home Assistant is not reachable from here”.' },
+        { s:'Scan', a:'Token valid.', b:'Devices', c:'Partial data → continue with what loaded and retry the rest in the background.' },
+        { s:'Devices', a:'Registries loaded.', b:'Finish (≥ 1 selected)', c:'Empty home: explain how to add devices in HA, offer Retry.' },
+        { s:'Finish', a:'Selection confirmed.', b:'Dashboard (live)', c:'Could not save profile: keep running in RAM and warn once.' }
+      ],
+      ia: [
+        { t:'Home', s:'Overview, one screen', c:'#FFB02E', items:['“Now” strip: lights, media, vacuum, air','Room cards with power button and glow','All lights off + 4 favourite scenes'] },
+        { t:'Rooms', s:'By place', c:'#5CC8F5', items:['List of rooms with live summary','Room detail: Lights, Media, Climate, Cleaning, Security, Scenes','Master “all lights” toggle per room'] },
+        { t:'Devices', s:'By kind', c:'#B79CFF', items:['Tabs: Lights, Media, Climate & air, Cleaning, Security, Scenes','Grouped by room within a type','Same tile and sheet as the room view'] },
+        { t:'Settings', s:'Panel and connection', c:'#6FD39A', items:['Connection health and sign-out','Brightness, dim timer, motion','Manage devices (re-run selection)','Ambient clock preview'] }
+      ],
+      colors: [
+        { n:'Ground', hex:'#0D1017', cr:'—', u:'App background' }, { n:'Surface 1', hex:'#161A23', cr:'—', u:'Panels, rail' },
+        { n:'Surface 2', hex:'#1B202B', cr:'—', u:'Tiles at rest' }, { n:'Surface 3', hex:'#2A3140', cr:'—', u:'Buttons, key caps' },
+        { n:'Text', hex:'#EEF1F6', cr:'15.4:1', u:'Primary text · ratios are vs Surface 1' }, { n:'Text dim', hex:'#A3ACBD', cr:'7.6:1', u:'Secondary text, min 16 px' },
+        { n:'Amber', hex:'#FFB02E', cr:'9.5:1', u:'Accent, lights, primary action' }, { n:'Sky', hex:'#5CC8F5', cr:'9.1:1', u:'Climate and air' },
+        { n:'Violet', hex:'#B79CFF', cr:'7.6:1', u:'Media' }, { n:'Mint', hex:'#6FD39A', cr:'9.5:1', u:'Online, cleaning, success' },
+        { n:'Coral', hex:'#FF8A66', cr:'7.5:1', u:'Open door, alerts' }, { n:'On-accent', hex:'#1A1204', cr:'10.2:1', u:'Text on amber' }
+      ],
+      types: [
+        { k:'Display 56', px:56, w:700, sample:'72.5°F' }, { k:'Headline 40', px:40, w:700, sample:'Living Room' }, { k:'Title 32', px:32, w:700, sample:'Home Office' },
+        { k:'Label 26 / 700', px:26, w:700, sample:'Dinning table side' }, { k:'Body 26 / 500', px:26, w:500, sample:'Pick the network' }, { k:'Caption 22 / 500', px:22, w:500, sample:'On · 60% · Hue color lamp' },
+        { k:'Clock 210', px:22, w:500, sample:'Ambient only: digits, “:”, AM/PM, weight 500.' }
+      ],
+      shape: [
+        { k:'Grid', v:'8 px base; gutters 14–16; screen padding 24; rail 136 px; top bar 88 px.' },
+        { k:'Radius', v:'Tiles 24, cards 22–26, buttons 20, chips 18, keys 14.' },
+        { k:'Tile', v:'148 px tall, 3 per row (356 px wide), names up to about 22 characters. Room card 354×188.' },
+        { k:'State colour', v:'On = tint of the device’s own colour at 10–38 % alpha plus 2 px border at 55 %. Off = Surface 2.' },
+        { k:'Never colour alone', v:'Every state also changes text (“On · 60%”), and active tiles animate or show a bar.' }
+      ],
+      targets: [
+        { px:'81 px', t:'7 mm', d:'Absolute floor. Only for secondary, well-spaced controls.', c:'#FFB59E' },
+        { px:'88 px', t:'7.6 mm', d:'Our rule for primary buttons and tabs.', c:'#FFB02E' },
+        { px:'104 px', t:'9 mm', d:'≈ 48 dp. Use for frequent actions such as room power.', c:'#6FD39A' },
+        { px:'≥ 12 px', t:'Gap between targets', d:'≈ 1 mm of dead space stops mis-taps on a wall mount.', c:'#5CC8F5' }
+      ],
+      textSizes: [
+        { px:'22 px', t:'1.9 mm · 12 sp', d:'Minimum. Captions, units, tile state, secondary lines.', c:'#FFB59E' },
+        { px:'26 px', t:'2.2 mm · 14 sp', d:'Labels and body. Tile names, buttons, list rows.', c:'#FFB02E' },
+        { px:'32–40 px', t:'2.8–3.5 mm', d:'Titles and headlines: room names, sheet titles, clock.', c:'#6FD39A' },
+        { px:'56 / 210 px', t:'4.8 / 18 mm', d:'Display values (56, digits and a few symbols) and the ambient clock (210).', c:'#5CC8F5' }
+      ],
+      textNotes: [
+        'Six sizes (22, 26, 32, 40, 56, 210) and two weights (500, 700), down from 18 sizes and three weights. That is what makes a generated font set small enough to ship.',
+        'Rail widened to 136 px and tiles go from 4 to 3 per row so a 26 px name fits on one line. Fewer, larger tiles suit a wall panel read from a distance.',
+        'Room cards drop the separate dot row: light dots sit beside the icon. Scene shortcuts become two lines (scene, then room) instead of “Living Relax”.',
+        'Copy was shortened rather than shrunk: “Show 6 hidden”, “All off”, one-line Wi-Fi prompt. The ✓ glyph in the scan list is gone (an icon already shows state).',
+        'Digits that change (clock, brightness %, temperature) must be drawn in fixed-width cells on the device; see docs/design/04-fonts.md.'
+      ],
+      deviations: [
+        'On-screen keyboard keys are 68 px tall with 8 px gaps (about 5.9 mm). Acceptable for typing, but raise to 76 px if the layout allows.',
+        '“⋯” details buttons are 64 px and the remove badges in edit mode are 64 px. Raise both to 80 px.',
+        'Provisioning Back / Continue buttons are 76 px and form buttons 72 px. Raise to 88 px where the layout allows.',
+        'Room power buttons are 76 px. Raise to 88 px.',
+        'This is a mockup on a desktop pointer. Hit areas still need testing with a finger on the real display.'
+      ],
+      motion: [
+        { a:'State change', t:'Toggle a tile', d:'350 ms', n:'Cross-fade background, glow and border (lv_style transition on bg_color, border_color, shadow_opa). Never animate size.' },
+        { a:'Press', t:'Finger down', d:'120 ms', n:'Scale to 0.97 using lv_obj_set_style_transform_scale in the PRESSED state.' },
+        { a:'Light glow', t:'Brightness or colour changes', d:'300 ms', n:'Animate shadow width and opacity; colour interpolates from the old to the new value.' },
+        { a:'Fan spin', t:'Fan is on', d:'0.7–2.6 s / turn', n:'lv_anim on transform_rotation, repeat forever; duration scales with speed. Stop when off or when reduced motion is set.' },
+        { a:'Vacuum pulse', t:'Cleaning', d:'1.6 s loop', n:'Expanding ring: transform_scale 0.6→1.5 with opa 70→0 %.' },
+        { a:'Equaliser', t:'Media playing', d:'0.5–0.9 s', n:'Three bars, scale-Y alternate with different phase. Draw as small rectangles; cheap.' },
+        { a:'Sheet', t:'Open control sheet', d:'300 ms', n:'Translate Y from 100 %; scrim fades in. Close with the reverse at 220 ms.' },
+        { a:'View change', t:'Switch tab or room', d:'300 ms', n:'Content rises 22 px while fading in. Rail highlight changes instantly.' },
+        { a:'Alert banner', t:'Door opened, Wi-Fi lost', d:'350 ms', n:'Drops from the top, holds 7 s, tap to dismiss. Security alerts use a coral surface and an icon.' },
+        { a:'Reduced motion', t:'Setting or OS flag', d:'0 ms', n:'Keep the colour change, drop translation, rotation and pulses. Spinners become a static ring with text.' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

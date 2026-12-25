@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Panel: setup in progress</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>body{margin:0}@keyframes pulse{from{opacity:.35}to{opacity:1}}@media (prefers-reduced-motion: reduce){.pulse{animation:none!important}}</style>
+</helmet>
+<div style="width:1280px;height:720px;box-sizing:border-box;background:#05070B;color:#EAF0F7;font-family:Inter,system-ui,sans-serif;padding:44px 72px;display:flex;flex-direction:column;gap:28px">
+<div style="font-size:24px;font-weight:600;letter-spacing:2px;color:#9AA9BA">SETUP</div>
+<h1 style="margin:0;font-size:52px;line-height:1.15;font-weight:700">Someone is setting up this panel</h1>
+<div style="display:flex;flex-direction:column;gap:16px;flex:1">
+<div style="display:flex;gap:20px;align-items:center"><div style="flex:none;width:44px;height:44px;border-radius:22px;background:#2FA866;color:#05070B;font-size:28px;font-weight:700;display:flex;align-items:center;justify-content:center" aria-hidden="true">&#10003;</div><div style="display:flex;flex-direction:column;gap:2px"><div style="font-size:32px;font-weight:600;color:#EAF0F7">Phone connected</div></div></div><div style="display:flex;gap:20px;align-items:center"><div style="flex:none;width:44px;height:44px;border-radius:22px;background:#2FA866;color:#05070B;font-size:28px;font-weight:700;display:flex;align-items:center;justify-content:center" aria-hidden="true">&#10003;</div><div style="display:flex;flex-direction:column;gap:2px"><div style="font-size:32px;font-weight:600;color:#EAF0F7">Wi-Fi joined</div><div style="font-size:26px;color:#9AA9BA">Home-WiFi</div></div></div><div style="display:flex;gap:20px;align-items:center"><div style="flex:none;width:44px;height:44px;border-radius:22px;background:#2FA866;color:#05070B;font-size:28px;font-weight:700;display:flex;align-items:center;justify-content:center" aria-hidden="true">&#10003;</div><div style="display:flex;flex-direction:column;gap:2px"><div style="font-size:32px;font-weight:600;color:#EAF0F7">Home Assistant connected</div><div style="font-size:26px;color:#9AA9BA">homeassistant.local:8123</div></div></div><div style="display:flex;gap:20px;align-items:center"><div class="pulse" style="flex:none;width:44px;height:44px;border-radius:22px;border:4px solid #5AB0FF;box-sizing:border-box;animation:pulse 1.2s ease-in-out infinite alternate" aria-hidden="true"></div><div style="display:flex;flex-direction:column;gap:2px"><div style="font-size:32px;font-weight:600;color:#EAF0F7">Choosing devices</div><div style="font-size:26px;color:#9AA9BA">20 items selected so far</div></div></div><div style="display:flex;gap:20px;align-items:center"><div style="flex:none;width:44px;height:44px;border-radius:22px;border:3px solid #4B5B6E;box-sizing:border-box" aria-hidden="true"></div><div style="display:flex;flex-direction:column;gap:2px"><div style="font-size:32px;font-weight:600;color:#9AA9BA">Finish</div></div></div>
+</div>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:24px"><div style="font-size:26px;color:#9AA9BA">You can walk away. Setup carries on in the browser.</div>
+<div style="flex:none;min-height:76px;display:flex;align-items:center;padding:0 36px;border-radius:16px;border:2px solid #4B5B6E;font-size:28px;font-weight:600">Cancel setup</div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

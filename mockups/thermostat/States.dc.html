@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Thermostat states and motion</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:'Inter',system-ui,sans-serif;background:#0D1017}
+@keyframes breathe{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}}
+@media (prefers-reduced-motion: reduce){.dot{animation:none!important;opacity:1!important}}
+</style>
+</helmet>
+<div style="width:1280px;box-sizing:border-box;padding:40px 48px 48px;background:#0D1017;color:#EEF1F6;font-family:'Inter',system-ui,sans-serif">
+  <h1 style="margin:0 0 8px;font-size:36px;line-height:44px;font-weight:700">Thermostat dial: what moves and when</h1>
+  <p style="margin:0 0 32px;font-size:20px;line-height:30px;color:#A3ACBD;max-width:980px">Sixteen moments of the same sheet, as the panel draws them. The first row is a setpoint being sent and answered; the second is a mode change, where the thermostat's answer decides the dial's range; the third is the failures; the fourth is Auto, with its two handles; the last is a tap while switching, a slow thermostat, the colour of the selected mode button and Off. Timings are the ones in the prototype next to this board.</p>
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px">
+    <div style="background:#161A23;border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:14px">
+      <div style="font-size:20px;font-weight:700;line-height:26px;color:#A3ACBD">1 · SET</div>
+      <div style="display:flex;justify-content:center"><dc-import name="Dial" mode="1" value="74" scale-lo="65" scale-hi="80" pending="{{ f }}" pop="0" lead="Heat to" now-text="Now 71°" value-text="" locked="{{ f }}" hint-size="290px,290px"></dc-import></div>
+      <div style="font-size:22px;line-height:30px;font-weight:500;color:#A3ACBD;display:flex;align-items:center;gap:12px">Idle · target 74°F</div>
+      <p style="margin:0;font-size:19px;line-height:28px;color:#C9D0DD">The thermostat reports what the dial shows. Solid white handle, full-strength number. The ends of the arc are the narrower of the thermostat's limits and the panel's own 65 to 85: here 65 and 80.</p>
+    </div>
+    <div style="background:#161A23;border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:14px">
+      <div style="font-size:20px;font-weight:700;line-height:26px;color:#EEF1F6">2 · SENT, NOT SET YET</div>
+      <div style="display:flex;justify-content:center"><dc-import name="Dial" mode="1" value="76" scale-lo="65" scale-hi="80" pending="{{ t }}" pop="0" lead="Setting to" now-text="Now 71°" value-text="" locked="{{ f }}" hint-size="290px,290px"></dc-import></div>
+      <div style="font-size:22px;line-height:30px;font-weight:500;color:#EEF1F6;display:flex;align-items:center;gap:12px"><span class="dot" style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#EEF1F6;animation:breathe 1600ms ease-in-out infinite"></span>Setting. Waiting for the thermostat</div>
+      <p style="margin:0;font-size:19px;line-height:28px;color:#C9D0DD">The handle glides to 76 in 220 ms, then pulses a ring every 1.3 s. The number is dimmed to 60% and the lead word changes. Text carries the meaning; the pulse only draws the eye.</p>
+    </div>
+    <div style="background:#161A23;border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:14px">
+      <div style="font-size:20px;font-weight:700;line-height:26px;color:#A3ACBD">3 · THE THERMOSTAT ANSWERED</div>
+      <div style="display:flex;justify-content:center"><dc-import name="Dial" mode="1" value="76" scale-lo="65" scale-hi="80" pending="{{ f }}" pop="1" lead="Heat to" now-text="Now 71°" value-text="" locked="{{ f }}" hint-size="290px,290px"></dc-import></div>
+      <div style="font-size:22px;line-height:30px;font-weight:500;color:#A3ACBD;display:flex;align-items:center;gap:12px">Idle · target 76°F</div>
+      <p style="margin:0;font-size:19px;line-height:28px;color:#C9D0DD">The ring stops, the handle gives one small pop (240 ms, 1.35 times its size) and the number returns to full strength. That pop is how "now it is set" reads.</p>
+    </div>
+    <div style="background:#161A23;border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:14px">
+      <div style="font-size:20px;font-weight:700;line-height:26px;color:#EEF1F6">4 · SWITCHING MODE</div>
+      <div style="display:flex;justify-content:center"><dc-import name="Dial" mode="1" target="2" muted="{{ t }}" value="74" scale-lo="65" scale-hi="80" pending="{{ t }}" pop="0" lead="Switching to" now-text="Now 71°" value-text="Cool" locked="{{ t }}" hint-size="290px,290px"></dc-import></div>
+      <div style="font-size:22px;line-height:30px;font-weight:500;color:#EEF1F6;display:flex;align-items:center;gap:12px"><span class="dot" style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#EEF1F6;animation:breathe 1600ms ease-in-out infinite"></span>Switching to Cool. Waiting for the thermostat</div>
+      <p style="margin:0;font-size:19px;line-height:28px;color:#C9D0DD">The mode goes out on its own. The dial is locked and greyed: the arc, handle and end numbers are still Heat's and nothing on them can be set. Heat stays the selected button while the Cool button's border breathes, and the middle names the mode instead of a number: the thermostat has not told us Cool's range or target yet.</p>
+    </div>
+    <div style="background:#161A23;border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:14px">
+      <div style="font-size:20px;font-weight:700;line-height:26px;color:#A3ACBD">5 · MODE CONFIRMED: NEW RANGE</div>
+      <div style="display:flex;justify-content:center"><dc-import name="Dial" mode="2" value="70" scale-lo="65" scale-hi="85" pending="{{ f }}" pop="1" lead="Cool to" now-text="Now 71°" value-text="" locked="{{ f }}" hint-size="290px,290px"></dc-import></div>
+      <div style="font-size:22px;line-height:30px;font-weight:500;color:#A3ACBD;display:flex;align-items:center;gap:12px">Idle · target 70°F</div>
+      <p style="margin:0;font-size:19px;line-height:28px;color:#C9D0DD">The thermostat reports Cool with its limits. The arc now runs 65 to 85 (the thermostat would allow 99; the panel stops at 85), the handle glides to Cool's target of 70 with one pop, and the dial unlocks. Only now can a temperature be set.</p>
+    </div>
+    <div style="background:#161A23;border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:14px">
+      <div style="font-size:20px;font-weight:700;line-height:26px;color:#A3ACBD">6 · SET, EQUIPMENT NOT STARTED</div>
+      <div style="display:flex;justify-content:center"><dc-import name="Dial" mode="2" value="70" scale-lo="65" scale-hi="85" pending="{{ f }}" pop="0" lead="Cool to" now-text="Now 76°" value-text="" locked="{{ f }}" hint-size="290px,290px"></dc-import></div>
+      <div style="font-size:22px;line-height:30px;font-weight:500;color:#A3ACBD;display:flex;align-items:center;gap:12px"><span class="dot" style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#FF8A66;animation:breathe 1600ms ease-in-out infinite"></span>Waiting to start · target 70°F</div>
+      <p style="margin:0;font-size:19px;line-height:28px;color:#C9D0DD">The dial is settled: no ring, solid handle. Only the header line says what is going on, with a slow dot. It appears after 4 s of the thermostat idling against a setpoint that wants cooling, and goes after 5 minutes.</p>
+    </div>
+    <div style="background:#161A23;border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:14px">
+      <div style="font-size:20px;font-weight:700;line-height:26px;color:#FF8A66">7 · REFUSED</div>
+      <div style="display:flex;justify-content:center"><dc-import name="Dial" mode="2" value="70" scale-lo="65" scale-hi="85" pending="{{ f }}" pop="0" lead="Cool to" now-text="Now 76°" value-text="" locked="{{ f }}" hint-size="290px,290px"></dc-import></div>
+      <div style="font-size:22px;line-height:30px;font-weight:500;color:#FF8A66;display:flex;align-items:center;gap:12px">Thermostat won't take that value. Try another</div>
+      <p style="margin:0;font-size:19px;line-height:28px;color:#C9D0DD">A refusal comes back in tens of milliseconds. The handle glides back to the reported 70 in 220 ms and the coral note holds for 5 s. "Didn't accept it. Try again" is the cloud-error wording.</p>
+    </div>
+    <div style="background:#161A23;border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:14px">
+      <div style="font-size:20px;font-weight:700;line-height:26px;color:#FF8A66">8 · AT THE THERMOSTAT'S LIMIT</div>
+      <div style="display:flex;justify-content:center"><dc-import name="Dial" mode="2" value="65" scale-lo="65" scale-hi="85" pending="{{ f }}" pop="0" lead="Cool to" now-text="Now 71°" value-text="" locked="{{ f }}" hint-size="290px,290px"></dc-import></div>
+      <div style="font-size:22px;line-height:30px;font-weight:500;color:#FF8A66;display:flex;align-items:center;gap:12px">Lowest allowed here is 65°</div>
+      <p style="margin:0;font-size:19px;line-height:28px;color:#C9D0DD">The arc ends where the limit does, so the handle stops at the end of the arc and the note says why, instead of sending 63. The wording names who set the limit: "Thermostat's lowest" when Sensi's own minimum is higher than 65, "Lowest allowed here" when it is the panel's.</p>
+    </div>
+    <div style="background:#161A23;border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:14px">
+      <div style="font-size:20px;font-weight:700;line-height:26px;color:#FF8A66">9 · MODE NOT CONFIRMED</div>
+      <div style="display:flex;justify-content:center"><dc-import name="Dial" mode="1" value="74" scale-lo="65" scale-hi="80" pending="{{ f }}" pop="0" lead="Heat to" now-text="Now 71°" value-text="" locked="{{ f }}" hint-size="290px,290px"></dc-import></div>
+      <div style="font-size:22px;line-height:30px;font-weight:500;color:#FF8A66;display:flex;align-items:center;gap:12px">Thermostat didn't apply that change. Try again</div>
+      <p style="margin:0;font-size:19px;line-height:28px;color:#C9D0DD">If the thermostat has not reported the new mode after 60 s (a Sensi takes about 30 s to act on a change), the dial goes back to the old mode and range, and the note says so. No setpoint was sent, so nothing can land on the wrong mode.</p>
+    </div>
+    <div style="background:#161A23;border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:14px">
+      <div style="font-size:20px;font-weight:700;line-height:26px;color:#A3ACBD">10 · AUTO, SET</div>
+      <div style="display:flex;justify-content:center"><dc-import name="Dial" mode="3" value="75" value2="77" sel="0" pending="{{ f }}" pop="0" scale-lo="65" scale-hi="85" lead="" now-text="Now 71°" value-text="" locked="{{ f }}" hint-size="290px,290px"></dc-import></div>
+      <div style="font-size:22px;line-height:30px;font-weight:500;color:#A3ACBD;display:flex;align-items:center;gap:12px">Idle · target 75 to 77°F</div>
+      <p style="margin:0;font-size:19px;line-height:28px;color:#C9D0DD">Two setpoints, as the thermostat holds them: coral heats below 75, sky cools above 77, and nothing runs in the quiet middle. The two chips choose which handle the − and + buttons move; tapping the arc moves the nearer one.</p>
+    </div>
+    <div style="background:#161A23;border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:14px">
+      <div style="font-size:20px;font-weight:700;line-height:26px;color:#EEF1F6">11 · AUTO, SENT</div>
+      <div style="display:flex;justify-content:center"><dc-import name="Dial" mode="3" value="75" value2="79" sel="1" pending="{{ t }}" pop="0" scale-lo="65" scale-hi="85" lead="" now-text="Now 71°" value-text="" locked="{{ f }}" hint-size="290px,290px"></dc-import></div>
+      <div style="font-size:22px;line-height:30px;font-weight:500;color:#EEF1F6;display:flex;align-items:center;gap:12px"><span class="dot" style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#EEF1F6;animation:breathe 1600ms ease-in-out infinite"></span>Setting. Waiting for the thermostat</div>
+      <p style="margin:0;font-size:19px;line-height:28px;color:#C9D0DD">Only the handle that moved pulses, and its chip keeps the outline. The handles stay 2 degrees apart: the one you did not touch gives way when they would meet.</p>
+    </div>
+    <div style="background:#161A23;border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:14px">
+      <div style="font-size:20px;font-weight:700;line-height:26px;color:#FF8A66">12 · AUTO, AT A LEARNED LIMIT</div>
+      <div style="display:flex;justify-content:center"><dc-import name="Dial" mode="3" value="80" value2="82" sel="0" pending="{{ f }}" pop="0" scale-lo="65" scale-hi="85" lead="" now-text="Now 71°" value-text="" locked="{{ f }}" hint-size="290px,290px"></dc-import></div>
+      <div style="font-size:22px;line-height:30px;font-weight:500;color:#FF8A66;display:flex;align-items:center;gap:12px">Thermostat's highest is 80°</div>
+      <p style="margin:0;font-size:19px;line-height:28px;color:#C9D0DD">In Auto the entity only says 45 to 99, so the heat handle stops at the 80 the panel saw in Heat, and the cool handle at the minimum it saw in Cool. A limit it has never seen is not guessed: the value goes out and the thermostat may refuse it (try it in the prototype).</p>
+    </div>
+    <div style="background:#161A23;border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:14px">
+      <div style="font-size:20px;font-weight:700;line-height:26px;color:#FF8A66">13 · A TAP WHILE SWITCHING</div>
+      <div style="display:flex;justify-content:center"><dc-import name="Dial" mode="1" target="2" muted="{{ t }}" value="74" scale-lo="65" scale-hi="80" pending="{{ t }}" pop="0" lead="Switching to" now-text="Now 71°" value-text="Cool" locked="{{ t }}" hint-size="290px,290px"></dc-import></div>
+      <div style="font-size:22px;line-height:30px;font-weight:500;color:#FF8A66;display:flex;align-items:center;gap:12px">Switching to Cool. Wait for the thermostat</div>
+      <p style="margin:0;font-size:19px;line-height:28px;color:#C9D0DD">A touch on the dial, or on − and +, would otherwise do nothing. The note names the mode and goes as soon as the thermostat reports it. Off dims the controls and stays silent.</p>
+    </div>
+    <div style="background:#161A23;border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:14px">
+      <div style="font-size:20px;font-weight:700;line-height:26px;color:#EEF1F6">14 · SLOW THERMOSTAT</div>
+      <div style="display:flex;justify-content:center"><dc-import name="Dial" mode="1" value="76" scale-lo="65" scale-hi="80" pending="{{ t }}" pop="0" lead="Setting to" now-text="Now 70°" value-text="" locked="{{ f }}" hint-size="290px,290px"></dc-import></div>
+      <div style="font-size:22px;line-height:30px;font-weight:500;color:#EEF1F6;display:flex;align-items:center;gap:12px"><span class="dot" style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#EEF1F6;animation:breathe 1600ms ease-in-out infinite"></span>Setting. Waiting for the thermostat</div>
+      <p style="margin:0;font-size:19px;line-height:28px;color:#C9D0DD">Measured on a Sensi: Heat echoed in 0.4 s, 2 s after the setpoint the state flipped back to Cool 71, and the furnace started 33 s after it with the state matching again. The panel ignores that stale state while the 60 s hold runs and does not say it failed; the match ends the hold with the pop.</p>
+    </div>
+    <div style="background:#161A23;border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:14px">
+      <div style="font-size:20px;font-weight:700;line-height:26px;color:#A3ACBD">15 · THE SELECTED MODE BUTTON</div>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:8px 0">
+        <div style="height:96px;border-radius:24px;box-sizing:border-box;border:2px solid #A3ACBD;background:#A3ACBD;color:#1A1204;font-size:26px;font-weight:700;display:flex;align-items:center;justify-content:center">Off</div>
+        <div style="height:96px;border-radius:24px;box-sizing:border-box;border:2px solid #FF8A66;background:#FF8A66;color:#1A1204;font-size:26px;font-weight:700;display:flex;align-items:center;justify-content:center">Heat</div>
+        <div style="height:96px;border-radius:24px;box-sizing:border-box;border:2px solid #5CC8F5;background:#5CC8F5;color:#1A1204;font-size:26px;font-weight:700;display:flex;align-items:center;justify-content:center">Cool</div>
+        <div style="height:96px;border-radius:24px;box-sizing:border-box;border:2px solid #EEF1F6;background:#EEF1F6;color:#1A1204;font-size:26px;font-weight:700;display:flex;align-items:center;justify-content:center">Auto</div>
+      </div>
+      <div style="font-size:22px;line-height:30px;font-weight:500;color:#A3ACBD">Off · Heat · Cool · Auto</div>
+      <p style="margin:0;font-size:19px;line-height:28px;color:#C9D0DD">The selected button wears the mode's colour, as the dial does: Heat coral, Cool sky, Auto the light neutral of the other selected controls (its dial has both colours), Off grey. Dark text is 8.0:1 or better on all four. A coral-to-sky blend for Auto was tried on the panel and dropped: a muddy middle and visible banding.</p>
+    </div>
+    <div style="background:#161A23;border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:14px">
+      <div style="font-size:20px;font-weight:700;line-height:26px;color:#A3ACBD">16 · OFF</div>
+      <div style="display:flex;justify-content:center"><dc-import name="Dial" mode="0" value="70" scale-lo="65" scale-hi="80" pending="{{ f }}" pop="0" lead="Thermostat" now-text="Now 70°" value-text="Off" locked="{{ t }}" hint-size="290px,290px"></dc-import></div>
+      <div style="font-size:22px;line-height:30px;font-weight:500;color:#A3ACBD;display:flex;align-items:center;gap:12px">Thermostat is off. Choose a mode</div>
+      <p style="margin:0;font-size:19px;line-height:28px;color:#C9D0DD">No arc, handle or end numbers: the panel draws no setpoint while the thermostat is off. The dial and − and + are locked and dimmed, the selected Off button is grey, and the header says why in the dim grey of a status, not the coral of an error. Choosing Heat, Cool or Auto starts a mode change as in card 4.</p>
+    </div>
+  </div>
+  <p style="margin:28px 0 0;font-size:19px;line-height:28px;color:#A3ACBD;max-width:1000px">The arc's ends are always the thermostat's own limits for the mode it reports (Heat 45 to 80, Cool 65 to 99 here), cut to the panel's own 65 to 85, so nothing about the range is built into the panel. With the system's reduce-motion setting on, everything lands without gliding or pulsing: the ring stays on, still, and the words say the same.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":3800}}'>
+class Component extends DCLogic {
+  renderVals() { return { t: true, f: false }; }
+}
+</script>
+</body>
+</html>

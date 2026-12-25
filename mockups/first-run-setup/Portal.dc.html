@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tab5 setup page</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+body{margin:0}
+.lbl{display:block;font-size:13px;font-weight:600;color:#14181C;margin-bottom:6px}
+.fld{box-sizing:border-box;width:100%;min-height:46px;padding:0 12px;border:1px solid #B8C0C9;border-radius:10px;background:#FFFFFF;font-family:Inter,system-ui,sans-serif;font-size:16px;color:#14181C}
+.mono{font-family:'JetBrains Mono',monospace}
+.btn{font-family:Inter,system-ui,sans-serif;font-size:16px;font-weight:600;min-height:48px;border-radius:10px;cursor:pointer}
+.row{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid #E1E6EB;font-size:14px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; background: #F3F5F7; color: #14181C; font-family: Inter, system-ui, sans-serif">
+
+<div style="padding: 22px 20px 14px; background: #FFFFFF; border-bottom: 1px solid #E1E6EB">
+<div style="display: flex; justify-content: space-between; align-items: baseline">
+<span style="font-size: 15px; font-weight: 700">Tab5 setup</span>
+<span style="font-size: 13px; color: #5A6672">{{ stepText }}</span>
+</div>
+<div style="margin-top: 12px; display: flex; gap: 4px">
+<sc-for list="{{ segs }}" as="seg" hint-placeholder-count="5">
+<span style="{{ seg.style }}"></span>
+</sc-for>
+</div>
+</div>
+
+<div style="flex: 1; min-height: 0; overflow-y: auto; padding: 22px 20px">
+
+<sc-if value="{{ isWifi }}" hint-placeholder-val="{{ true }}">
+<div>
+<h1 style="margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.01em">Choose your Wi-Fi</h1>
+<p style="margin: 6px 0 18px; font-size: 14px; line-height: 1.5; color: #5A6672">The Tab5 will join this network after setup. It supports 2.4 GHz only.</p>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{ networks }}" as="n" hint-placeholder-count="4">
+<button type="button" onClick="{{ n.pick }}" style="{{ n.style }}">
+<span style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px"><span style="font-size: 16px; font-weight: 600">{{ n.name }}</span><span style="font-size: 12px; color: #5A6672">{{ n.meta }}</span></span>
+<span class="mono" style="font-size: 12px; color: #5A6672">{{ n.dbm }}</span>
+</button>
+</sc-for>
+</div>
+<div style="margin-top: 18px">
+<label class="lbl" for="wpw">Wi-Fi password</label>
+<input class="fld" id="wpw" type="password" value="examplepassword" autocomplete="off">
+</div>
+<p style="margin: 14px 0 0; font-size: 13px"><a href="#" style="color: #1E47D1">Network not listed? Enter it by name</a></p>
+</div>
+</sc-if>
+
+<sc-if value="{{ isBroker }}" hint-placeholder-val="{{ false }}">
+<div>
+<h1 style="margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.01em">Connect to your broker</h1>
+<p style="margin: 6px 0 18px; font-size: 14px; line-height: 1.5; color: #5A6672">Where the Tab5 sends its readings.</p>
+<div style="display: flex; flex-direction: column; gap: 16px">
+<div><label class="lbl" for="bh">Broker address</label><input class="fld mono" id="bh" type="text" value="192.168.1.232" inputmode="url" autocomplete="off"></div>
+<div>
+<span class="lbl" id="authlbl">Sign in with</span>
+<div role="group" aria-labelledby="authlbl" style="display: flex; gap: 8px">
+<button type="button" aria-pressed="{{ usePw }}" onClick="{{ setPw }}" style="{{ pwStyle }}">Username and password</button>
+<button type="button" aria-pressed="{{ useCert }}" onClick="{{ setCert }}" style="{{ certStyle }}">Device certificate</button>
+</div>
+</div>
+<sc-if value="{{ usePw }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 16px">
+<div><label class="lbl" for="bp">Port</label><input class="fld mono" id="bp" type="text" value="8883" inputmode="numeric" autocomplete="off"></div>
+<div><label class="lbl" for="bu">Username</label><input class="fld mono" id="bu" type="text" value="tab5" autocomplete="off"></div>
+<div><label class="lbl" for="bpw">Password</label><input class="fld" id="bpw" type="password" value="examplepassword" autocomplete="off"></div>
+</div>
+</sc-if>
+<sc-if value="{{ useCert }}" hint-placeholder-val="{{ true }}">
+<div><label class="lbl" for="bp2">Port</label><input class="fld mono" id="bp2" type="text" value="8884" inputmode="numeric" autocomplete="off"></div>
+</sc-if>
+</div>
+<sc-if value="{{ useCert }}" hint-placeholder-val="{{ true }}">
+<div style="margin-top: 18px; padding: 14px 16px; background: #EEF2FF; border-radius: 10px; font-size: 14px; line-height: 1.5">
+<strong style="font-weight: 600">No username or password.</strong> The Tab5 signs in with a device certificate and key, which you add on the next step.
+</div>
+</sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{ isCert }}" hint-placeholder-val="{{ false }}">
+<div>
+<h1 style="margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.01em">{{ certTitle }}</h1>
+<p style="margin: 6px 0 18px; font-size: 14px; line-height: 1.5; color: #5A6672">{{ certIntro }}</p>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<sc-for list="{{ certRows }}" as="c" hint-placeholder-count="3">
+<div style="{{ c.cardStyle }}">
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 10px">
+<span style="font-size: 16px; font-weight: 600">{{ c.title }}</span>
+<span class="mono" style="font-size: 12px; color: #5A6672">{{ c.file }}</span>
+</div>
+<sc-if value="{{ c.empty }}" hint-placeholder-val="{{ true }}">
+<div>
+<p style="margin: 6px 0 10px; font-size: 13px; line-height: 1.5; color: #5A6672">{{ c.why }}</p>
+<button class="btn" type="button" onClick="{{ c.load }}" style="width: 100%; border: 1px solid #1E47D1; background: #FFFFFF; color: #1E47D1">Choose file</button>
+</div>
+</sc-if>
+<sc-if value="{{ c.loaded }}" hint-placeholder-val="{{ false }}">
+<div>
+<div style="margin-top: 8px; display: flex; align-items: flex-start; gap: 8px">
+<svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true" style="flex: none"><circle cx="11" cy="11" r="11" fill="#1E8E5A"/><path d="M6 11.5l3.2 3.2L16 8" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<span style="font-size: 13px; line-height: 1.5">{{ c.detail }}</span>
+</div>
+<button class="btn" type="button" onClick="{{ c.clear }}" style="margin-top: 10px; width: 100%; min-height: 44px; font-size: 14px; border: 1px solid #B8C0C9; background: #FFFFFF; color: #14181C">Replace</button>
+</div>
+</sc-if>
+</div>
+</sc-for>
+</div>
+<p style="margin: 14px 0 0; font-size: 13px"><a href="#" style="color: #1E47D1">Paste the text instead of choosing files</a></p>
+</div>
+</sc-if>
+
+<sc-if value="{{ isPin }}" hint-placeholder-val="{{ false }}">
+<div>
+<h1 style="margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.01em">Set a PIN</h1>
+<p style="margin: 6px 0 18px; font-size: 14px; line-height: 1.5; color: #5A6672">Asked on the Tab5 before it lets you set it up again.</p>
+<div style="display: flex; flex-direction: column; gap: 16px">
+<div><label class="lbl" for="pin1">PIN, 6 digits</label><input class="fld mono" id="pin1" type="password" inputmode="numeric" maxlength="6" value="482913" autocomplete="off" style="letter-spacing: 0.3em"></div>
+<div><label class="lbl" for="pin2">Enter it again</label><input class="fld mono" id="pin2" type="password" inputmode="numeric" maxlength="6" value="482913" autocomplete="off" style="letter-spacing: 0.3em"></div>
+</div>
+<div style="margin-top: 16px; display: flex; align-items: center; gap: 8px; font-size: 13px; color: #1E6B47"><svg width="16" height="16" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="11" fill="#1E8E5A"/><path d="M6 11.5l3.2 3.2L16 8" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>The two PINs match</div>
+<p style="margin: 12px 0 0; font-size: 13px; line-height: 1.5; color: #5A6672">After 5 wrong tries the Tab5 waits 1 minute. A forgotten PIN cannot be recovered. The only way back in is a full reset, which erases everything saved here.</p>
+</div>
+</sc-if>
+
+<sc-if value="{{ isReview }}" hint-placeholder-val="{{ false }}">
+<div>
+<h1 style="margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.01em">Check and save</h1>
+<p style="margin: 6px 0 14px; font-size: 14px; line-height: 1.5; color: #5A6672">Passwords and the key are stored encrypted and will not be shown again.</p>
+<div style="background: #FFFFFF; border: 1px solid #E1E6EB; border-radius: 12px; padding: 4px 16px">
+<div class="row"><span style="color: #5A6672">Wi-Fi</span><span class="mono" style="font-size: 13px">{{ ssidName }}</span></div>
+<div class="row"><span style="color: #5A6672">Wi-Fi password</span><span class="mono" style="font-size: 13px">••••••••</span></div>
+<div class="row"><span style="color: #5A6672">Broker</span><span class="mono" style="font-size: 13px">192.168.1.232:8883</span></div>
+<div class="row"><span style="color: #5A6672">Broker CA</span><span class="mono" style="font-size: 13px">Tab5 Dev CA</span></div>
+<sc-if value="{{ usePw }}" hint-placeholder-val="{{ false }}">
+<div>
+<div class="row"><span style="color: #5A6672">Username</span><span class="mono" style="font-size: 13px">tab5</span></div>
+<div class="row"><span style="color: #5A6672">Broker password</span><span class="mono" style="font-size: 13px">••••••••</span></div>
+</div>
+</sc-if>
+<sc-if value="{{ useCert }}" hint-placeholder-val="{{ true }}">
+<div>
+<div class="row"><span style="color: #5A6672">Device certificate</span><span class="mono" style="font-size: 13px">tab5-device</span></div>
+<div class="row"><span style="color: #5A6672">Device key</span><span class="mono" style="font-size: 13px">••••••••</span></div>
+</div>
+</sc-if>
+<div class="row" style="border-bottom: 0"><span style="color: #5A6672">PIN</span><span class="mono" style="font-size: 13px">••••••</span></div>
+</div>
+<p style="margin: 14px 0 0; font-size: 13px; line-height: 1.5; color: #5A6672">The Tab5 tries the Wi-Fi before it closes this page. If the password is wrong, you stay here and can fix it.</p>
+</div>
+</sc-if>
+
+<sc-if value="{{ isDone }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; align-items: center; text-align: center; padding-top: 70px">
+<svg width="64" height="64" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="11" fill="#1E8E5A"/><path d="M6 11.5l3.2 3.2L16 8" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<h1 style="margin: 20px 0 0; font-size: 24px; font-weight: 700; letter-spacing: -0.01em">Saved to the Tab5</h1>
+<p style="margin: 8px 0 0; font-size: 14px; line-height: 1.6; color: #5A6672">The Tab5 is joining <span class="mono" style="font-size: 13px; color: #14181C">{{ ssidName }}</span> and connecting to your broker. Its setup network is closing, so this page will stop responding. You can close it.</p>
+</div>
+</sc-if>
+
+</div>
+
+<sc-if value="{{ showNav }}" hint-placeholder-val="{{ true }}">
+<div style="padding: 14px 20px 22px; background: #FFFFFF; border-top: 1px solid #E1E6EB; display: flex; gap: 10px">
+<button class="btn" type="button" onClick="{{ back }}" style="{{ backStyle }}">Back</button>
+<button class="btn" type="button" onClick="{{ next }}" disabled="{{ nextOff }}" style="{{ nextStyle }}">{{ nextLabel }}</button>
+</div>
+</sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  state = { step: 0, ssid: 0, files: [false, false, false], auth: 'cert' };
+  renderVals() {
+    const { step, ssid, files, auth } = this.state;
+    const useCert = auth === 'cert';
+    const seg = (active) => 'flex: 1; min-height: 48px; border-radius: 10px; font-family: Inter, system-ui, sans-serif; font-size: 14px; font-weight: 600; color: #14181C; cursor: pointer; ' + (active ? 'border: 2px solid #1E47D1; background: #EEF2FF' : 'border: 1px solid #B8C0C9; background: #FFFFFF');
+    const nets = [
+      { name: 'Ptolemaios', meta: 'WPA2, 2.4 GHz', dbm: '-42 dBm' },
+      { name: 'Ptolemaios-Guest', meta: 'WPA2, 2.4 GHz', dbm: '-47 dBm' },
+      { name: 'HomeOffice-2G', meta: 'WPA3, 2.4 GHz', dbm: '-63 dBm' },
+      { name: 'ATT-2G-4471', meta: 'WPA2, 2.4 GHz', dbm: '-78 dBm' },
+    ];
+    const certs = [
+      { title: 'Broker CA certificate', file: 'ca.crt', why: 'The Tab5 only talks to a broker signed by this.', detail: 'Tab5 Dev CA. Valid until 2036-11-06.' },
+      { title: 'Device certificate', file: 'tab5.crt', why: 'Shows the broker which device is connecting.', detail: 'tab5-device, signed by Tab5 Dev CA. Valid until 2028-02-04.' },
+      { title: 'Device private key', file: 'tab5.key', why: 'Stored encrypted. It never leaves the Tab5.', detail: 'ECDSA P-256. Matches the device certificate.' },
+    ];
+    const names = ['Wi-Fi', 'Broker', 'Certificates', 'PIN', 'Check'];
+    const allFiles = useCert ? (files[0] && files[1] && files[2]) : files[0];
+    const certMissing = step === 2 && !allFiles;
+    const last = step === 4;
+    const setFile = (i, v) => () => { const f = this.state.files.slice(); f[i] = v; this.setState({ files: f }); };
+    return {
+      stepText: step < 5 ? 'Step ' + (step + 1) + ' of 5: ' + names[step] : 'Done',
+      segs: [0, 1, 2, 3, 4].map((i) => ({ style: 'flex: 1; height: 4px; border-radius: 2px; background: ' + (i <= step ? '#1E47D1' : '#D5DBE2') })),
+      networks: nets.map((n, i) => ({
+        ...n,
+        style: 'box-sizing: border-box; width: 100%; min-height: 60px; padding: 8px 14px; display: flex; justify-content: space-between; align-items: center; background: #FFFFFF; border-radius: 10px; cursor: pointer; font-family: Inter, system-ui, sans-serif; color: #14181C; text-align: left; border: ' + (i === ssid ? '2px solid #1E47D1' : '1px solid #B8C0C9'),
+        pick: () => this.setState({ ssid: i }),
+      })),
+      certRows: certs.map((c, i) => ({
+        ...c,
+        loaded: files[i], empty: !files[i],
+        cardStyle: 'background: #FFFFFF; border-radius: 12px; padding: 14px 16px; border: ' + (files[i] ? '1px solid #1E8E5A' : '1px solid #B8C0C9'),
+        load: setFile(i, true), clear: setFile(i, false),
+      })).filter((c, i) => useCert || i === 0),
+      usePw: !useCert, useCert,
+      pwStyle: seg(!useCert), certStyle: seg(useCert),
+      setPw: () => this.setState({ auth: 'password' }),
+      setCert: () => this.setState({ auth: 'cert' }),
+      certTitle: useCert ? 'Add the certificates' : 'Add the broker certificate',
+      certIntro: useCert ? 'The Tab5 and the broker check each other. Use the three files from your broker setup script.' : 'The Tab5 only talks to a broker signed by this certificate. Use ca.crt from your broker setup script.',
+      ssidName: nets[ssid].name,
+      isWifi: step === 0, isBroker: step === 1, isCert: step === 2, isPin: step === 3, isReview: step === 4, isDone: step === 5,
+      showNav: step < 5,
+      back: () => this.setState({ step: Math.max(0, step - 1) }),
+      next: () => this.setState({ step: Math.min(5, step + 1) }),
+      nextLabel: last ? 'Save to Tab5' : 'Next',
+      nextOff: certMissing,
+      backStyle: 'flex: 1; border: 1px solid #B8C0C9; background: #FFFFFF; color: #14181C; ' + (step === 0 ? 'visibility: hidden' : ''),
+      nextStyle: 'flex: 2; border: 0; color: #FFFFFF; background: ' + (certMissing ? '#8A96A3' : '#1E47D1'),
+    };
+  }
+}
+</script>
+</body>
+</html>

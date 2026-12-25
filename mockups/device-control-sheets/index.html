@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tab5 device control sheets</title>
+<meta name="claude:search" content="Interactive mockups of the control sheets for every kind of device found in one real smart home, drawn for a 1280 by 720 wall panel: colour lamps with white, colour, effects and scene tabs, a thermostat dial with settings, an evaporative humidifier with a low-water alert, an air purifier, a robot vacuum, media players that adapt to what each can do, and a read-only door sensor. Each sheet works with touch or mouse. A table lists which Home Assistant attributes decide which controls appear.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* Device palette. Layout: a summary of the home, then one section per device type with the sheet at its native 1280 x 480 px, scaled to fit. */
+:root{
+  --bg:#0D1017; --sheet:#161A23; --surf:#1B202B; --raise:#2A3140; --well:#0F131B; --line:#2A3140; --edge:#6A7388;
+  --text:#EEF1F6; --dim:#A3ACBD; --amber:#FFB02E; --mint:#6FD39A; --coral:#FF8A66; --sky:#5CC8F5; --violet:#B79CFF;
+  --font:Inter,system-ui,-apple-system,"Segoe UI",sans-serif; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);font-weight:500;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1180px;margin:0 auto;padding:0 20px 80px}
+h1{font-size:34px;line-height:1.1;margin:44px 0 10px;letter-spacing:-.02em;font-weight:700;text-wrap:balance}
+h2{font-size:24px;margin:0 0 6px;font-weight:700;letter-spacing:-.01em}
+h3{font-size:16px;margin:0 0 6px;font-weight:700}
+p{margin:0;color:var(--dim);max-width:72ch;line-height:1.5}
+section{margin-top:56px}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;color:var(--sky)}
+.stage{position:relative;width:100%;margin-top:14px;border-radius:14px;background:#090B10;border:1px solid #1d2230;overflow:hidden}
+.scaler{position:absolute;left:0;top:0;width:1280px;height:480px;transform-origin:0 0}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+.pick .pl{font-size:13px;color:var(--dim);font-weight:700;margin-right:4px}
+.pick button{font:inherit;font-size:14px;font-weight:700;color:var(--dim);background:#141923;border:1px solid var(--line);border-radius:99px;padding:7px 14px;cursor:pointer}
+.pick button[aria-pressed=true]{background:var(--amber);color:#1A1204;border-color:var(--amber)}
+.pick button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.notes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:16px}
+@media (max-width:860px){.notes{grid-template-columns:minmax(0,1fr)}}
+.notes div{background:#141923;border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.notes ul{margin:0;padding-left:18px;color:var(--dim);font-size:14px;line-height:1.5}
+.notes li{margin:3px 0}
+.notes b{color:var(--text)}
+table{width:100%;border-collapse:collapse;margin-top:14px;font-size:14px}
+.tw{overflow-x:auto}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--dim);font-weight:700;font-size:13px;white-space:nowrap}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* ============ sheet (native px) ============ */
+.sheet{position:relative;width:1280px;height:480px;background:var(--sheet);border-radius:32px 32px 0 0;color:var(--text);overflow:hidden;user-select:none;-webkit-user-select:none}
+:where(.sheet button){font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
+.sheet button:focus-visible,.sheet .sl:focus-visible,.sheet .dial:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.hd{position:absolute;left:0;right:0;top:0;height:88px;display:flex;align-items:center;gap:16px;padding:0 24px 0 32px}
+.hd .ic{width:40px;height:40px;flex:none}
+.hd .nm{font-size:32px;font-weight:700;letter-spacing:-.01em;line-height:1.1;white-space:nowrap}
+.hd .sb{font-size:22px;color:var(--dim);line-height:1.2;white-space:nowrap}
+.hd .sp{flex:1}
+.hd .st{font-size:22px;color:var(--dim);display:flex;align-items:center;gap:8px;margin-right:4px;min-width:190px;justify-content:flex-end;white-space:nowrap}
+.hd .st .dot{width:14px;height:14px;border-radius:50%;background:var(--mint)}
+.hd .st.busy .dot{background:var(--amber)}
+.hd .st.bad .dot{background:var(--coral)} .hd .st.bad{color:var(--coral)}
+.hseg{display:flex;gap:6px;background:var(--well);padding:5px;border-radius:20px}
+.hseg button{height:58px;padding:0 24px;border-radius:15px;font-size:22px;font-weight:700;color:var(--dim)}
+.hseg button[aria-pressed=true]{background:var(--raise);color:var(--text)}
+.xbtn{width:72px;height:72px;border-radius:50%;background:var(--raise);display:grid;place-items:center;flex:none}
+.body{position:absolute;left:0;right:0;top:88px;bottom:0}
+.pane{position:absolute;inset:0;padding:0 32px}
+.pane[hidden]{display:none}
+.lbl{font-size:26px;font-weight:700;line-height:34px}
+.dimt{color:var(--dim);font-size:22px;line-height:28px}
+.big{font-size:56px;font-weight:700;letter-spacing:-.02em;line-height:64px;font-variant-numeric:tabular-nums}
+.val{font-size:40px;font-weight:700;line-height:44px;font-variant-numeric:tabular-nums}
+.btn{display:flex;align-items:center;justify-content:center;gap:12px;height:88px;border-radius:22px;background:var(--raise);font-size:26px;font-weight:700}
+.btn:active{transform:scale(.97)}
+.btn.pri{background:var(--acc,var(--amber));color:#1A1204}
+.seg{display:flex;gap:8px;background:var(--well);padding:6px;border-radius:24px}
+.seg button{flex:1;height:72px;border-radius:18px;font-size:26px;font-weight:700;color:var(--dim);white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--acc,var(--amber));color:#1A1204}
+.off{opacity:.4}
+.sl{position:relative;height:56px;touch-action:none;cursor:pointer;outline-offset:4px}
+.sl .tr{position:absolute;left:0;right:0;top:17px;height:22px;border-radius:11px;background:var(--raise);overflow:hidden}
+.sl .fl{height:100%;background:var(--acc,var(--amber))}
+.sl .th{position:absolute;top:2px;width:52px;height:52px;border-radius:50%;background:#fff;margin-left:-26px;box-shadow:0 2px 8px rgba(0,0,0,.55)}
+.sl .mk{position:absolute;top:8px;width:4px;height:40px;border-radius:2px;background:var(--text);opacity:.75;margin-left:-2px}
+.sw{width:96px;height:56px;border-radius:28px;background:var(--raise);position:relative;flex:none;transition:background .2s}
+.sw::after{content:"";position:absolute;left:6px;top:6px;width:44px;height:44px;border-radius:50%;background:#fff;transition:transform .2s}
+.sw[aria-checked=true]{background:var(--acc,var(--mint))}
+.sw[aria-checked=true]::after{transform:translateX(40px)}
+.row{display:flex;align-items:center;gap:16px}
+.card{background:var(--surf);border-radius:20px}
+.line{display:flex;align-items:center;justify-content:space-between;height:68px;background:var(--surf);border-radius:20px;padding:0 22px}
+.chip{height:64px;padding:0 22px;border-radius:18px;background:var(--raise);font-size:22px;font-weight:700;display:flex;align-items:center;justify-content:center;white-space:nowrap;flex:none}
+.chip[aria-pressed=true]{background:var(--acc,var(--amber));color:#1A1204}
+.scroller{overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+.scroller::-webkit-scrollbar{display:none}
+.bar{height:22px;border-radius:11px;background:var(--raise);overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--acc,var(--mint));border-radius:11px}
+/* accessibility pass */
+.sheet .btn,.sheet .chip,.sheet .xbtn,.sheet .hseg,.sheet .seg,.sheet .sw{box-shadow:inset 0 0 0 2px var(--edge)}
+.sheet .btn.pri,.sheet .btn[aria-pressed=true],.sheet .chip[aria-pressed=true],.sheet .sw[aria-checked=true]{box-shadow:none}
+.sheet .sl .tr{border:2px solid var(--edge)}
+.hseg{padding:6px}
+.hseg button{height:72px}
+.hseg button[aria-pressed=true]{background:var(--text);color:#1A1204}
+.sheet .chip,.sheet .btn,.sheet .seg button{min-height:72px}
+.sheet .line.tap{height:auto;min-height:80px}
+.sheet .line:has(.btn){min-height:88px}
+.sheet .line .btn{min-width:96px;min-height:72px}
+.sheet .line.tap{cursor:pointer}
+.sheet .line.tap:active{background:#252c3b}
+.sheet .sl{height:80px;margin:-12px 0}   /* 80 px hit area, same layout footprint as before */
+.sheet .sl .tr{top:29px}
+.sheet .sl .th{top:14px}
+.sheet .sl .mk{top:20px}
+.sheet .sl:active .th{transform:scale(1.12)}
+.sheet .btn:active,.sheet .chip:active,.sheet .seg button:active,.sheet .hseg button:active,.sheet .xbtn:active{filter:brightness(1.25)}
+#a11y{margin-top:12px;font-size:14px;color:var(--dim)} #a11y b{color:var(--mint)} #a11y b.bad{color:var(--coral)}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none!important}.sw::after{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Device control sheets</h1>
+  <p>The sheet that opens when you tap a tile. Each one is built from what Home Assistant reports for that device. I checked every entity on your Home Assistant, so these are your actual lamps, thermostat, humidifier, purifier, vacuum, media players and door sensors. Sheets are drawn at the panel's real 1280 × 480 px, scaled to fit, and respond to mouse or touch.</p>
+  <div id="a11y"></div>
+
+  <section id="home" style="margin-top:36px">
+    <h2>What your home has</h2>
+    <div class="tw"><table>
+      <thead><tr><th>Type</th><th>Count</th><th>What differs between them</th><th>Sheet</th></tr></thead>
+      <tbody>
+        <tr><td>Lights</td><td class="n">25</td><td>24 do white and colour. 18 of those add 13 effects (the Hue bulbs); 6 are room groups with 5 or 6 scenes each. 1 is an on/off plug.</td><td>Lamp, group or plug</td></tr>
+        <tr><td>Thermostat</td><td class="n">1</td><td>Sensi: 45 to 80 °F, off / heat / cool / auto, fan auto / on / circulate, plus offsets, a circulating-fan duty cycle and 3 switches.</td><td>Thermostat</td></tr>
+        <tr><td>Humidifier</td><td class="n">1</td><td>Sprout: 30 to 80 %, 3 modes, mist level 1 to 2, night light, 4 switches, low-water and tank-lifted sensors, filter life.</td><td>Humidifier</td></tr>
+        <tr><td>Fan</td><td class="n">1</td><td>Core 400S purifier: 4 speeds, auto and sleep presets, child lock and display switches, PM2.5, air quality, filter life.</td><td>Purifier</td></tr>
+        <tr><td>Vacuum</td><td class="n">1</td><td>Qrevo S Pro: start, pause, stop, dock, locate, spot clean, area clean, 8 suction levels, mop mode and water level, consumables.</td><td>Vacuum</td></tr>
+        <tr><td>Media players</td><td class="n">6</td><td>5 available. They differ: volume slider or volume steps only, skip buttons or none, seek or none, power or none.</td><td>Media (adapts)</td></tr>
+        <tr><td>Door sensors</td><td class="n">2</td><td>Front door and Patio door: opening and tamper, read-only.</td><td>Door</td></tr>
+        <tr><td>Scenes</td><td class="n">32</td><td>Six rooms, each with Relax, Concentrate, Read, Energize, Nightlight; Hallway and Entrance also have Bright.</td><td>Inside the group lamp</td></tr>
+        <tr><td>Kept off the dashboard</td><td class="n">120+</td><td>10 Hue Bridge automation switches, 34 button events, 12 battery and other sensors. Shown only under Devices, hidden by default.</td><td>None</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="lamp">
+    <h2>Lights</h2>
+    <p>One sheet that grows or shrinks to what the light can do. Pick a light type below.</p>
+    <div class="pick" id="pk-lamp"></div>
+    <div class="stage"><div class="scaler" id="s-lamp"></div></div>
+    <div class="notes">
+      <div><h3>Why these controls</h3><ul>
+        <li><b>Brightness</b> for every dimmable light.</li>
+        <li><b>White</b> tab: <code>color_temp</code>, 2237 to 6535 K from the entity.</li>
+        <li><b>Colour</b> tab: <code>xy</code>.</li>
+        <li><b>Effects</b> tab only when <code>effect_list</code> exists: the 18 Hue bulbs, not the 6 room groups.</li>
+        <li><b>Scenes</b> tab only on a room group that has scenes.</li></ul></div>
+      <div><h3>Behaviour</h3><ul>
+        <li>Touching any control while the light is off turns it on.</li>
+        <li>Sliders send at most every 150 ms while dragging, then the final value on release.</li>
+        <li>Choosing a scene sets the preview and the values shown on the White tab.</li></ul></div>
+      <div><h3>Device cost</h3><ul>
+        <li>Hue and saturation strips are small gradient images.</li>
+        <li>No blur or shadow; the preview is a flat disc.</li>
+        <li>Effects and scenes are plain chips: one chip repaints per tap.</li></ul></div>
+    </div>
+  </section>
+
+  <section id="thermostat">
+    <h2>Thermostat</h2>
+    <p>Sensi. The Control tab is the everyday use. Settings holds what you set once.</p>
+    <div class="stage"><div class="scaler" id="s-thermo"></div></div>
+    <div class="notes">
+      <div><h3>Why these controls</h3><ul>
+        <li><b>Dial 45 to 80 °F, step 1</b> from <code>min_temp</code>, <code>max_temp</code>, <code>target_temp_step</code>.</li>
+        <li><b>Off, Heat, Cool, Auto</b> from <code>hvac_modes</code>; <b>Auto, On, Circulate</b> from <code>fan_modes</code>.</li>
+        <li><b>Settings</b>: circulating fan duty cycle 10 to 100 % in steps of 5, temperature offset ±5 °F, humidity offset ±25 %, keypad lockout, continuous backlight, humidification.</li>
+        <li>Auxiliary heating is unavailable on this thermostat, so it is left out.</li></ul></div>
+      <div><h3>Behaviour</h3><ul>
+        <li>Drag the dial or tap − and +. The number moves at once and the change is sent 0.9 s after the last tap.</li>
+        <li>Indoor temperature and humidity are read-only.</li>
+        <li><b>Auto has two handles.</b> In Auto the entity reports <code>target_temp_low</code> (heat) and <code>target_temp_high</code> (cool) instead of one <code>temperature</code>. Tap Heat or Cool in the middle of the dial to choose which one the dial and the + and − buttons move, or drag the handle nearest your finger. They stay at least 2 °F apart. Both are sent in one <code>climate.set_temperature</code> call after you let go.</li></ul></div>
+      <div><h3>Device cost</h3><ul>
+        <li>The dial is one arc. Auto adds a second knob and a band between the two; nothing else repaints while dragging.</li>
+        <li>Ring colour follows the mode: coral heat, sky cool, mint auto.</li>
+        <li>Only the arc and the number repaint while dragging.</li></ul></div>
+    </div>
+  </section>
+
+  <section id="humidifier">
+    <h2>Evaporative humidifier</h2>
+    <p>Sprout. Use the button to see the low-water state, which Home Assistant reports as a problem sensor.</p>
+    <div class="pick" id="pk-humid"></div>
+    <div class="stage"><div class="scaler" id="s-humid"></div></div>
+    <div class="notes">
+      <div><h3>Why these controls</h3><ul>
+        <li><b>Slider 30 to 80 %</b> from <code>min_humidity</code>, <code>max_humidity</code>; the <b>Now</b> marker is <code>current_humidity</code>.</li>
+        <li><b>Auto, Normal, Sleep</b> from <code>available_modes</code>.</li>
+        <li><b>Settings</b>: mist level 1 to 2, night light (bright, dim, off), display, child lock, auto off, drying after power off.</li>
+        <li><b>Low water</b> and <b>tank lifted</b> are binary sensors that raise the alert; filter life 89 % is a sensor.</li></ul></div>
+      <div><h3>Behaviour</h3><ul>
+        <li>While off, controls stay visible but dimmed and Turn on is the one bright button.</li>
+        <li>Dragging the slider while off turns it on at that target.</li>
+        <li>With low water the header turns coral and the message says what to do.</li></ul></div>
+      <div><h3>Copy to confirm</h3><ul>
+        <li>The one-line mode descriptions are my wording. Check them against the Sprout manual.</li>
+        <li>Mist level may only apply in Normal mode; I have not verified that.</li></ul></div>
+    </div>
+  </section>
+
+  <section id="purifier">
+    <h2>Air purifier</h2>
+    <p>Core 400S: Manual, Auto and Sleep as a mode switch, four speeds that apply to Manual, and the readings beside them.</p>
+    <div class="stage"><div class="scaler" id="s-purif"></div></div>
+    <div class="notes">
+      <div><h3>Why these controls</h3><ul>
+        <li><b>Four speeds</b> because <code>percentage_step</code> is 25.</li>
+        <li><b>Auto and Sleep</b> from <code>preset_modes</code>; Manual is "no preset".</li>
+        <li><b>Child lock</b> and <b>Display</b> are switches that exist for this device.</li>
+        <li><b>PM2.5</b>, <b>Air quality</b> and <b>Filter lifetime</b> are sensors that exist.</li></ul></div>
+      <div><h3>Behaviour</h3><ul>
+        <li>Picking a speed while in Auto or Sleep switches to Manual at that speed.</li>
+        <li>The fan icon spins faster with each step and slowly in Sleep.</li>
+        <li>A purifier without a PM2.5 sensor drops the reading card.</li></ul></div>
+      <div><h3>Device cost</h3><ul>
+        <li>One spinning icon measured 63 to 66 fps with six on screen.</li>
+        <li>Speed steps are plain buttons: one area repaints per tap.</li></ul></div>
+    </div>
+  </section>
+
+  <section id="vacuum">
+    <h2>Robot vacuum</h2>
+    <p>Qrevo S Pro. Start it, pick rooms, change suction. Mop and consumables live under Settings. The run is simulated so you can watch progress.</p>
+    <div class="stage"><div class="scaler" id="s-vac"></div></div>
+    <div class="notes">
+      <div><h3>Why these controls</h3><ul>
+        <li><b>Start, Pause, Stop, Dock, Locate, Spot</b> from the vacuum's supported features.</li>
+        <li><b>Suction</b>: 8 values from <code>fan_speed_list</code>.</li>
+        <li><b>Mop mode</b> (6) and <b>Mop intensity</b> (7) are select entities; <b>Volume</b> is a number; <b>Do not disturb</b> a switch.</li>
+        <li><b>Consumables</b>: filter, main brush, side brush, sensors and dock strainer, as hours left.</li></ul></div>
+      <div><h3>Behaviour</h3><ul>
+        <li>The big button is Start, Pause or Resume depending on state.</li>
+        <li>Progress, area and time come from the cleaning sensors and only show while a run is active.</li>
+        <li>A consumable under 30 hours turns amber.</li></ul></div>
+      <div><h3>Rooms</h3><ul>
+        <li>The vacuum's map has 6 rooms: Bedroom, Bathroom, Bathroom 1, Living room, Kitchen, Corridor.</li>
+        <li>Only <b>Living Room, Bedroom and Kitchen</b> are linked to Home Assistant areas, and <code>clean_area</code> works on areas. The other three show as Not linked.</li>
+        <li>The panel reads the map's rooms and the links at provisioning.</li></ul></div>
+    </div>
+  </section>
+
+  <section id="media">
+    <h2>Media players</h2>
+    <p>Your six media players do not match: the sheet shows only the buttons each one supports. Pick a player.</p>
+    <div class="pick" id="pk-media"></div>
+    <div class="stage"><div class="scaler" id="s-media"></div></div>
+    <div class="notes">
+      <div><h3>Why these controls</h3><ul>
+        <li><b>Seek bar</b> only with the seek feature; <b>Previous and Next</b> only with those features.</li>
+        <li><b>Volume slider</b> with volume set; <b>− and +</b> when only volume step exists (the TV).</li>
+        <li><b>Power</b> only with turn on and off. The speaker has none.</li>
+        <li><b>Sound mode</b> appears only with 2 or more modes; the speaker has just one, so it is hidden.</li></ul></div>
+      <div><h3>Behaviour</h3><ul>
+        <li>The title wraps to two lines and then truncates.</li>
+        <li>Tapping the seek bar jumps; the time ticks once a second.</li>
+        <li>A player that is off shows one bright Turn on button.</li></ul></div>
+      <div><h3>Device cost</h3><ul>
+        <li>The clock and seek fill repaint once a second, one small area.</li></ul></div>
+    </div>
+  </section>
+
+  <section id="door">
+    <h2>Door sensor</h2>
+    <p>Front door and Patio door report opening and tamper. They cannot be controlled, so this sheet is information only.</p>
+    <div class="pick" id="pk-door"></div>
+    <div class="stage"><div class="scaler" id="s-door"></div></div>
+  </section>
+
+  <section id="map">
+    <h2>How the sheet is chosen</h2>
+    <p>The panel reads each entity's attributes at provisioning and whenever they change, and builds the sheet from this table. Fewer capabilities give a shorter sheet; an unknown type gets an on/off sheet.</p>
+    <div class="tw"><table>
+      <thead><tr><th>Home Assistant says</th><th>Sheet shows</th><th>Call it makes</th></tr></thead>
+      <tbody>
+        <tr><td><code>light</code>, only <code>onoff</code></td><td>Switch only (Hue smart plug)</td><td><code>light.turn_on / turn_off</code></td></tr>
+        <tr><td><code>brightness</code></td><td>Brightness slider</td><td><code>light.turn_on</code> with <code>brightness_pct</code></td></tr>
+        <tr><td><code>color_temp</code> with min and max Kelvin</td><td>White tab</td><td><code>light.turn_on</code> with <code>color_temp_kelvin</code></td></tr>
+        <tr><td><code>xy</code> or <code>hs</code></td><td>Colour tab</td><td><code>light.turn_on</code> with <code>hs_color</code></td></tr>
+        <tr><td><code>effect_list</code></td><td>Effects tab</td><td><code>light.turn_on</code> with <code>effect</code></td></tr>
+        <tr><td>Scenes whose name starts with the light's room</td><td>Scenes tab on a room group</td><td><code>scene.turn_on</code></td></tr>
+        <tr><td><code>climate</code> min, max, step</td><td>Dial, − and +</td><td><code>climate.set_temperature</code></td></tr>
+        <tr><td><code>hvac_modes</code>, <code>fan_modes</code></td><td>Mode buttons, fan row</td><td><code>climate.set_hvac_mode</code>, <code>set_fan_mode</code></td></tr>
+        <tr><td><code>number</code> and <code>switch</code> of the same device</td><td>Settings tab</td><td><code>number.set_value</code>, <code>switch.toggle</code></td></tr>
+        <tr><td><code>humidifier</code> min and max</td><td>Target slider</td><td><code>humidifier.set_humidity</code></td></tr>
+        <tr><td><code>available_modes</code></td><td>Mode cards</td><td><code>humidifier.set_mode</code></td></tr>
+        <tr><td><code>select</code> of the same device</td><td>Chip row (night light, mop mode, mop intensity)</td><td><code>select.select_option</code></td></tr>
+        <tr><td><code>binary_sensor</code> class <code>problem</code> of the same device</td><td>Alert in the header</td><td>none</td></tr>
+        <tr><td><code>fan</code> with <code>percentage_step</code></td><td>One step button per speed</td><td><code>fan.set_percentage</code></td></tr>
+        <tr><td><code>preset_modes</code></td><td>Mode switch plus Manual</td><td><code>fan.set_preset_mode</code></td></tr>
+        <tr><td><code>vacuum</code> features</td><td>Start, pause, stop, dock, locate, spot</td><td><code>vacuum.start</code>, <code>pause</code>, <code>stop</code>, <code>return_to_base</code>, <code>locate</code>, <code>clean_spot</code></td></tr>
+        <tr><td>Vacuum map rooms, linked to Home Assistant areas</td><td>Rooms tab, linked rooms selectable</td><td><code>vacuum.clean_area</code> with <code>cleaning_area_id</code></td></tr>
+        <tr><td><code>fan_speed_list</code></td><td>Suction chips</td><td><code>vacuum.set_fan_speed</code></td></tr>
+        <tr><td><code>media_player</code> features</td><td>Only the buttons it supports</td><td><code>media_player.media_play_pause</code>, <code>volume_set</code>, <code>volume_up</code>, <code>media_seek</code>, <code>media_next_track</code>, <code>turn_on</code>, …</td></tr>
+        <tr><td><code>binary_sensor</code> class <code>opening</code>, <code>tamper</code></td><td>Read-only door sheet</td><td>none</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+</div>
+
+<script>
+/* ---------- helpers ---------- */
+const P = {
+  power:'M12 3v8M6.5 6.5a8 8 0 1 0 11 0', close:'M6 6l12 12M18 6L6 18',
+  light:'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z',
+  plug:'M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0V8zM12 18v4',
+  fan:'M12 12m-1.6 0a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0M12 10.4C12 6 13.6 3.5 15.6 4.3s1.2 4.7-2.3 6.3M13.6 12c4.4 0 7 1.6 6.2 3.6s-4.7 1.2-6.3-2.3M12 13.6c0 4.4-1.6 7-3.6 6.2s-1.2-4.7 2.3-6.3M10.4 12C6 12 3.4 10.4 4.2 8.4s4.7-1.2 6.3 2.3',
+  drop:'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z', moon:'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
+  flame:'M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-6 1-9z', snow:'M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9',
+  plus:'M12 5v14M5 12h14', minus:'M5 12h14', sun:'M12 12m-4 0a4 4 0 1 0 8 0a4 4 0 1 0-8 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19',
+  auto:'M5 19l7-15 7 15M8 14h8', hand:'M8 12V6a1.5 1.5 0 0 1 3 0v5M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a5 5 0 0 1-4-2l-2.5-4a1.5 1.5 0 0 1 2.4-1.7L8 14',
+  gauge:'M4 17a8 8 0 1 1 16 0M12 17l4-5', wave:'M3 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0', vac:'M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
+  play:'M7 4.5v15l12-7.5z', pause:'M7 5v14M17 5v14', prev:'M6 5v14M19 5L9 12l10 7z', next:'M18 5v14M5 5l10 7L5 19z', stop:'M6 6h12v12H6z',
+  dock:'M4 20h16M7 20V10l5-5 5 5v10', pin:'M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11zM12 10m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0',
+  vol:'M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7', mute:'M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6', shuffle:'M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3',
+  tv:'M3 5h18v12H3zM8 21h8M12 17v4', door:'M6 21V4h12v17M4 21h16M14 12v.01', warn:'M12 4l9 16H3zM12 10v4M12 17v.01', gear:'M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M19 12a7 7 0 0 0-.1-1.3l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2.2-1.3L14 3h-4l-.4 2.4a7 7 0 0 0-2.2 1.3l-2.3-.9-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .9.1 1.3l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2.2 1.3L10 21h4l.4-2.4a7 7 0 0 0 2.2-1.3l2.3.9 2-3.4-2-1.5c.1-.4.1-.9.1-1.3z',
+  shield:'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z', check:'M5 12.5l4.5 4.5L19 7.5', speaker:'M7 3h10v18H7zM12 14m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 7v.01', scene:'M4 7h16M4 12h16M4 17h10'
+};
+const svg = (p, s=32, w=2) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${p}"/></svg>`;
+const mk = h => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; };
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const rgb = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+const cap = s => s[0].toUpperCase() + s.slice(1).replace(/_/g,' ');
+const mmss = t => `${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
+
+function fit(){
+  document.querySelectorAll('.stage').forEach(st => {
+    const k = st.clientWidth / 1280;
+    st.firstElementChild.style.transform = `scale(${k})`;
+    st.style.height = Math.ceil(480 * k) + 'px';
+  });
+}
+new ResizeObserver(fit).observe(document.body); addEventListener('resize', fit);
+
+function slider(root, opts){
+  const el = mk(`<div class="sl" role="slider" tabindex="0" aria-label="${opts.label}"><div class="tr"><div class="fl"></div></div><div class="th"></div></div>`);
+  if (opts.bg) { el.querySelector('.tr').style.background = opts.bg; el.querySelector('.fl').style.display = 'none'; }
+  if (opts.marker != null) el.appendChild(mk('<div class="mk"></div>'));
+  if (opts.acc) el.style.setProperty('--acc', opts.acc);
+  root.appendChild(el);
+  const th = el.querySelector('.th'), fl = el.querySelector('.fl'), mkr = el.querySelector('.mk');
+  let frac = opts.value;
+  const place = () => {
+    th.style.left = `calc(26px + (100% - 52px) * ${frac})`; fl.style.width = `calc(26px + (100% - 52px) * ${frac})`;
+    if (mkr) mkr.style.left = `calc(26px + (100% - 52px) * ${opts.marker})`;
+    el.setAttribute('aria-valuenow', Math.round(frac * 100));
+  };
+  const at = e => { const r = el.getBoundingClientRect(), k = r.width / el.offsetWidth; return clamp(((e.clientX - r.left) / k - 26) / (el.offsetWidth - 52), 0, 1); };
+  let down = false, last = 0;
+  el.addEventListener('pointerdown', e => { down = true; el.setPointerCapture(e.pointerId); frac = at(e); place(); opts.onInput(frac, false); });
+  el.addEventListener('pointermove', e => { if (!down) return; frac = at(e); place(); const n = performance.now(); if (n - last > 150) { last = n; opts.onInput(frac, false); } else opts.onLocal && opts.onLocal(frac); });
+  const up = e => { if (!down) return; down = false; frac = at(e); place(); opts.onInput(frac, true); };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  el.addEventListener('keydown', e => { const d = e.key === 'ArrowRight' ? .02 : e.key === 'ArrowLeft' ? -.02 : 0; if (d) { frac = clamp(frac + d, 0, 1); place(); opts.onInput(frac, true); } });
+  place();
+  return { el, set(v){ frac = v; place(); } };
+}
+function segment(root, items, value, onPick, acc, h){
+  const el = mk(`<div class="seg" role="group">${items.map(i => `<button type="button" data-v="${i.v}" aria-pressed="false">${i.icon ? svg(i.icon,28)+'&nbsp;' : ''}${i.t}</button>`).join('')}</div>`);
+  if (acc) el.style.setProperty('--acc', acc);
+  if (h) el.querySelectorAll('button').forEach(b => b.style.height = h + 'px');
+  root.appendChild(el);
+  const set = v => el.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === String(v)));
+  el.addEventListener('click', e => { const b = e.target.closest('button'); if (b) onPick(b.dataset.v); });
+  set(value);
+  return { el, set };
+}
+function chips(root, items, value, onPick, acc, cols){
+  const wrap = mk(cols ? `<div style="display:grid;grid-template-columns:repeat(${cols},1fr);gap:10px"></div>` : `<div class="scroller"><div style="display:flex;gap:10px;width:max-content;padding:2px 0"></div></div>`);
+  const inner = cols ? wrap : wrap.firstElementChild;
+  if (acc) wrap.style.setProperty('--acc', acc);
+  items.forEach(i => { const c = mk(`<button type="button" class="chip" data-v="${i.v}" aria-pressed="false">${i.t}</button>`); inner.appendChild(c); c.addEventListener('click', () => onPick(i.v)); if (cols) c.style.width = 'auto'; });
+  root.appendChild(wrap);
+  const set = v => inner.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.v === String(v)));
+  set(value);
+  return { el: wrap, set };
+}
+function switchRow(root, label, sub, value, onChange, acc){
+  const r = mk(`<div class="line"><div><div class="lbl" style="font-size:24px">${label}</div>${sub ? `<div class="dimt" style="font-size:22px;line-height:24px">${sub}</div>` : ''}</div><button class="sw" type="button" role="switch" aria-checked="${value}" aria-label="${label}"></button></div>`);
+  if (acc) r.style.setProperty('--acc', acc);
+  const sw = r.querySelector('.sw'); r.classList.add('tap');
+  const flip = () => { const v = sw.getAttribute('aria-checked') !== 'true'; sw.setAttribute('aria-checked', v); onChange(v); };
+  sw.addEventListener('click', e => { e.stopPropagation(); flip(); });
+  r.addEventListener('click', flip);
+  root.appendChild(r);
+  return { el: r, set: v => sw.setAttribute('aria-checked', v) };
+}
+function stepper(root, label, value, min, max, unit, onChange){
+  const r = mk(`<div class="line"><div class="lbl" style="font-size:24px">${label}</div><div class="row" style="gap:10px"><button class="btn" type="button" aria-label="Lower ${label}" style="width:60px;height:52px;border-radius:14px">${svg(P.minus,26,2.4)}</button><div class="lbl" style="min-width:86px;text-align:center;font-variant-numeric:tabular-nums"></div><button class="btn" type="button" aria-label="Raise ${label}" style="width:60px;height:52px;border-radius:14px">${svg(P.plus,26,2.4)}</button></div></div>`);
+  const [dn, , up] = [r.querySelectorAll('button')[0], 0, r.querySelectorAll('button')[1]], lab = r.querySelector('.lbl+.row .lbl, .row .lbl');
+  let v = value; const show = () => { lab.textContent = (v > 0 && min < 0 ? '+' : '') + v + unit; };
+  dn.addEventListener('click', () => { v = clamp(v-1,min,max); show(); onChange(v); });
+  up.addEventListener('click', () => { v = clamp(v+1,min,max); show(); onChange(v); });
+  show(); root.appendChild(r);
+  return r;
+}
+function header(sheet, icon, color, name, opts={}){
+  const tabs = opts.tabs ? `<div class="hseg" role="group">${opts.tabs.map(t => `<button type="button" data-v="${t.v}" aria-pressed="false">${t.t}</button>`).join('')}</div>` : '';
+  const h = mk(`<div class="hd"><div class="ic" style="color:${color}">${svg(icon,40)}</div><div><div class="nm">${name}</div><div class="sb"></div></div><div class="sp"></div>${tabs}<div class="st"><i class="dot"></i><span>Connected</span></div><button class="xbtn" type="button" aria-label="Close">${svg(P.close,32)}</button></div>`);
+  sheet.appendChild(h);
+  const chip = h.querySelector('.st'); let t, bad = false;
+  const o = { el: h, sub: h.querySelector('.sb'), icon: h.querySelector('.ic'), chip,
+    send(txt){ if (bad) return; chip.classList.add('busy'); chip.querySelector('span').textContent = 'Sending…'; clearTimeout(t); t = setTimeout(() => { chip.classList.remove('busy'); chip.querySelector('span').textContent = txt; }, 600); },
+    busy(txt){ chip.classList.add('busy'); chip.querySelector('span').textContent = txt; },
+    alert(txt){ bad = !!txt; chip.classList.toggle('bad', !!txt); chip.classList.remove('busy'); chip.querySelector('span').textContent = txt || 'Connected'; },
+    setTab(v){ h.querySelectorAll('.hseg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); } };
+  if (opts.tabs) { h.querySelector('.hseg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) opts.onTab(b.dataset.v); }); o.setTab(opts.tabs[0].v); }
+  return o;
+}
+function newSheet(id){
+  const root = document.getElementById(id); root.innerHTML = '';
+  const s = mk('<div class="sheet"></div>'); root.appendChild(s);
+  const b = mk('<div class="body"></div>'); s.appendChild(b);
+  return { s, b };
+}
+function pane(b, hidden){ const p = mk('<div class="pane"></div>'); if (hidden) p.hidden = true; b.appendChild(p); return p; }
+function picker(id, label, items, onPick){
+  const el = document.getElementById(id); el.innerHTML = `<span class="pl">${label}</span>`;
+  items.forEach((it,i) => { const b = mk(`<button type="button" aria-pressed="${i===0}">${it.t}</button>`); el.appendChild(b); b.addEventListener('click', () => { el.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed','false')); b.setAttribute('aria-pressed','true'); onPick(it); }); });
+  onPick(items[0]);
+}
+const timers = {};
+const every = (key, ms, fn) => { clearInterval(timers[key]); timers[key] = setInterval(fn, ms); };
+
+/* ============================================================ LIGHTS */
+const SCENE = { Relax:[2300,60], Concentrate:[4600,100], Read:[3000,90], Energize:[6200,100], Nightlight:[2237,10], Bright:[3500,100] };
+const LIGHTS = [
+  { t:'Hue Essential lamp 2 (colour, effects)', name:'Hue Essential lamp 2', room:'Entrance', kind:'colour', effects:true, scenes:[] },
+  { t:'Bedroom (room group: colour, scenes)', name:'Bedroom', room:'Bedroom group', kind:'colour', effects:false, scenes:['Relax','Concentrate','Read','Energize','Nightlight'] },
+  { t:'Hallway (group with Bright)', name:'Hallway', room:'Hallway group', kind:'colour', effects:false, scenes:['Bright','Relax','Concentrate','Read','Energize','Nightlight'] },
+  { t:'Hue smart plug 1 (on/off only)', name:'Hue smart plug 1', room:'Entrance', kind:'onoff', effects:false, scenes:[] }
+];
+function buildLamp(cfg){
+  const { s, b } = newSheet('s-lamp');
+  const st = { on: cfg.kind==='onoff' ? true : true, bri:80, tab:'white', k:2700, hue:210, sat:60, fx:'off', scene:null };
+  const EFFECTS = ['off','candle','fire','prism','sparkle','opal','glisten','underwater','cosmos','sunbeam','enchant','sunrise','sunset'];
+  const FXCOL = { candle:'#FF9A3C', fire:'#FF5A1F', sparkle:'#F5F0FF', opal:'#BFD8FF', glisten:'#FFE9B0', underwater:'#2FA7C9', cosmos:'#6A4CC8', sunbeam:'#FFD36B', enchant:'#C46BFF', sunrise:'#FF8A4C', sunset:'#FF6B6B' };
+  const k2rgb = k => { const t = k/100; const r = t<=66?255:329.7*Math.pow(t-60,-.1332); const g = t<=66?99.47*Math.log(t)-161.12:288.12*Math.pow(t-60,-.0755); const bl = t>=66?255:(t<=19?0:138.52*Math.log(t-10)-305.04); return [r,g,bl].map(v => clamp(Math.round(v),0,255)); };
+  const hsv = (hh,ss) => { const c = ss/100, x = c*(1-Math.abs((hh/60)%2-1)), m = 1-c; const [r,g,bl] = hh<60?[c,x,0]:hh<120?[x,c,0]:hh<180?[0,c,x]:hh<240?[0,x,c]:hh<300?[x,0,c]:[c,0,x]; return [r+m,g+m,bl+m].map(v => Math.round(v*255)); };
+  const kname = k => k<2500?'Candle':k<3200?'Warm white':k<4500?'Neutral white':k<5800?'Cool white':'Daylight';
+  const h = header(s, cfg.kind==='onoff' ? P.plug : P.light, 'var(--amber)', cfg.name);
+
+  if (cfg.kind === 'onoff') {
+    const p = pane(b);
+    p.innerHTML = `<div style="position:absolute;left:32px;right:32px;top:30px;display:flex;align-items:center;gap:48px"><div style="flex:1"><div class="big" id="oS">On</div><div class="dimt" style="margin-top:6px;max-width:520px">This plug reports on and off only, so there is nothing else to adjust.</div></div><button class="btn pri" id="oB" type="button" style="width:420px;height:120px;font-size:32px">${svg(P.power,40,2.2)}<span>Turn off</span></button></div>`;
+    const draw = () => { p.querySelector('#oS').textContent = st.on ? 'On' : 'Off'; p.querySelector('#oS').style.color = st.on ? 'var(--amber)' : 'var(--dim)'; p.querySelector('#oB span').textContent = st.on ? 'Turn off' : 'Turn on'; p.querySelector('#oB').className = 'btn' + (st.on ? '' : ' pri'); h.sub.textContent = cfg.room + ' · ' + (st.on ? 'On' : 'Off'); h.icon.style.color = st.on ? 'var(--amber)' : 'var(--dim)'; };
+    p.querySelector('#oB').addEventListener('click', () => { st.on = !st.on; draw(); h.send(st.on ? 'Turned on' : 'Turned off'); });
+    draw(); return;
+  }
+  const tabs = [['white','White',P.sun],['colour','Colour',P.drop]]; if (cfg.effects) tabs.push(['effects','Effects',P.wave]); if (cfg.scenes.length) tabs.push(['scenes','Scenes',P.scene]);
+  const p = pane(b);
+  p.innerHTML = `
+    <div id="lL" style="position:absolute;left:32px;top:6px;width:800px">
+      <div class="row" style="justify-content:space-between;height:40px"><div class="lbl">Brightness</div><div class="val" id="lBri">80%</div></div>
+      <div id="lBriS" style="margin-top:2px"></div>
+      <div id="lSeg" style="margin-top:12px"></div>
+      <div id="lPanel" style="margin-top:14px;height:152px;position:relative"></div>
+    </div>
+    <div style="position:absolute;left:896px;top:4px;width:352px;display:flex;flex-direction:column;align-items:center;gap:10px">
+      <div id="lDisc" style="width:176px;height:176px;border-radius:50%;border:4px solid var(--raise)"></div>
+      <div style="text-align:center"><div class="lbl" id="lName"></div><div class="dimt" id="lSub"></div></div>
+      <button class="btn" id="lPow" type="button" style="width:100%;height:80px">${svg(P.power,30,2.2)}<span>Turn off</span></button>
+    </div>`;
+  const wake = () => { st.on = true; };
+  const brS = slider(p.querySelector('#lBriS'), { label:'Brightness', value:st.bri/100, onInput:(f,fin)=>{ st.bri = Math.max(1,Math.round(f*100)); st.scene = null; wake(); render(); if (fin) h.send(`Set to ${st.bri}%`); }, onLocal:f=>{ st.bri = Math.max(1,Math.round(f*100)); render(); } });
+  const seg = segment(p.querySelector('#lSeg'), tabs.map(t => ({v:t[0],t:t[1],icon:t[2]})), st.tab, v => { st.tab = v; wake(); drawPanel(); render(); h.send(cap(v)); }, 'var(--amber)');
+  const panel = p.querySelector('#lPanel');
+  p.querySelector('#lPow').addEventListener('click', () => { st.on = !st.on; render(); h.send(st.on ? 'Turned on' : 'Turned off'); });
+  let ctl = {};
+  function drawPanel(){
+    panel.innerHTML = ''; panel.style.height = '152px'; panel.style.removeProperty('--acc');
+    if (st.tab === 'white') {
+      panel.innerHTML = `<div class="row" style="justify-content:space-between;height:30px"><div class="lbl">Color temperature</div><div class="lbl" id="lK" style="font-variant-numeric:tabular-nums"></div></div><div id="lKS"></div><div class="row" id="lPre" style="gap:10px;margin-top:6px"></div>`;
+      ctl.k = slider(panel.querySelector('#lKS'), { label:'Color temperature', value:(st.k-2237)/(6535-2237), bg:'linear-gradient(90deg,#ff9d3c,#ffd7a6 35%,#fff 62%,#cfe0ff 82%,#9cc0ff)', onInput:(f,fin)=>{ st.k = Math.round((2237+f*(6535-2237))/50)*50; st.scene = null; wake(); render(); if(fin) h.send(kname(st.k)); }, onLocal:f=>{ st.k = Math.round((2237+f*(6535-2237))/50)*50; render(); } });
+      const pre = panel.querySelector('#lPre');
+      [['Warm',2700],['Neutral',4000],['Cool',5500],['Daylight',6500]].forEach(([n,k]) => { const c = mk(`<button class="chip" type="button" style="flex:1;height:58px">${n}</button>`); pre.appendChild(c); c.addEventListener('click', () => { st.k = k; st.scene = null; ctl.k.set((k-2237)/(6535-2237)); wake(); render(); h.send(kname(k)); }); });
+    } else if (st.tab === 'colour') {
+      panel.style.height = '172px';
+      panel.innerHTML = `<div class="row" style="justify-content:space-between;height:30px"><div class="lbl">Hue</div><div class="lbl" id="lH"></div></div><div id="lHS"></div><div class="row" style="justify-content:space-between;height:30px"><div class="lbl">Saturation</div><div class="lbl" id="lSa"></div></div><div id="lSS"></div>`;
+      ctl.h = slider(panel.querySelector('#lHS'), { label:'Hue', value:st.hue/360, bg:'linear-gradient(90deg,#f00,#ff0 17%,#0f0 33%,#0ff 50%,#00f 67%,#f0f 83%,#f00)', onInput:(f,fin)=>{ st.hue = Math.round(f*360); st.scene = null; wake(); render(); if(fin) h.send('Colour set'); }, onLocal:f=>{ st.hue = Math.round(f*360); render(); } });
+      ctl.s = slider(panel.querySelector('#lSS'), { label:'Saturation', value:st.sat/100, bg:'linear-gradient(90deg,#fff,var(--hc,#38f))', onInput:(f,fin)=>{ st.sat = Math.round(f*100); st.scene = null; wake(); render(); if(fin) h.send('Colour set'); }, onLocal:f=>{ st.sat = Math.round(f*100); render(); } });
+    } else if (st.tab === 'effects') {
+      panel.innerHTML = `<div class="scroller" style="height:152px;padding:2px 0"><div id="lFx" style="display:grid;grid-template-rows:repeat(2,70px);grid-auto-flow:column;grid-auto-columns:176px;gap:10px;width:max-content"></div></div>`;
+      panel.style.setProperty('--acc','var(--violet)');
+      const g = panel.querySelector('#lFx');
+      EFFECTS.forEach(n => { const c = mk(`<button class="chip" type="button" data-fx="${n}" aria-pressed="${n===st.fx}" style="height:70px;font-size:24px">${cap(n)}</button>`); g.appendChild(c); c.addEventListener('click', () => { st.fx = n; st.scene = null; wake(); g.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', x.dataset.fx===n)); render(); h.send(n==='off'?'Effect off':'Effect: '+n); }); });
+    } else {
+      panel.innerHTML = `<div id="lSc" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px"></div>`;
+      panel.style.setProperty('--acc','var(--amber)');
+      const g = panel.querySelector('#lSc');
+      cfg.scenes.forEach(n => { const c = mk(`<button class="chip" type="button" data-sc="${n}" aria-pressed="${n===st.scene}" style="height:70px;font-size:24px">${n}</button>`); g.appendChild(c); c.addEventListener('click', () => { st.scene = n; [st.k, st.bri] = SCENE[n]; st.tab = 'scenes'; wake(); g.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', x.dataset.sc===n)); brS.set(st.bri/100); render(); h.send('Scene: '+n); }); });
+    }
+  }
+  function colour(){
+    if (st.tab === 'effects' && st.fx !== 'off') return st.fx === 'prism' ? 'conic-gradient(#f66,#fd6,#6f9,#6cf,#c6f,#f66)' : FXCOL[st.fx];
+    if (st.tab === 'colour') return rgb(hsv(st.hue, st.sat));
+    return rgb(k2rgb(st.k));
+  }
+  function render(){
+    p.querySelector('#lBri').textContent = st.bri + '%'; brS.set(st.bri/100); seg.set(st.tab);
+    const disc = p.querySelector('#lDisc'); disc.style.background = st.on ? colour() : '#1B202B'; disc.style.opacity = st.on ? (.35 + .65*st.bri/100) : 1;
+    const nm = st.tab==='scenes' && st.scene ? st.scene : st.tab==='white'||st.tab==='scenes' ? kname(st.k) : st.tab==='colour' ? `Hue ${st.hue}°` : (st.fx==='off'?'No effect':cap(st.fx));
+    const sub = st.tab==='scenes' && st.scene ? 'Scene' : st.tab==='white'||st.tab==='scenes' ? `${st.k} K` : st.tab==='colour' ? `${st.sat}% saturation` : 'Effect';
+    p.querySelector('#lName').textContent = st.on ? nm : 'Off'; p.querySelector('#lSub').textContent = st.on ? sub : 'Tap to turn on';
+    p.querySelector('#lPow span').textContent = st.on ? 'Turn off' : 'Turn on'; p.querySelector('#lPow').className = 'btn' + (st.on ? '' : ' pri');
+    h.sub.textContent = `${cfg.room} · ${st.on ? 'On · ' + st.bri + '%' : 'Off'}`; h.icon.style.color = st.on ? 'var(--amber)' : 'var(--dim)';
+    const k = p.querySelector('#lK'); if (k) k.textContent = st.k + ' K · ' + kname(st.k);
+    const hh = p.querySelector('#lH'); if (hh) hh.textContent = st.hue + '°';
+    const sa = p.querySelector('#lSa'); if (sa) { sa.textContent = st.sat + '%'; panel.style.setProperty('--hc', rgb(hsv(st.hue,100))); }
+    p.querySelector('#lL').classList.toggle('off', !st.on);
+  }
+  drawPanel(); render();
+}
+picker('pk-lamp', 'Light', LIGHTS, buildLamp);
+
+/* ============================================================ THERMOSTAT */
+(function thermo(){
+  const { s, b } = newSheet('s-thermo');
+  const st = { mode:'heat', lo:72, hi:74, sel:'lo', cur:73, hum:44, fan:'Circulate', duty:35, tOff:0, hOff:0, keypad:false, backlight:false, humid:false };
+  const MIN = 45, MAX = 80, GAP = 2;   // Auto keeps heat and cool at least 2 °F apart (the thermostat is running 72 / 74)
+  const pc = pane(b), ps = pane(b, true);
+  const h = header(s, P.gauge, 'var(--coral)', 'Thermostat', { tabs:[{v:'control',t:'Control'},{v:'settings',t:'Settings'}], onTab:v => { pc.hidden = v !== 'control'; ps.hidden = v !== 'settings'; h.setTab(v); } });
+  const COL = { off:'#A3ACBD', heat:'#FF8A66', cool:'#5CC8F5', auto:'#6FD39A' };
+  const R = 150, C = 180, A0 = 135, SW = 270;
+  const pt = (deg, r=R) => [C + r*Math.cos(deg*Math.PI/180), C + r*Math.sin(deg*Math.PI/180)];
+  const arc = (a, b2) => { const [x1,y1] = pt(a), [x2,y2] = pt(b2); return `M${x1.toFixed(1)} ${y1.toFixed(1)} A${R} ${R} 0 ${b2-a>180?1:0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`; };
+  pc.style.padding = '0'; ps.style.padding = '0';
+  pc.innerHTML = `
+    <div style="position:absolute;left:24px;top:0;width:610px;height:392px">
+      <button class="btn" id="tMinus" type="button" aria-label="Lower target" style="position:absolute;left:0;top:152px;width:88px">${svg(P.minus,40,2.4)}</button>
+      <div class="dial" id="tDial" role="slider" tabindex="0" aria-label="Target temperature" aria-valuemin="${MIN}" aria-valuemax="${MAX}" style="position:absolute;left:125px;top:8px;width:360px;height:360px;touch-action:none;cursor:pointer;border-radius:50%">
+        <svg viewBox="0 0 360 360" width="360" height="360" aria-hidden="true">
+          <path d="${arc(A0,A0+SW)}" fill="none" stroke="#2A3140" stroke-width="26" stroke-linecap="round"/>
+          <path id="tVal" fill="none" stroke="#FF8A66" stroke-width="26" stroke-linecap="round"/>
+          <line id="tCur" stroke="#EEF1F6" stroke-width="4" stroke-linecap="round" opacity=".8"/>
+          <circle id="tKnob" r="21" fill="#fff"/>
+          <circle id="tKnob2" r="21" fill="#fff" display="none"/>
+        </svg>
+        <div id="tSingle" style="position:absolute;left:0;right:0;top:92px;text-align:center"><div class="dimt" id="tLead">Heat to</div><div class="big" id="tBig">72°</div></div>
+        <div id="tPair" style="position:absolute;left:72px;top:104px;width:216px;display:none;flex-direction:column;gap:8px">
+          <button class="btn" id="tLo" type="button" aria-label="Heat setpoint" aria-pressed="true" style="height:72px;padding:0 20px;justify-content:space-between;border-radius:20px;background:var(--surf)"><span class="dimt" style="color:var(--coral);font-weight:700">Heat</span><span class="val" id="tLoV">72°</span></button>
+          <button class="btn" id="tHi" type="button" aria-label="Cool setpoint" aria-pressed="false" style="height:72px;padding:0 20px;justify-content:space-between;border-radius:20px;background:var(--surf)"><span class="dimt" style="color:var(--sky);font-weight:700">Cool</span><span class="val" id="tHiV">74°</span></button>
+        </div>
+        <div class="dimt" id="tNow" style="position:absolute;left:0;right:0;top:196px;text-align:center"></div>
+      </div>
+      <button class="btn" id="tPlus" type="button" aria-label="Raise target" style="position:absolute;right:0;top:152px;width:88px">${svg(P.plus,40,2.4)}</button>
+    </div>
+    <div style="position:absolute;left:670px;top:4px;width:578px">
+      <div class="row" style="gap:12px">
+        <div class="chip" style="flex:1;background:var(--surf);height:64px;justify-content:flex-start;gap:10px;color:var(--text)"><span class="dimt" style="font-weight:500">Indoor</span><span id="tIn" style="font-variant-numeric:tabular-nums">73°F</span></div>
+        <div class="chip" style="flex:1;background:var(--surf);height:64px;justify-content:flex-start;gap:10px;color:var(--text)"><span class="dimt" style="font-weight:500">Humidity</span><span id="tHu" style="font-variant-numeric:tabular-nums">44%</span></div>
+      </div>
+      <div class="lbl" style="margin-top:18px">Mode</div>
+      <div id="tModes" style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:6px"></div>
+      <div class="lbl" style="margin-top:18px">Fan</div>
+      <div id="tFan" style="margin-top:6px"></div>
+    </div>`;
+  const modes = [['off','Off',P.power],['heat','Heat',P.flame],['cool','Cool',P.snow],['auto','Auto',P.auto]];
+  const mg = pc.querySelector('#tModes');
+  modes.forEach(([v,t,ic]) => { const x = mk(`<button type="button" class="btn" data-v="${v}" aria-pressed="false" style="height:88px;flex-direction:column;gap:2px;font-size:22px;background:var(--surf)">${svg(ic,30)}${t}</button>`); mg.appendChild(x); x.addEventListener('click', () => { st.mode = v; render(); h.send(v==='off'?'Set to Off':`Set to ${t}`); }); });
+  const fan = segment(pc.querySelector('#tFan'), [{v:'auto',t:'Auto'},{v:'on',t:'On'},{v:'Circulate',t:'Circulate'}], st.fan, v => { st.fan = v; render(); h.send('Fan: '+cap(v)); }, 'var(--sky)');
+  let timer;
+  const hand = () => st.mode === 'auto' ? st.sel : st.mode === 'cool' ? 'hi' : 'lo';          // which setpoint the dial and the +/- buttons edit
+  const tv = () => hand() === 'hi' ? st.hi : st.lo;
+  const setV = (w, v) => { if (w === 'lo') st.lo = clamp(v, MIN, st.mode === 'auto' ? st.hi - GAP : MAX); else st.hi = clamp(v, st.mode === 'auto' ? st.lo + GAP : MIN, MAX); };
+  // Auto sends both setpoints in one climate.set_temperature call (target_temp_low, target_temp_high), once, after the finger lifts.
+  const queue = () => { clearTimeout(timer); h.busy('Changing…'); timer = setTimeout(() => h.send(st.mode === 'auto' ? `Heat ${st.lo}° · Cool ${st.hi}°` : `Set to ${tv()}°F`), 900); };
+  const bump = d => { if (st.mode === 'off') st.mode = 'heat'; const w = hand(); setV(w, (w === 'hi' ? st.hi : st.lo) + d); render(); queue(); };
+  pc.querySelector('#tMinus').addEventListener('click', () => bump(-1));
+  pc.querySelector('#tPlus').addEventListener('click', () => bump(1));
+  const dial = pc.querySelector('#tDial');
+  const fromEvt = e => { const r = dial.getBoundingClientRect(), k = r.width / 360; const dx = (e.clientX - r.left)/k - C, dy = (e.clientY - r.top)/k - C; let a = (Math.atan2(dy,dx)*180/Math.PI - A0 + 360) % 360; if (a > SW) a = a > SW + (360-SW)/2 ? 0 : SW; return Math.round(MIN + a/SW*(MAX-MIN)); };
+  let down = false;
+  let drag = 'lo';
+  dial.addEventListener('pointerdown', e => { down = true; dial.setPointerCapture(e.pointerId); if (st.mode==='off') st.mode='heat'; const v = fromEvt(e); if (st.mode === 'auto') st.sel = Math.abs(v - st.lo) <= Math.abs(v - st.hi) && !(v > st.hi) ? 'lo' : 'hi'; drag = hand(); setV(drag, v); render(); queue(); });   // the handle nearest the finger is picked up
+  dial.addEventListener('pointermove', e => { if (!down) return; const t = fromEvt(e); if (t !== (drag === 'hi' ? st.hi : st.lo)) { setV(drag, t); render(); queue(); } });
+  pc.querySelector('#tLo').addEventListener('click', () => { st.sel = 'lo'; render(); });
+  pc.querySelector('#tHi').addEventListener('click', () => { st.sel = 'hi'; render(); });
+  dial.addEventListener('pointerup', () => down = false); dial.addEventListener('pointercancel', () => down = false);
+  dial.addEventListener('keydown', e => { if (e.key==='ArrowRight'||e.key==='ArrowUp') bump(1); if (e.key==='ArrowLeft'||e.key==='ArrowDown') bump(-1); });
+  /* settings */
+  ps.innerHTML = `<div id="sL" style="position:absolute;left:32px;top:6px;width:700px"></div><div id="sR" style="position:absolute;left:790px;top:6px;width:458px;display:flex;flex-direction:column;gap:12px"></div>`;
+  const sL = ps.querySelector('#sL'), sR = ps.querySelector('#sR');
+  sL.innerHTML = `<div class="row" style="justify-content:space-between;height:40px"><div class="lbl">Circulating fan duty cycle</div><div class="val" id="sDuty">35%</div></div><div id="sDutyS"></div><div class="dimt" style="margin-top:2px">How much of each hour the fan runs in Circulate. 10 to 100 %, steps of 5.</div><div id="sSt" style="display:flex;flex-direction:column;gap:12px;margin-top:18px"></div>`;
+  slider(sL.querySelector('#sDutyS'), { label:'Circulating fan duty cycle', value:(st.duty-10)/90, acc:'var(--sky)', onInput:(f,fin)=>{ st.duty = Math.round((10+f*90)/5)*5; sL.querySelector('#sDuty').textContent = st.duty + '%'; if (fin) h.send(`Duty cycle ${st.duty}%`); }, onLocal:f=>{ st.duty = Math.round((10+f*90)/5)*5; sL.querySelector('#sDuty').textContent = st.duty + '%'; } });
+  stepper(sL.querySelector('#sSt'), 'Temperature offset', 0, -5, 5, '°F', v => h.send(`Offset ${v>0?'+':''}${v}°F`));
+  stepper(sL.querySelector('#sSt'), 'Humidity offset', 0, -25, 25, '%', v => h.send(`Offset ${v>0?'+':''}${v}%`));
+  switchRow(sR, 'Keypad lockout', 'Locks the buttons on the wall unit', false, v => h.send(v?'Keypad locked':'Keypad unlocked'));
+  switchRow(sR, 'Continuous backlight', '', false, v => h.send(v?'Backlight always on':'Backlight auto'));
+  switchRow(sR, 'Humidification', 'Runs the humidifier on the thermostat', false, v => h.send(v?'Humidification on':'Humidification off'));
+  function render(){
+    const auto = st.mode === 'auto', off = st.mode === 'off', col = COL[st.mode];
+    const ang = v => A0 + (v - MIN) / (MAX - MIN) * SW;
+    const val = pc.querySelector('#tVal'), kn = pc.querySelector('#tKnob'), k2 = pc.querySelector('#tKnob2');
+    if (auto) {
+      const a1 = ang(st.lo), a2 = ang(st.hi);
+      val.setAttribute('stroke', col); val.setAttribute('d', arc(a1, a2));
+      const [x1,y1] = pt(a1), [x2,y2] = pt(a2);
+      kn.setAttribute('cx',x1); kn.setAttribute('cy',y1); kn.setAttribute('r', st.sel==='lo' ? 25 : 20); kn.setAttribute('stroke','#FF8A66'); kn.setAttribute('stroke-width', 7);
+      k2.setAttribute('display','inline'); k2.setAttribute('cx',x2); k2.setAttribute('cy',y2); k2.setAttribute('r', st.sel==='hi' ? 25 : 20); k2.setAttribute('stroke','#5CC8F5'); k2.setAttribute('stroke-width', 7);
+    } else {
+      const t = tv(), f = (t - MIN) / (MAX - MIN), a = ang(t);
+      val.setAttribute('stroke', col); val.setAttribute('d', f < .005 ? '' : arc(A0, a));
+      const [kx,ky] = pt(a); kn.setAttribute('cx',kx); kn.setAttribute('cy',ky); kn.setAttribute('r', 21); kn.setAttribute('stroke','none'); k2.setAttribute('display','none');
+    }
+    const ca = ang(st.cur), [x1,y1] = pt(ca,R-24), [x2,y2] = pt(ca,R+24); const cl = pc.querySelector('#tCur');
+    cl.setAttribute('x1',x1); cl.setAttribute('y1',y1); cl.setAttribute('x2',x2); cl.setAttribute('y2',y2);
+    const action = off ? 'Off' : st.mode==='heat' ? (st.cur < st.lo ? 'Heating' : 'Idle') : st.mode==='cool' ? (st.cur > st.hi ? 'Cooling' : 'Idle') : (st.cur < st.lo ? 'Heating' : st.cur > st.hi ? 'Cooling' : 'Idle');
+    pc.querySelector('#tSingle').style.display = auto ? 'none' : ''; pc.querySelector('#tPair').style.display = auto ? 'flex' : 'none'; pc.querySelector('#tNow').style.top = auto ? '266px' : '196px';
+    pc.querySelector('#tBig').textContent = off ? 'Off' : tv() + '°'; pc.querySelector('#tBig').style.color = off ? 'var(--dim)' : 'var(--text)';
+    pc.querySelector('#tLead').textContent = off ? 'Thermostat' : st.mode==='heat' ? 'Heat to' : 'Cool to';
+    pc.querySelector('#tLoV').textContent = st.lo + '°'; pc.querySelector('#tHiV').textContent = st.hi + '°';
+    const lo = pc.querySelector('#tLo'), hi = pc.querySelector('#tHi');
+    lo.setAttribute('aria-pressed', st.sel==='lo'); hi.setAttribute('aria-pressed', st.sel==='hi');
+    lo.style.boxShadow = st.sel==='lo' ? 'inset 0 0 0 4px var(--coral)' : ''; hi.style.boxShadow = st.sel==='hi' ? 'inset 0 0 0 4px var(--sky)' : ''; lo.style.background = st.sel==='lo' ? 'var(--raise)' : 'var(--surf)'; hi.style.background = st.sel==='hi' ? 'var(--raise)' : 'var(--surf)';
+    pc.querySelector('#tNow').textContent = `Now ${st.cur}° · ${action}`;
+    dial.setAttribute('aria-valuenow', auto ? st.lo : tv()); dial.setAttribute('aria-label', auto ? `${st.sel==='lo' ? 'Heat' : 'Cool'} setpoint` : 'Target temperature');
+    mg.querySelectorAll('button').forEach(x => { const on = x.dataset.v === st.mode; x.setAttribute('aria-pressed', on); x.style.background = on ? COL[x.dataset.v] : 'var(--surf)'; x.style.color = on ? '#1A1204' : 'var(--text)'; });
+    h.sub.textContent = `Hallway · ${off ? 'Off' : action + (auto ? ` · heat ${st.lo}° · cool ${st.hi}°` : ` · target ${tv()}°F`)}`; h.icon.style.color = col; dial.style.opacity = off ? .5 : 1;
+    pc.querySelector('#tMinus').setAttribute('aria-label', auto ? `Lower ${st.sel==='lo' ? 'heat' : 'cool'} setpoint` : 'Lower target'); pc.querySelector('#tPlus').setAttribute('aria-label', auto ? `Raise ${st.sel==='lo' ? 'heat' : 'cool'} setpoint` : 'Raise target');
+  }
+  render();
+})();
+
+/* ============================================================ HUMIDIFIER */
+(function humid(){
+  const { s, b } = newSheet('s-humid');
+  const st = { on:false, target:61, cur:48, mode:'auto', mist:2, night:'off', disp:true, lock:false, autoOff:true, dry:true, low:false, filter:89 };
+  const MIN = 30, MAX = 80;
+  const pc = pane(b), ps = pane(b, true);
+  const h = header(s, P.drop, 'var(--sky)', 'Sprout Evaporative Humidifier', { tabs:[{v:'control',t:'Control'},{v:'settings',t:'Settings'}], onTab:v => { pc.hidden = v !== 'control'; ps.hidden = v !== 'settings'; h.setTab(v); } });
+  pc.innerHTML = `
+    <div id="hL" style="position:absolute;left:32px;top:4px;width:740px">
+      <div class="lbl">Target humidity</div>
+      <div class="big" id="hBig" style="margin-top:2px">61%</div>
+      <div id="hS" style="margin-top:34px"></div>
+      <div class="row" style="justify-content:space-between"><span class="dimt">30%</span><span class="dimt" id="hNow"></span><span class="dimt">80%</span></div>
+      <div class="dimt" id="hMsg" style="margin-top:10px;color:var(--text)"></div>
+    </div>
+    <div id="hR" style="position:absolute;left:810px;top:4px;width:438px"><div class="lbl">Mode</div><div id="hModes" style="display:flex;flex-direction:column;gap:10px;margin-top:8px"></div></div>
+    <button class="btn pri" id="hPow" type="button" style="position:absolute;left:32px;top:292px;width:340px;--acc:var(--sky)">${svg(P.power,30,2.2)}<span>Turn on</span></button>`;
+  const sl = slider(pc.querySelector('#hS'), { label:'Target humidity', value:(st.target-MIN)/(MAX-MIN), marker:(st.cur-MIN)/(MAX-MIN), acc:'var(--sky)', onInput:(f,fin)=>{ st.target = Math.round(MIN+f*(MAX-MIN)); if (!st.low) st.on = true; render(); if (fin) h.send(`Target ${st.target}%`); }, onLocal:f=>{ st.target = Math.round(MIN+f*(MAX-MIN)); if (!st.low) st.on = true; render(); } });
+  const MODES = [['auto','Auto','Holds your target',P.auto],['normal','Normal','Runs continuously',P.wave],['sleep','Sleep','Quiet, display dims',P.moon]];
+  const mg = pc.querySelector('#hModes');
+  MODES.forEach(([v,t,d,ic]) => { const x = mk(`<button type="button" data-v="${v}" aria-pressed="false" style="height:98px;border-radius:20px;background:var(--surf);display:flex;align-items:center;gap:16px;padding:0 20px;text-align:left"><span style="flex:none">${svg(ic,36)}</span><span><span class="lbl" style="display:block">${t}</span><span class="dimt" style="display:block">${d}</span></span></button>`); mg.appendChild(x); x.addEventListener('click', () => { st.mode = v; render(); h.send(`Mode: ${t}`); }); });
+  pc.querySelector('#hPow').addEventListener('click', () => { if (st.low && !st.on) return; st.on = !st.on; render(); h.send(st.on ? 'Turned on' : 'Turned off'); });
+  ps.innerHTML = `<div id="pL" style="position:absolute;left:32px;top:4px;width:600px"></div><div id="pR" style="position:absolute;left:672px;top:4px;width:576px;display:flex;flex-direction:column;gap:10px"></div>`;
+  const pL = ps.querySelector('#pL'), pR = ps.querySelector('#pR');
+  pL.innerHTML = `<div class="lbl">Mist level</div><div id="pMist" style="margin-top:6px"></div><div class="dimt" style="margin-top:4px">1 is gentler, 2 is stronger.</div><div class="lbl" style="margin-top:16px">Night light</div><div id="pNight" style="margin-top:6px"></div><div style="margin-top:18px" class="card"><div style="padding:14px 22px"><div class="row" style="justify-content:space-between"><div class="lbl" style="font-size:24px">Filter</div><div class="lbl" id="pFil" style="font-size:24px">89% left</div></div><div class="bar" style="margin-top:10px"><i id="pFilB" style="width:89%;--acc:var(--mint)"></i></div></div></div>`;
+  segment(pL.querySelector('#pMist'), [{v:1,t:'1'},{v:2,t:'2'}], st.mist, v => { st.mist = +v; h.send('Mist level '+v); }, 'var(--sky)', 64).set(2);
+  const mist = pL.querySelector('#pMist .seg'); mist.addEventListener('click', e => { const bt = e.target.closest('button'); if (bt) mist.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === bt)); });
+  segment(pL.querySelector('#pNight'), [{v:'bright',t:'Bright'},{v:'dim',t:'Dim'},{v:'off',t:'Off'}], st.night, v => { st.night = v; nightSet(v); h.send('Night light: '+v); }, 'var(--sky)', 64);
+  const nightSeg = pL.querySelector('#pNight .seg'); const nightSet = v => nightSeg.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v));
+  switchRow(pR, 'Display', 'Screen on the unit', true, v => h.send(v?'Display on':'Display off'), 'var(--sky)');
+  switchRow(pR, 'Child lock', 'Locks the buttons on the unit', false, v => h.send(v?'Child lock on':'Child lock off'), 'var(--sky)');
+  switchRow(pR, 'Auto off', 'Stops when the tank runs dry', true, v => h.send(v?'Auto off on':'Auto off off'), 'var(--sky)');
+  switchRow(pR, 'Dry after power off', 'Dries the unit once it stops', true, v => h.send(v?'Drying on':'Drying off'), 'var(--sky)');
+  function render(){
+    pc.querySelector('#hBig').textContent = st.target + '%'; pc.querySelector('#hNow').textContent = `Now ${st.cur}%`; sl.set((st.target-MIN)/(MAX-MIN));
+    const msg = st.low ? 'Low water. Refill the tank to continue.' : !st.on ? 'Off. Turn on to start humidifying.' : st.cur < st.target ? `Raising humidity from ${st.cur}% to ${st.target}%` : 'At or above target. It will idle.';
+    const m = pc.querySelector('#hMsg'); m.textContent = msg; m.style.color = st.low ? 'var(--coral)' : 'var(--text)';
+    const pw = pc.querySelector('#hPow'); pw.querySelector('span').textContent = st.on ? 'Turn off' : 'Turn on'; pw.className = 'btn' + (st.on ? '' : ' pri'); pw.style.opacity = st.low && !st.on ? .4 : 1;
+    mg.querySelectorAll('button').forEach(x => { const on = x.dataset.v === st.mode; x.setAttribute('aria-pressed', on); x.style.background = on ? '#173043' : 'var(--surf)'; x.style.boxShadow = on ? 'inset 0 0 0 3px var(--sky)' : 'none'; });
+    pc.querySelector('#hL').style.opacity = st.on ? 1 : .55; pc.querySelector('#hR').style.opacity = st.on ? 1 : .55;
+    h.sub.textContent = `Bedroom · ${st.low ? 'Low water' : st.on ? 'On · ' + cap(st.mode) : 'Off'} · now ${st.cur}%`;
+    h.icon.style.color = st.low ? 'var(--coral)' : st.on ? 'var(--sky)' : 'var(--dim)';
+    h.alert(st.low ? 'Low water' : '');
+  }
+  window.__humid = { setLow(v){ st.low = v; if (v) st.on = false; render(); } };
+  render();
+  picker('pk-humid', 'State', [{t:'Normal', low:false},{t:'Simulate low water', low:true}], it => window.__humid.setLow(it.low));
+})();
+
+/* ============================================================ PURIFIER */
+(function purifier(){
+  const { s, b } = newSheet('s-purif');
+  const st = { on:true, mode:'manual', pct:50, lock:false, disp:true };
+  const h = header(s, P.fan, 'var(--sky)', 'Core 400S Series');
+  const p = pane(b);
+  p.innerHTML = `
+    <div style="position:absolute;left:32px;top:4px;width:760px">
+      <div class="lbl">Mode</div>
+      <div id="pMode" style="margin-top:6px"></div>
+      <div class="row" style="justify-content:space-between;margin-top:16px"><div class="lbl">Speed</div><div class="dimt" id="pNote"></div></div>
+      <div id="pSteps" style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:6px"></div>
+    </div>
+    <div style="position:absolute;left:830px;top:2px;width:418px;display:flex;flex-direction:column;gap:10px">
+      <div class="card" style="height:150px;display:flex;align-items:center;gap:20px;padding:0 24px">
+        <div class="spin" id="pFan" style="color:var(--sky);width:76px;height:76px;flex:none">${svg(P.fan,76,1.8)}</div>
+        <div style="min-width:0"><div class="dimt">PM2.5 · <span id="pAq" style="color:var(--mint);font-weight:700">Excellent</span></div><div class="big" style="font-size:56px">1<span class="dimt" style="margin-left:6px">µg/m³</span></div><div class="dimt">Filter 62% left</div></div>
+      </div>
+      <div class="line tap" style="height:80px"><div class="lbl" style="font-size:24px">Child lock</div><button class="sw" id="pLock" type="button" role="switch" aria-checked="false" aria-label="Child lock"></button></div>
+      <div class="line tap" style="height:80px"><div class="lbl" style="font-size:24px">Display</div><button class="sw" id="pDisp" type="button" role="switch" aria-checked="true" aria-label="Display"></button></div>
+    </div>
+    <button class="btn" id="pPow" type="button" style="position:absolute;left:32px;top:300px;width:320px">${svg(P.power,30,2.2)}<span>Turn off</span></button>`;
+  const mode = segment(p.querySelector('#pMode'), [{v:'manual',t:'Manual',icon:P.hand},{v:'auto',t:'Auto',icon:P.auto},{v:'sleep',t:'Sleep',icon:P.moon}], st.mode, v => { st.mode = v; st.on = true; render(); h.send('Mode: ' + cap(v)); }, 'var(--sky)', 80);
+  const sg = p.querySelector('#pSteps');
+  [25,50,75,100].forEach((q,i) => { const x = mk(`<button type="button" class="btn" data-p="${q}" aria-pressed="false" style="height:98px;flex-direction:column;gap:6px;background:var(--surf);font-size:22px"><span style="display:flex;gap:5px;align-items:flex-end;height:30px">${[0,1,2,3].map(j => `<i style="display:block;width:8px;height:${10+j*7}px;border-radius:3px;background:currentColor;opacity:${j<=i?1:.25}"></i>`).join('')}</span><span>${i+1} · ${q}%</span></button>`); sg.appendChild(x); x.addEventListener('click', () => { st.pct = q; st.mode = 'manual'; st.on = true; render(); h.send(`Speed ${i+1} · ${q}%`); }); });
+  p.querySelector('#pLock').addEventListener('click', () => { st.lock = !st.lock; render(); h.send(st.lock ? 'Child lock on' : 'Child lock off'); });
+  p.querySelector('#pDisp').addEventListener('click', () => { st.disp = !st.disp; render(); h.send(st.disp ? 'Display on' : 'Display off'); });
+  ['pLock','pDisp'].forEach(id => { const b = p.querySelector('#' + id); b.addEventListener('click', e => e.stopPropagation()); b.parentElement.addEventListener('click', () => b.click()); });
+  p.querySelector('#pPow').addEventListener('click', () => { st.on = !st.on; render(); h.send(st.on ? 'Turned on' : 'Turned off'); });
+  function render(){
+    mode.set(st.mode);
+    sg.querySelectorAll('button').forEach(x => { const on = st.mode==='manual' && st.on && +x.dataset.p === st.pct; x.setAttribute('aria-pressed', on); x.style.background = on ? 'var(--sky)' : 'var(--surf)'; x.style.color = on ? '#06202C' : 'var(--text)'; });
+    sg.style.opacity = st.mode === 'manual' ? 1 : .45;
+    p.querySelector('#pNote').textContent = st.mode === 'manual' ? 'Tap a step' : st.mode === 'auto' ? 'Auto sets the speed from air quality' : 'Sleep runs quiet and dims the display';
+    p.querySelector('#pLock').setAttribute('aria-checked', st.lock); p.querySelector('#pDisp').setAttribute('aria-checked', st.disp);
+    const dur = !st.on ? 0 : st.mode === 'sleep' ? 3.6 : st.mode === 'auto' ? 1.8 : ({25:3.2,50:2.2,75:1.4,100:.9})[st.pct];
+    const f = p.querySelector('#pFan'); f.style.animation = dur ? `spin ${dur}s linear infinite` : 'none'; f.style.color = st.on ? 'var(--sky)' : 'var(--dim)';
+    p.querySelector('#pPow span').textContent = st.on ? 'Turn off' : 'Turn on'; p.querySelector('#pPow').className = 'btn' + (st.on ? '' : ' pri');
+    h.sub.textContent = `Living Room · ${st.on ? (st.mode==='manual' ? `Manual · ${st.pct}%` : cap(st.mode)) : 'Off'}`; h.icon.style.color = st.on ? 'var(--sky)' : 'var(--dim)';
+  }
+  render();
+})();
+
+/* ============================================================ VACUUM */
+(function vacuum(){
+  const { s, b } = newSheet('s-vac');
+  const st = { rooms:[], st:'docked', bat:100, prog:0, suction:'max', mopMode:'standard', mopInt:'high', vol:100, dnd:true };
+  const pc = pane(b), pr = pane(b, true), ps = pane(b, true);
+  const showTab = v => { pc.hidden = v !== 'control'; pr.hidden = v !== 'rooms'; ps.hidden = v !== 'settings'; h.setTab(v); };
+  const h = header(s, P.vac, 'var(--mint)', 'Qrevo S Pro Series', { tabs:[{v:'control',t:'Control'},{v:'rooms',t:'Rooms'},{v:'settings',t:'Settings'}], onTab:showTab });
+  pc.innerHTML = `
+    <div style="position:absolute;left:32px;top:4px;width:720px">
+      <div class="row" style="justify-content:space-between"><div class="big" id="vSt" style="font-size:56px">Docked</div><div class="chip" id="vBat" style="background:var(--surf);color:var(--text);height:52px"></div></div>
+      <div class="dimt" id="vSub" style="margin-top:2px"></div>
+      <div id="vProg" style="margin-top:14px"><div class="bar"><i id="vProgB" style="width:0%"></i></div><div class="dimt" id="vProgT" style="margin-top:6px"></div></div>
+      <div id="vBtns" style="display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:10px;position:absolute;left:0;right:0;top:268px"></div>
+    </div>
+    <div style="position:absolute;left:800px;top:2px;width:448px"><div class="lbl">Suction</div><div id="vSuc" style="margin-top:6px"></div></div>`;
+  const SUC = ['quiet','balanced','turbo','max','max_plus','smart_mode','custom','off'];
+  chips(pc.querySelector('#vSuc'), SUC.map(v => ({v, t: v==='max_plus'?'Max+':v==='smart_mode'?'Smart':cap(v)})), st.suction, v => { st.suction = v; render(); h.send('Suction: '+cap(v)); }, 'var(--mint)', 2);
+  pc.querySelector('#vSuc').firstElementChild.querySelectorAll('.chip').forEach(c => c.style.height = '66px');
+  const btns = pc.querySelector('#vBtns');
+  const B = (id,icon,label) => { const x = mk(`<button class="btn" id="${id}" type="button" style="height:88px;flex-direction:column;gap:2px;font-size:22px">${svg(icon,30)}<span>${label}</span></button>`); btns.appendChild(x); return x; };
+  const bMain = B('vMain',P.play,'Start'), bDock = B('vDock',P.dock,'Dock'), bSpot = B('vSpot',P.vac,'Spot clean'), bFind = B('vFind',P.pin,'Find');
+  bMain.addEventListener('click', () => { if (st.st === 'cleaning') { st.st = 'paused'; h.send('Paused'); } else { if (st.st === 'docked' || st.st === 'idle') { st.prog = 0; st.rooms = []; } st.st = 'cleaning'; h.send('Cleaning'); } render(); });
+  bDock.addEventListener('click', () => { st.st = 'returning'; render(); h.send('Returning to dock'); });
+  bSpot.addEventListener('click', () => { st.st = 'cleaning'; st.prog = 0; render(); h.send('Spot cleaning'); });
+  bFind.addEventListener('click', () => h.send('Playing locate sound'));
+  /* rooms: map segments cleaned through Home Assistant areas (only linked ones can be sent) */
+  const RM = [['Living Room',1],['Bedroom',1],['Kitchen',1],['Bathroom',0],['Bathroom 1',0],['Corridor',0]];
+  pr.innerHTML = `<div style="position:absolute;left:32px;top:4px;width:780px"><div class="lbl">Clean these rooms</div><div class="dimt">Tap to select. Rooms without a link can not be sent.</div><div id="rmG" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px"></div></div><div style="position:absolute;left:850px;top:4px;width:398px"><button class="btn pri" id="rmGo" type="button" style="--acc:var(--mint);height:96px;width:100%"><span>Clean</span></button><div class="dimt" style="margin-top:14px">Linked rooms use the Home Assistant area of the same name. Link the other three in the vacuum's settings to clean them from here.</div></div>`;
+  const rg = pr.querySelector('#rmG');
+  RM.forEach(([n,ok]) => { const x = mk(`<button type="button" class="btn" data-n="${n}" data-ok="${ok}" aria-pressed="false" style="height:104px;flex-direction:column;gap:2px;background:var(--surf);${ok?'':'background:var(--sheet);color:var(--dim)'}"><span>${n}</span><span class="dimt" style="font-weight:500">${ok?'Ready':'Not linked'}</span></button>`); rg.appendChild(x); x.addEventListener('click', () => { if (!ok) { h.send('Not linked to an area'); return; } x.setAttribute('aria-pressed', x.getAttribute('aria-pressed') !== 'true'); drawRooms(); }); });
+  const sel = () => [...rg.querySelectorAll('button[aria-pressed=true]')].map(x => x.dataset.n);
+  function drawRooms(){ rg.querySelectorAll('button').forEach(x => { const on = x.getAttribute('aria-pressed') === 'true'; const dis = x.dataset.ok === '0'; x.style.background = on ? 'var(--mint)' : dis ? 'var(--sheet)' : 'var(--surf)'; x.style.color = on ? '#10221A' : dis ? 'var(--dim)' : 'var(--text)'; x.querySelector('.dimt').style.color = on ? '#10221A' : 'var(--dim)'; }); const n = sel().length, go = pr.querySelector('#rmGo'); go.querySelector('span').textContent = n ? `Clean ${n} room${n>1?'s':''}` : 'Pick a room'; go.style.opacity = n ? 1 : .4; }
+  pr.querySelector('#rmGo').addEventListener('click', () => { const r = sel(); if (!r.length) return; st.rooms = r; st.st = 'cleaning'; st.prog = 0; showTab('control'); render(); h.send(`Cleaning ${r.length} room${r.length>1?'s':''}`); });
+  drawRooms();
+  /* settings */
+  ps.innerHTML = `<div id="qL" style="position:absolute;left:32px;top:4px;width:720px"></div><div id="qR" style="position:absolute;left:790px;top:4px;width:458px;display:flex;flex-direction:column;gap:6px"></div>`;
+  const qL = ps.querySelector('#qL'), qR = ps.querySelector('#qR');
+  qL.innerHTML = `<div class="lbl">Mop mode</div><div id="qMm" style="margin-top:6px"></div><div class="lbl" style="margin-top:14px">Mop intensity</div><div id="qMi" style="margin-top:6px"></div><div class="row" style="justify-content:space-between;margin-top:14px"><div class="lbl">Voice volume</div><div class="val" id="qVol">100%</div></div><div id="qVs"></div>`;
+  chips(qL.querySelector('#qMm'), ['standard','deep','deep_plus','fast','smart_mode','custom'].map(v => ({v,t:cap(v).replace('Deep plus','Deep+').replace('Smart mode','Smart')})), st.mopMode, v => { st.mopMode = v; mm.set(v); h.send('Mop mode: '+cap(v)); }, 'var(--mint)');
+  const mm = { set: v => qL.querySelectorAll('#qMm .chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.v===v)) };
+  chips(qL.querySelector('#qMi'), ['off','low','medium','high','custom_water_flow','smart_mode','custom'].map(v => ({v,t:cap(v).replace('Custom water flow','Custom flow').replace('Smart mode','Smart')})), st.mopInt, v => { st.mopInt = v; mi.set(v); h.send('Mop intensity: '+cap(v)); }, 'var(--mint)');
+  const mi = { set: v => qL.querySelectorAll('#qMi .chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.v===v)) };
+  slider(qL.querySelector('#qVs'), { label:'Voice volume', value:1, acc:'var(--mint)', onInput:(f,fin)=>{ qL.querySelector('#qVol').textContent = Math.round(f*100)+'%'; if (fin) h.send(`Volume ${Math.round(f*100)}%`); }, onLocal:f=>{ qL.querySelector('#qVol').textContent = Math.round(f*100)+'%'; } });
+  const cons = [['Filter',148],['Main brush',298],['Side brush',197],['Dock strainer',136],['Sensors',28]];
+  qR.innerHTML = `<div class="lbl">Hours left</div>` + cons.map(([n,hh]) => `<div class="line" style="height:40px;border-radius:14px"><div class="lbl" style="font-size:22px">${n}</div><div class="lbl" style="font-size:22px;font-variant-numeric:tabular-nums;color:${hh<30?'var(--amber)':'var(--text)'}">${hh} h${hh<30?' · due soon':''}</div></div>`).join('');
+  switchRow(qR, 'Do not disturb', 'Quiet hours', true, v => h.send(v?'Do not disturb on':'Do not disturb off'), 'var(--mint)').el.style.height = '80px';
+  function render(){
+    const S = { docked:'Docked', cleaning:'Cleaning', paused:'Paused', returning:'Returning', idle:'Idle' }[st.st];
+    pc.querySelector('#vSt').textContent = S; pc.querySelector('#vSt').style.color = st.st==='cleaning' ? 'var(--mint)' : st.st==='paused' ? 'var(--amber)' : 'var(--text)';
+    pc.querySelector('#vBat').innerHTML = `${svg('M3 8h16v8H3zM21 11v2',24)}&nbsp;${st.bat}%`;
+    const active = st.st === 'cleaning' || st.st === 'paused';
+    pc.querySelector('#vSub').textContent = active ? (st.rooms.length ? st.rooms.join(' · ') : 'Whole home') : st.st === 'returning' ? 'Heading back to the dock' : 'Last run: 14.6 m² in 14 min';
+    pc.querySelector('#vProg').style.visibility = active ? 'visible' : 'hidden';
+    pc.querySelector('#vProgB').style.width = st.prog + '%'; pc.querySelector('#vProgB').style.setProperty('--acc', st.st==='paused' ? 'var(--amber)' : 'var(--mint)');
+    pc.querySelector('#vProgT').textContent = `${st.prog}% · ${(st.prog*.146).toFixed(1)} m² · ${Math.round(st.prog*.14)} min`;
+    const m = bMain; m.className = 'btn pri'; m.style.setProperty('--acc','var(--mint)');
+    m.querySelector('span').textContent = st.st === 'cleaning' ? 'Pause' : st.st === 'paused' ? 'Resume' : 'Start';
+    m.querySelector('svg path').setAttribute('d', st.st === 'cleaning' ? P.pause : P.play);
+    bDock.style.opacity = st.st === 'docked' ? .4 : 1;
+    mm.set(st.mopMode); mi.set(st.mopInt);
+    h.sub.textContent = `Living Room · ${S} · ${st.bat}%`; h.icon.style.color = st.st==='cleaning' ? 'var(--mint)' : 'var(--dim)';
+  }
+  every('vac', 1000, () => { if (st.st === 'cleaning') { st.prog = Math.min(100, st.prog + 4); if (st.prog >= 100) { st.st = 'returning'; } render(); } else if (st.st === 'returning') { st.prog = st.prog; st.st = 'docked'; render(); } });
+  render();
+})();
+
+/* ============================================================ MEDIA */
+const PLAYERS = [
+  { t:'Soundwave · playing (seek, skip, volume)', name:'Soundwave', sub:'Living Room', app:'YouTube', title:'His Awakening Shook Every World, So He Hid His Godlike Power on a Lonely Mountain | Manhwa Recap', f:{seek:1,skip:1,volset:1,mute:1,power:1,stop:1}, state:'playing', len:860, vol:0.4 },
+  { t:'Soundwave · TV (volume steps only)', name:'Soundwave', sub:'Living Room TV', app:'YouTube TV', title:'Evening news', f:{skip:1,volstep:1,mute:1,power:1,stop:1}, state:'playing', len:0, vol:null },
+  { t:'Living Room display (no skip, no seek)', name:'Living Room display', sub:'Smart display', app:'', title:'', f:{volset:1,mute:1,power:1,stop:1}, state:'off', len:0, vol:0.3 },
+  { t:'Soundwave speaker (idle, sound mode)', name:'Soundwave', sub:'Speaker', app:'', title:'', f:{seek:1,skip:1,volset:1,mute:1,stop:1,shuffle:1}, state:'idle', len:0, vol:0.28 }
+];
+function buildMedia(cfg){
+  const { s, b } = newSheet('s-media');
+  const st = { state:cfg.state, t:cfg.len ? 72 : 0, vol:cfg.vol ?? .4, mute:false, shuffle:false };
+  const h = header(s, P.speaker, 'var(--violet)', cfg.name);
+  const p = pane(b);
+  p.innerHTML = `
+    <div style="position:absolute;left:32px;top:4px;width:760px">
+      <div class="dimt" id="mApp"></div>
+      <div class="lbl" id="mTitle" style="font-size:32px;line-height:40px;height:80px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;margin-top:2px"></div>
+      <div id="mSeek" style="margin-top:10px"></div>
+      <div class="row" id="mTimes" style="justify-content:space-between;height:26px"><span class="dimt" id="mT0"></span><span class="dimt" id="mT1"></span></div>
+      <div class="row" id="mTr" style="gap:12px;margin-top:14px;position:absolute;left:0;top:246px"></div>
+    </div>
+    <div id="mR" style="position:absolute;left:840px;top:4px;width:408px"></div>`;
+  const tr = p.querySelector('#mTr');
+  const TB = (id,icon,lab,w=88,pri=false) => { const x = mk(`<button class="btn${pri?' pri':''}" id="${id}" type="button" aria-label="${lab}" style="width:${w}px;height:88px;--acc:var(--violet)">${svg(icon,40,2.2)}</button>`); tr.appendChild(x); return x; };
+  const f = cfg.f;
+  if (f.skip) TB('mPrev',P.prev,'Previous').addEventListener('click', () => { st.t = 0; render(); h.send('Previous'); });
+  const bPlay = TB('mPlay',P.play,'Play or pause',136,true);
+  if (f.skip) TB('mNext',P.next,'Next').addEventListener('click', () => { st.t = 0; render(); h.send('Next'); });
+  if (f.stop) TB('mStop',P.stop,'Stop').addEventListener('click', () => { st.state = 'idle'; st.t = 0; render(); h.send('Stopped'); });
+  if (f.shuffle) { const x = TB('mShuf',P.shuffle,'Shuffle'); x.addEventListener('click', () => { st.shuffle = !st.shuffle; render(); h.send(st.shuffle?'Shuffle on':'Shuffle off'); }); }
+  bPlay.addEventListener('click', () => { st.state = st.state === 'playing' ? 'paused' : 'playing'; render(); h.send(st.state === 'playing' ? 'Playing' : 'Paused'); });
+  const seekRoot = p.querySelector('#mSeek'); let seek = null;
+  if (f.seek && cfg.len) seek = slider(seekRoot, { label:'Position', value:st.t/cfg.len, acc:'var(--violet)', onInput:(fr,fin)=>{ st.t = Math.round(fr*cfg.len); render(true); if (fin) h.send('Seeked to '+mmss(st.t)); }, onLocal:fr=>{ st.t = Math.round(fr*cfg.len); render(true); } });
+  else { seekRoot.style.display = 'none'; p.querySelector('#mTimes').style.display = 'none'; }
+  const R = p.querySelector('#mR');
+  R.innerHTML = `<div class="row" style="justify-content:space-between;height:40px"><div class="lbl">Volume</div><div class="val" id="mVv"></div></div><div id="mVol" style="margin-top:6px"></div><div id="mVb" class="row" style="gap:12px;margin-top:6px"></div><div id="mPw" style="margin-top:14px"></div>`;
+  let vs = null;
+  if (f.volset) vs = slider(R.querySelector('#mVol'), { label:'Volume', value:st.vol, acc:'var(--violet)', onInput:(fr,fin)=>{ st.vol = fr; st.mute = false; render(true); if (fin) h.send(`Volume ${Math.round(fr*100)}%`); }, onLocal:fr=>{ st.vol = fr; render(true); } });
+  else if (f.volstep) { R.querySelector('#mVv').textContent = ''; R.querySelector('#mVol').innerHTML = `<div class="dimt">This player only has volume up and down.</div>`; const vb = R.querySelector('#mVb'); [['mVd',P.minus,'Volume down'],['mVu',P.plus,'Volume up']].forEach(([id,ic,l]) => { const x = mk(`<button class="btn" id="${id}" type="button" aria-label="${l}" style="flex:1">${svg(ic,40,2.4)}</button>`); vb.appendChild(x); x.addEventListener('click', () => h.send(l)); }); }
+  if (f.mute) { const vb = R.querySelector('#mVb'); const x = mk(`<button class="btn" id="mMute" type="button" style="flex:${f.volstep?'none':'1'};width:${f.volstep?'88px':'auto'}" aria-label="Mute">${svg(P.mute,36)}${f.volstep?'':'<span>Mute</span>'}</button>`); vb.appendChild(x); x.addEventListener('click', () => { st.mute = !st.mute; render(); h.send(st.mute?'Muted':'Unmuted'); }); }
+  if (f.power) { const x = mk(`<button class="btn" id="mPow" type="button" style="width:100%">${svg(P.power,30,2.2)}<span>Turn off</span></button>`); R.querySelector('#mPw').appendChild(x); x.addEventListener('click', () => { st.state = st.state === 'off' ? 'idle' : 'off'; render(); h.send(st.state==='off'?'Turned off':'Turned on'); }); }
+  function render(light){
+    const off = st.state === 'off', playing = st.state === 'playing';
+    p.querySelector('#mApp').textContent = off ? '' : (cfg.app || (st.state==='idle'?'Idle':''));
+    p.querySelector('#mTitle').textContent = off ? 'Off' : (cfg.title || 'Nothing playing');
+    p.querySelector('#mTitle').style.color = off || !cfg.title ? 'var(--dim)' : 'var(--text)';
+    if (seek) { seek.set(st.t/cfg.len); p.querySelector('#mT0').textContent = mmss(st.t); p.querySelector('#mT1').textContent = mmss(cfg.len); }
+    if (vs) { vs.set(st.mute ? 0 : st.vol); R.querySelector('#mVv').textContent = st.mute ? 'Muted' : Math.round(st.vol*100) + '%'; }
+    if (light) return;
+    bPlay.querySelector('svg path').setAttribute('d', playing ? P.pause : P.play);
+    tr.style.opacity = off ? .4 : 1;
+    const sh = p.querySelector('#mShuf'); if (sh) { sh.style.background = st.shuffle ? 'var(--violet)' : 'var(--raise)'; sh.style.color = st.shuffle ? '#1A1204' : 'var(--text)'; }
+    const mu = p.querySelector('#mMute'); if (mu) { mu.style.background = st.mute ? 'var(--violet)' : 'var(--raise)'; mu.style.color = st.mute ? '#1A1204' : 'var(--text)'; }
+    const pw = p.querySelector('#mPow'); if (pw) { pw.querySelector('span').textContent = off ? 'Turn on' : 'Turn off'; pw.className = 'btn' + (off ? ' pri' : ''); pw.style.setProperty('--acc','var(--violet)'); }
+    h.sub.textContent = `${cfg.sub} · ${off ? 'Off' : cap(st.state)}`; h.icon.style.color = off ? 'var(--dim)' : 'var(--violet)';
+  }
+  every('media', 1000, () => { if (st.state === 'playing' && cfg.len) { st.t = Math.min(cfg.len, st.t + 1); render(true); } });
+  render();
+}
+picker('pk-media', 'Player', PLAYERS, buildMedia);
+
+/* ============================================================ DOOR */
+const DOORS = [{ t:'Front door', name:'Front door', room:'Entrance' }, { t:'Patio door', name:'Patio Door', room:'Patio' }];
+function buildDoor(cfg){
+  const { s, b } = newSheet('s-door');
+  const st = { open:false, tamper:false };
+  const h = header(s, P.door, 'var(--mint)', cfg.name);
+  const p = pane(b);
+  p.innerHTML = `<div style="position:absolute;left:32px;top:10px;width:760px"><div class="dimt">Opening</div><div class="big" id="dS" style="font-size:56px">Closed</div><div class="dimt" style="margin-top:14px">Tamper</div><div class="lbl" id="dT" style="font-size:32px">OK</div><div class="dimt" style="margin-top:18px;max-width:560px">A door sensor cannot be controlled. When it opens, the dashboard shows an alert for 30 seconds and the Security tile turns coral.</div></div>
+    <div style="position:absolute;left:860px;top:10px;width:388px;display:flex;flex-direction:column;gap:12px"><div class="dimt">Try it</div><button class="btn" id="dO" type="button">Simulate open</button><button class="btn" id="dX" type="button">Simulate tamper</button></div>`;
+  const draw = () => { const al = st.open || st.tamper; p.querySelector('#dS').textContent = st.open ? 'Open' : 'Closed'; p.querySelector('#dS').style.color = st.open ? 'var(--coral)' : 'var(--mint)'; p.querySelector('#dT').textContent = st.tamper ? 'Tampering detected' : 'OK'; p.querySelector('#dT').style.color = st.tamper ? 'var(--coral)' : 'var(--text)'; h.icon.style.color = al ? 'var(--coral)' : 'var(--mint)'; h.sub.textContent = `${cfg.room} · ${st.open ? 'Open' : 'Closed'}`; h.alert(al ? (st.tamper ? 'Tamper alert' : 'Door open') : ''); p.querySelector('#dO').textContent = st.open ? 'Simulate close' : 'Simulate open'; p.querySelector('#dX').textContent = st.tamper ? 'Clear tamper' : 'Simulate tamper'; };
+  p.querySelector('#dO').addEventListener('click', () => { st.open = !st.open; draw(); });
+  p.querySelector('#dX').addEventListener('click', () => { st.tamper = !st.tamper; draw(); });
+  draw();
+}
+picker('pk-door', 'Door', DOORS, buildDoor);
+
+fit();
+
+function audit(){
+  const under = []; let n = 0;
+  document.querySelectorAll('.stage').forEach(stg => {
+    const sc = stg.querySelector('.scaler'); if (!sc) return;
+    const k = sc.getBoundingClientRect().width / sc.offsetWidth || 1;
+    sc.querySelectorAll('button,.sl,.dial').forEach(el => {
+      if (el.closest('[hidden]')) return;
+      const r = el.getBoundingClientRect(); if (!r.width) return;
+      n++;
+      if (el.classList.contains('sw') && el.closest('.line.tap')) return;
+      const w = r.width / k, h = r.height / k;
+      if (Math.min(w, h) < 71.5) under.push((el.getAttribute('aria-label') || el.textContent || el.className).trim().slice(0, 24) + ' ' + Math.round(w) + 'x' + Math.round(h));
+    });
+  });
+  const leaks = [...document.querySelectorAll('[hidden]')].filter(e => getComputedStyle(e).display !== 'none').map(e => e.id || e.className || e.tagName);
+  return { checked: n, under, leaks };
+}
+window.__audit = audit;
+
+</script>
+</body>
+</html>

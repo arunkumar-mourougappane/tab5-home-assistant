@@ -1,0 +1,567 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tab5 provisioning flow</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0D1017}
+*{box-sizing:border-box}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0;text-align:left}
+a{text-decoration:none;color:inherit}
+button:focus-visible,a:focus-visible{outline:3px solid #FFB02E;outline-offset:2px}
+.btn{display:flex;align-items:center;justify-content:center;gap:12px;height:88px;padding:0 40px;border-radius:22px;font-size:26px;font-weight:700;transition:transform .12s,background .2s;white-space:nowrap}
+.btn:active{transform:scale(.97)}
+.pri{background:#FFB02E;color:#1A1204}.pri:hover{background:#FFC062}
+.sec{background:#2A3140;color:#EEF1F6}.sec:hover{background:#343C4F}
+.off{opacity:.38;pointer-events:none}
+.card{background:#1F2430;border-radius:22px;transition:background .2s,transform .12s}
+.card:active{transform:scale(.98)}
+.key{display:flex;align-items:center;justify-content:center;height:68px;border-radius:14px;background:#2A3140;font-size:32px;font-weight:500;color:#EEF1F6;transition:background .1s,transform .08s}
+.key:active{background:#FFB02E;color:#1A1204;transform:scale(.95)}
+.caret{display:inline-block;width:3px;height:30px;background:#FFB02E;margin-left:2px;vertical-align:middle;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes ping{from{transform:scale(.25);opacity:.8}to{transform:scale(1);opacity:0}}
+@keyframes rise{from{transform:translateY(28px);opacity:0}to{transform:none;opacity:1}}
+@keyframes pop{from{transform:scale(.6)}to{transform:scale(1)}}
+.spin{animation:spin 1s linear infinite}
+.ring{animation:ping 2.4s ease-out infinite}
+.rise{animation:rise .32s cubic-bezier(.2,.8,.2,1) both}
+.pop{animation:pop .28s cubic-bezier(.3,1.6,.5,1) both}
+@media (prefers-reduced-motion:reduce){.spin,.ring,.rise,.pop,.caret{animation:none}.btn,.card,.key{transition:none}}
+</style>
+</helmet>
+<div style="width:1280px;height:720px;position:relative;overflow:hidden;display:flex;background:#0D1017;color:#EEF1F6;font-family:Inter,system-ui,sans-serif;font-weight:500;-webkit-font-smoothing:antialiased">
+
+<!-- Left stepper -->
+<nav aria-label="Setup progress" style="width:288px;flex:none;background:#12161F;border-right:1px solid #232938;padding:32px 24px;display:flex;flex-direction:column;gap:6px">
+  <div style="display:flex;align-items:center;gap:12px;margin-bottom:22px">
+    <div style="width:44px;height:44px;border-radius:12px;background:#FFB02E;display:flex;align-items:center;justify-content:center"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#1A1204" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7M6 10v10h12V10"/></svg></div>
+    <div style="font-size:26px;font-weight:700;letter-spacing:-.01em">Tab5 setup</div>
+  </div>
+  <sc-for list="{{steps}}" as="st" hint-placeholder-count="7">
+    <div style="display:flex;align-items:center;gap:14px;height:54px">
+      <div style="width:34px;height:34px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;background:{{st.bg}};color:{{st.fg}}">
+        <sc-if value="{{st.done}}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></sc-if>
+        <sc-if value="{{st.todo}}" hint-placeholder-val="{{ true }}">{{st.n}}</sc-if>
+      </div>
+      <div style="font-size:22px;font-weight:{{st.w}};color:{{st.tx}};white-space:nowrap">{{st.label}}</div>
+    </div>
+  </sc-for>
+  <div style="margin-top:auto;font-size:22px;line-height:1.35;color:#98A2B5">Prototype: all controls work. Wi-Fi, mDNS and sign-in are simulated.</div>
+</nav>
+
+<!-- Content -->
+<main style="flex:1;position:relative;min-width:0">
+
+<!-- 0 Welcome -->
+<sc-if value="{{s0}}" hint-placeholder-val="{{ true }}">
+<section class="rise" style="position:absolute;inset:0;padding:64px 72px;display:flex;flex-direction:column">
+  <div style="font-size:22px;font-weight:700;color:#FFB02E;letter-spacing:.08em;text-transform:uppercase">Welcome</div>
+  <h1 style="margin:14px 0 0;font-size:56px;line-height:1.08;font-weight:700;letter-spacing:-.025em;max-width:840px">Turn this Tab5 into your home panel.</h1>
+  <p style="margin:26px 0 0;font-size:26px;line-height:1.45;color:#B4BCCB;max-width:800px">Connect to Wi-Fi, sign in to Home Assistant, then choose the rooms and devices you want on this screen. You can change all of it later.</p>
+  <div style="display:flex;gap:18px;margin-top:40px">
+    <div class="card" style="padding:22px 26px;display:flex;flex-direction:column;gap:6px;width:300px"><div style="font-size:22px;color:#98A2B5">About 3 minutes</div><div style="font-size:26px;font-weight:700">6 short steps</div></div>
+    <div class="card" style="padding:22px 26px;display:flex;flex-direction:column;gap:6px;width:300px"><div style="font-size:22px;color:#98A2B5">Stays on your network</div><div style="font-size:26px;font-weight:700">Local control</div></div>
+  </div>
+  <div style="margin-top:auto;display:flex;gap:18px;align-items:center">
+    <button class="btn pri" onClick="{{next}}" style="min-width:300px">Get started</button>
+    <div style="font-size:22px;color:#98A2B5">Device ID tab5-7f3a · firmware 0.3.0</div>
+  </div>
+</section>
+</sc-if>
+
+<!-- 1 Wi-Fi -->
+<sc-if value="{{s1}}" hint-placeholder-val="{{ false }}">
+<section class="rise" style="position:absolute;inset:0;padding:40px 56px;display:flex;flex-direction:column">
+  <sc-if value="{{wifi.list}}" hint-placeholder-val="{{ true }}"><div>
+  <h2 style="margin:0;font-size:40px;font-weight:700;letter-spacing:-.02em;line-height:1.15">Connect to Wi-Fi</h2>
+  <p style="margin:8px 0 22px;font-size:22px;color:#B4BCCB">Pick the network your Home Assistant is on.</p>
+  </div></sc-if>
+
+  <sc-if value="{{wifi.list}}" hint-placeholder-val="{{ true }}">
+    <div style="display:flex;flex-direction:column;gap:12px;flex:1;min-height:0">
+      <sc-if value="{{wifi.scanning}}" hint-placeholder-val="{{ false }}">
+        <div style="display:flex;align-items:center;gap:16px;font-size:22px;color:#B4BCCB;height:60px"><svg class="spin" viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#FFB02E" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"/></svg>Scanning for networks…</div>
+      </sc-if>
+      <sc-for list="{{wifi.nets}}" as="n" hint-placeholder-count="4">
+        <button class="card rise" onClick="{{n.pick}}" style="height:88px;padding:0 28px;display:flex;align-items:center;gap:20px;{{n.sel}}">
+          <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="{{n.sig}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5v.01"/></svg>
+          <div style="flex:1"><div style="font-size:26px;font-weight:700">{{n.name}}</div><div style="font-size:22px;color:#98A2B5;margin-top:2px">{{n.sub}}</div></div>
+          <sc-if value="{{n.lock}}" hint-placeholder-val="{{ true }}"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#98A2B5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Secured"><path d="M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3"/></svg></sc-if>
+          <sc-if value="{{n.on}}" hint-placeholder-val="{{ false }}"><span style="font-size:22px;font-weight:700;color:#6FD39A">Connected</span></sc-if>
+        </button>
+      </sc-for>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{wifi.pass}}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;flex-direction:column;gap:18px">
+      <div style="display:flex;align-items:center;gap:14px;font-size:26px"><button class="btn sec" onClick="{{wifi.cancel}}" style="height:72px;padding:0 28px;font-size:26px" aria-label="Back to network list">Back</button><span style="font-size:32px">Join <b>{{wifi.sel}}</b></span></div>
+      <button class="card" onClick="{{f_wifi.open}}" aria-label="Wi-Fi password" style="height:88px;padding:0 28px;display:flex;align-items:center;border:2px solid {{f_wifi.bd}}"><span style="flex:1;font-size:32px;letter-spacing:{{f_wifi.ls}}">{{f_wifi.text}}<sc-if value="{{f_wifi.focus}}" hint-placeholder-val="{{ true }}"><span class="caret"></span></sc-if><sc-if value="{{f_wifi.empty}}" hint-placeholder-val="{{ false }}"><span style="color:#98A2B5;font-size:26px">Password</span></sc-if></span></button>
+      <div style="display:flex;gap:14px">
+        <button class="btn sec" onClick="{{wifi.toggleShow}}" style="height:72px;font-size:26px;padding:0 28px">{{wifi.showLabel}}</button>
+        <button class="btn pri {{wifi.joinOff}}" onClick="{{wifi.join}}" style="height:72px;font-size:26px;min-width:220px">Join network</button>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{wifi.connecting}}" hint-placeholder-val="{{ false }}">
+    <div style="position:absolute;inset:0;background:#0D1017;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px">
+      <svg class="spin" viewBox="0 0 24 24" width="72" height="72" fill="none" stroke="#FFB02E" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"/></svg>
+      <div style="font-size:32px;font-weight:700">Joining {{wifi.sel}}…</div>
+      <div style="font-size:22px;color:#98A2B5">Authenticating · requesting an address</div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{wifi.done}}" hint-placeholder-val="{{ false }}">
+    <div class="rise" style="position:absolute;inset:0;background:#0D1017;padding:56px;display:flex;flex-direction:column;justify-content:center;gap:20px">
+      <div class="pop" style="width:96px;height:96px;border-radius:50%;background:#1E3A2C;display:flex;align-items:center;justify-content:center"><svg viewBox="0 0 24 24" width="56" height="56" fill="none" stroke="#6FD39A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></div>
+      <div style="font-size:40px;font-weight:700">Connected to {{wifi.sel}}</div>
+      <div style="display:flex;gap:16px"><div class="card" style="padding:16px 22px"><div style="font-size:22px;color:#98A2B5">IP address</div><div style="font-size:26px;font-weight:700">192.168.1.42</div></div><div class="card" style="padding:16px 22px"><div style="font-size:22px;color:#98A2B5">Signal</div><div style="font-size:26px;font-weight:700">−52 dBm · strong</div></div></div>
+    </div>
+  </sc-if>
+</section>
+</sc-if>
+
+<!-- 2 Find Home Assistant -->
+<sc-if value="{{s2}}" hint-placeholder-val="{{ false }}">
+<section class="rise" style="position:absolute;inset:0;padding:40px 56px;display:flex;flex-direction:column">
+  <h2 style="margin:0;font-size:40px;font-weight:700;letter-spacing:-.02em">Find Home Assistant</h2>
+  <p style="margin:8px 0 22px;font-size:22px;color:#B4BCCB">Looking for <span style="font-family:ui-monospace,Menlo,monospace;font-size:22px;color:#EEF1F6">_home-assistant._tcp</span> announcements on your network.</p>
+
+  <sc-if value="{{ha.searching}}" hint-placeholder-val="{{ false }}">
+    <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px">
+      <div style="position:relative;width:200px;height:200px;display:flex;align-items:center;justify-content:center">
+        <div class="ring" style="position:absolute;inset:0;border-radius:50%;border:3px solid #FFB02E"></div>
+        <div class="ring" style="position:absolute;inset:0;border-radius:50%;border:3px solid #FFB02E;animation-delay:.8s"></div>
+        <div class="ring" style="position:absolute;inset:0;border-radius:50%;border:3px solid #FFB02E;animation-delay:1.6s"></div>
+        <div style="width:72px;height:72px;border-radius:50%;background:#2A3140;display:flex;align-items:center;justify-content:center"><svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="#FFB02E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7M6 10v10h12V10"/></svg></div>
+      </div>
+      <div style="font-size:26px;font-weight:700">Searching…</div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ha.found}}" hint-placeholder-val="{{ true }}">
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <div style="font-size:22px;color:#98A2B5">1 instance found</div>
+      <button class="card rise" onClick="{{ha.pick}}" style="min-height:128px;padding:20px 28px;display:flex;align-items:center;gap:22px;border:2px solid {{ha.bd}}">
+        <div style="width:72px;height:72px;border-radius:18px;background:#2A3140;display:flex;align-items:center;justify-content:center;flex:none"><svg viewBox="0 0 24 24" width="42" height="42" fill="none" stroke="#FFB02E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7M6 10v10h12V10"/></svg></div>
+        <div style="flex:1"><div style="font-size:32px;font-weight:700">Home</div><div style="font-size:22px;color:#B4BCCB;margin-top:4px">http://192.168.1.18:8123 · version 2026.6.3</div><div style="font-size:22px;color:#98A2B5;margin-top:2px">uuid …c4f2 · announced by internal_url</div></div>
+        <sc-if value="{{ha.sel}}" hint-placeholder-val="{{ true }}"><div class="pop" style="width:44px;height:44px;border-radius:50%;background:#FFB02E;display:flex;align-items:center;justify-content:center"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#1A1204" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></div></sc-if>
+      </button>
+      <button class="card" onClick="{{ha.manual}}" style="height:88px;padding:0 28px;display:flex;align-items:center;gap:18px;background:#161A23;border:2px dashed #3A4357"><span style="font-size:26px;font-weight:700">Not listed? Enter an address</span><span style="flex:1"></span><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#98A2B5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="btn sec" onClick="{{ha.rescan}}" style="align-self:flex-start;height:72px;font-size:26px;padding:0 28px"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6M20 4v7h-7"/></svg>Search again</button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ha.manualOpen}}" hint-placeholder-val="{{ false }}">
+    <div class="rise" style="position:absolute;left:0;right:0;top:0;height:316px;background:#0D1017;padding:32px 56px;display:flex;flex-direction:column;gap:14px">
+      <div style="font-size:40px;font-weight:700">Home Assistant address</div>
+      <button class="card" onClick="{{f_url.open}}" aria-label="Address" style="height:88px;padding:0 28px;display:flex;align-items:center;border:2px solid {{f_url.bd}}"><span style="font-size:32px">{{f_url.text}}<sc-if value="{{f_url.focus}}" hint-placeholder-val="{{ true }}"><span class="caret"></span></sc-if></span></button>
+      <div style="display:flex;gap:14px"><button class="btn sec" onClick="{{ha.manualCancel}}" style="height:72px;font-size:26px">Cancel</button><button class="btn pri" onClick="{{ha.manualUse}}" style="height:72px;font-size:26px">Use this address</button></div>
+    </div>
+  </sc-if>
+</section>
+</sc-if>
+
+<!-- 3 Sign in -->
+<sc-if value="{{s3}}" hint-placeholder-val="{{ false }}">
+<section class="rise" style="position:absolute;inset:0;padding:40px 56px;display:flex;flex-direction:column"><div style="display:flex;flex-direction:column;transition:transform .25s ease-out;transform:translateY({{sign.lift}}px)">
+  <h2 style="margin:0;font-size:40px;font-weight:700;letter-spacing:-.02em">Sign in to Home</h2>
+  <div role="tablist" aria-label="Sign-in method" style="display:flex;gap:10px;margin:18px 0 22px;background:#161A23;padding:8px;border-radius:22px;align-self:flex-start">
+    <sc-for list="{{sign.tabs}}" as="t" hint-placeholder-count="3"><button role="tab" onClick="{{t.pick}}" style="height:72px;padding:0 26px;border-radius:15px;font-size:26px;font-weight:700;background:{{t.bg}};color:{{t.fg}}">{{t.label}}</button></sc-for>
+  </div>
+
+  <sc-if value="{{sign.pw}}" hint-placeholder-val="{{ true }}">
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <button class="card" onClick="{{f_user.open}}" aria-label="Username" style="height:88px;padding:0 28px;display:flex;align-items:center;gap:18px;border:2px solid {{f_user.bd}}"><span style="width:170px;font-size:22px;color:#98A2B5">Username</span><span style="font-size:32px">{{f_user.text}}<sc-if value="{{f_user.focus}}" hint-placeholder-val="{{ false }}"><span class="caret"></span></sc-if></span></button>
+      <button class="card" onClick="{{f_pass.open}}" aria-label="Password" style="height:88px;padding:0 28px;display:flex;align-items:center;gap:18px;border:2px solid {{f_pass.bd}}"><span style="width:170px;font-size:22px;color:#98A2B5">Password</span><span style="font-size:32px;letter-spacing:{{f_pass.ls}}">{{f_pass.text}}<sc-if value="{{f_pass.focus}}" hint-placeholder-val="{{ false }}"><span class="caret"></span></sc-if></span></button>
+      <div style="display:flex;gap:14px;align-items:center"><button class="btn pri {{sign.goOff}}" onClick="{{sign.go}}" style="height:72px;font-size:26px">Sign in</button><div style="font-size:22px;color:#98A2B5;max-width:560px;line-height:1.3">Creates a revocable “Tab5” session. Your password is never stored here.</div></div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{sign.phone}}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;gap:40px;align-items:center">
+      <div style="width:252px;height:252px;background:#fff;border-radius:18px;padding:16px;display:grid;grid-template-columns:repeat(21,minmax(0,1fr));gap:0" role="img" aria-label="Illustrative QR code">
+        <sc-for list="{{sign.qr}}" as="q" hint-placeholder-count="21"><div style="background:{{q.c}}"></div></sc-for>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:14px;max-width:470px">
+        <div style="font-size:26px;font-weight:700;line-height:1.3">Scan with your phone and sign in there.</div>
+        <div style="font-size:22px;color:#B4BCCB;line-height:1.45">Your phone opens Home Assistant’s own login, so passkeys, 2-step codes and password managers all work.</div>
+        <div style="font-size:22px;color:#98A2B5">Or visit <b style="color:#EEF1F6">tab5-7f3a.local</b>, code <b style="color:#FFB02E;letter-spacing:.12em">K7Q2</b></div>
+        <button class="btn sec" onClick="{{sign.simulate}}" style="align-self:flex-start;height:72px;font-size:26px;padding:0 24px">Simulate phone approval</button>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{sign.token}}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;flex-direction:column;gap:14px;max-width:760px">
+      <div style="font-size:22px;color:#B4BCCB;line-height:1.45">Advanced. Create a long-lived token in your HA profile (Security) and paste it here. About 180 characters is slow to type; the phone method is easier.</div>
+      <button class="card" onClick="{{f_token.open}}" aria-label="Access token" style="height:88px;padding:0 28px;display:flex;align-items:center;border:2px solid {{f_token.bd}}"><span style="font-size:26px;font-family:ui-monospace,Menlo,monospace;overflow:hidden;white-space:nowrap">{{f_token.text}}<sc-if value="{{f_token.focus}}" hint-placeholder-val="{{ false }}"><span class="caret"></span></sc-if></span></button>
+      <button class="btn pri {{sign.tokOff}}" onClick="{{sign.go}}" style="align-self:flex-start;height:72px;font-size:26px">Use token</button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{sign.busy}}" hint-placeholder-val="{{ false }}">
+    <div style="position:absolute;inset:0;background:#0D1017;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px"><svg class="spin" viewBox="0 0 24 24" width="72" height="72" fill="none" stroke="#FFB02E" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"/></svg><div style="font-size:32px;font-weight:700">Signing in…</div></div>
+  </sc-if>
+  <sc-if value="{{sign.ok}}" hint-placeholder-val="{{ false }}">
+    <div class="rise" style="position:absolute;inset:0;background:#0D1017;padding:56px;display:flex;flex-direction:column;justify-content:center;gap:18px">
+      <div class="pop" style="width:96px;height:96px;border-radius:50%;background:#1E3A2C;display:flex;align-items:center;justify-content:center"><svg viewBox="0 0 24 24" width="56" height="56" fill="none" stroke="#6FD39A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></div>
+      <div style="font-size:40px;font-weight:700">Signed in</div>
+      <div style="font-size:26px;color:#B4BCCB;max-width:640px;line-height:1.45">Session “Tab5 (tab5-7f3a)” is listed in your HA profile. Revoke it there and this display signs out.</div>
+    </div>
+  </sc-if>
+</div></section>
+</sc-if>
+
+<!-- 4 Scan -->
+<sc-if value="{{s4}}" hint-placeholder-val="{{ false }}">
+<section class="rise" style="position:absolute;inset:0;padding:48px 64px;display:flex;flex-direction:column">
+  <h2 style="margin:0;font-size:40px;font-weight:700;letter-spacing:-.02em">Reading your home</h2>
+  <p style="margin:8px 0 22px;font-size:22px;color:#B4BCCB">Loading the area, device and entity registries.</p>
+  <div style="display:flex;flex-direction:column;gap:12px">
+    <sc-for list="{{scan.rows}}" as="r" hint-placeholder-count="4">
+      <div class="card" style="height:84px;padding:0 28px;display:flex;align-items:center;gap:22px">
+        <div style="width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:{{r.bg}}">
+          <sc-if value="{{r.done}}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#6FD39A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></sc-if>
+          <sc-if value="{{r.run}}" hint-placeholder-val="{{ false }}"><svg class="spin" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#FFB02E" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"/></svg></sc-if>
+        </div>
+        <div style="flex:1;font-size:26px;font-weight:700;color:{{r.tx}}">{{r.label}}</div>
+        <div style="font-size:32px;font-weight:700;font-variant-numeric:tabular-nums;color:{{r.tx}}">{{r.val}}</div>
+      </div>
+    </sc-for>
+  </div>
+  <sc-if value="{{scan.done}}" hint-placeholder-val="{{ false }}"><div class="rise" style="margin-top:18px;font-size:22px;color:#B4BCCB;line-height:1.45;max-width:540px">194 disabled entities ignored. Diagnostic and config entities stay hidden.</div></sc-if>
+</section>
+</sc-if>
+
+<!-- 5 Devices -->
+<sc-if value="{{s5}}" hint-placeholder-val="{{ false }}">
+<section class="rise" style="position:absolute;inset:0;display:flex;flex-direction:column">
+  <header style="padding:20px 32px 10px;display:flex;align-items:center;gap:18px">
+    <div style="flex:1"><h2 style="margin:0;font-size:40px;font-weight:700;letter-spacing:-.02em">Choose what to control</h2><div style="font-size:22px;color:#B4BCCB;margin-top:4px">Pre-selected: what people usually put on a wall panel.</div></div>
+    <button class="btn sec" onClick="{{dev.reset}}" style="height:64px;font-size:22px;padding:0 22px">Reset</button>
+  </header>
+  <div style="flex:1;min-height:0;display:flex">
+    <nav aria-label="Rooms" style="width:288px;flex:none;padding:4px 8px 12px 24px;display:flex;flex-direction:column;gap:4px;overflow:auto">
+      <sc-for list="{{dev.rooms}}" as="rm" hint-placeholder-count="8">
+        <button onClick="{{rm.pick}}" style="min-height:60px;border-radius:16px;padding:0 10px;display:flex;align-items:center;gap:12px;background:{{rm.bg}};color:{{rm.fg}}">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="{{rm.icon}}"/></svg>
+          <span style="flex:1;font-size:22px;font-weight:700;line-height:1.15;white-space:nowrap">{{rm.name}}</span>
+          <span style="font-size:22px;font-variant-numeric:tabular-nums;opacity:.85">{{rm.count}}</span>
+        </button>
+      </sc-for>
+    </nav>
+    <div style="flex:1;min-width:0;overflow:auto;padding:0 24px 12px 12px">
+      <sc-for list="{{dev.sections}}" as="sec" hint-placeholder-count="3">
+        <div style="margin-bottom:16px">
+          <div style="display:flex;align-items:center;gap:12px;height:60px">
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#FFB02E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{sec.icon}}"/></svg>
+            <div style="flex:1;font-size:26px;font-weight:700">{{sec.title}}</div>
+            <button onClick="{{sec.toggleAll}}" style="height:56px;padding:0 20px;border-radius:14px;background:#222838;font-size:22px;font-weight:700;color:#EEF1F6">{{sec.allLabel}}</button>
+          </div>
+          <div style="display:grid;grid-template-columns:minmax(0,1fr);gap:10px">
+            <sc-for list="{{sec.items}}" as="it" hint-placeholder-count="4">
+              <button class="card" onClick="{{it.toggle}}" aria-pressed="{{it.pressed}}" style="min-height:92px;padding:10px 18px;display:flex;align-items:center;gap:16px;border:2px solid {{it.bd}};background:{{it.bg}}">
+                <div style="width:40px;height:40px;border-radius:12px;flex:none;display:flex;align-items:center;justify-content:center;background:{{it.boxBg}};border:2px solid {{it.boxBd}}"><sc-if value="{{it.on}}" hint-placeholder-val="{{ false }}"><svg class="pop" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#1A1204" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></sc-if></div>
+                <div style="flex:1;min-width:0"><div style="font-size:26px;font-weight:700;line-height:1.2;color:{{it.tx}}">{{it.name}}</div><div style="font-size:22px;color:#A3ACBD;margin-top:3px;line-height:1.25">{{it.sub}}</div></div>
+                <sc-if value="{{it.tag}}" hint-placeholder-val="{{ false }}"><span style="font-size:22px;font-weight:700;padding:4px 9px;border-radius:8px;background:#2A3140;color:#C9D1E0;white-space:nowrap">{{it.tagText}}</span></sc-if>
+              </button>
+            </sc-for>
+          </div>
+        </div>
+      </sc-for>
+      <sc-if value="{{dev.empty}}" hint-placeholder-val="{{ false }}"><div style="padding:40px 0;font-size:22px;color:#98A2B5">Nothing to show here.</div></sc-if>
+    </div>
+  </div>
+  <footer style="height:96px;flex:none;background:#12161F;border-top:1px solid #232938;display:flex;align-items:center;padding:0 24px;gap:14px">
+    <button onClick="{{dev.toggleNoise}}" aria-pressed="{{dev.noisePressed}}" style="height:72px;padding:0 18px;border-radius:16px;background:#222838;display:flex;align-items:center;gap:12px;font-size:22px;font-weight:700"><span style="width:26px;height:26px;border-radius:8px;border:2px solid #8C96AA;background:{{dev.noiseBg}}"></span>{{dev.noiseLabel}}</button>
+    <div style="flex:1;font-size:22px;color:#B4BCCB"><b style="color:#EEF1F6;font-size:26px;font-variant-numeric:tabular-nums">{{dev.count}}</b> selected in <b style="color:#EEF1F6">{{dev.roomCount}}</b> rooms</div>
+    <button class="btn sec" onClick="{{back}}" style="height:72px;font-size:26px;padding:0 26px">Back</button>
+    <button class="btn pri {{dev.nextOff}}" onClick="{{next}}" style="height:72px;font-size:26px;padding:0 30px">Continue</button>
+  </footer>
+</section>
+</sc-if>
+
+<!-- 6 Finish -->
+<sc-if value="{{s6}}" hint-placeholder-val="{{ false }}">
+<section class="rise" style="position:absolute;inset:0;padding:40px 56px;display:flex;flex-direction:column">
+  <h2 style="margin:0;font-size:40px;font-weight:700;letter-spacing:-.02em">Almost there</h2>
+  <p style="margin:8px 0 22px;font-size:22px;color:#B4BCCB">{{fin.summary}}</p>
+  <button class="card" onClick="{{f_name.open}}" aria-label="Panel name" style="height:88px;padding:0 28px;display:flex;align-items:center;gap:18px;border:2px solid {{f_name.bd}}"><span style="width:220px;font-size:22px;color:#98A2B5">Panel name</span><span style="font-size:32px">{{f_name.text}}<sc-if value="{{f_name.focus}}" hint-placeholder-val="{{ false }}"><span class="caret"></span></sc-if></span></button>
+  <div style="display:flex;gap:30px;margin-top:22px">
+    <div style="flex:1"><div style="font-size:22px;color:#98A2B5;margin-bottom:8px">Start screen</div><div style="display:flex;gap:8px;background:#161A23;padding:8px;border-radius:20px">
+      <sc-for list="{{fin.starts}}" as="o" hint-placeholder-count="2"><button onClick="{{o.pick}}" style="flex:1;height:72px;border-radius:14px;text-align:center;font-size:26px;font-weight:700;background:{{o.bg}};color:{{o.fg}}">{{o.label}}</button></sc-for></div></div>
+    <div style="flex:1"><div style="font-size:22px;color:#98A2B5;margin-bottom:8px">Dim screen after</div><div style="display:flex;gap:8px;background:#161A23;padding:8px;border-radius:20px">
+      <sc-for list="{{fin.dims}}" as="o" hint-placeholder-count="3"><button onClick="{{o.pick}}" style="flex:1;height:64px;border-radius:14px;text-align:center;font-size:26px;font-weight:700;background:{{o.bg}};color:{{o.fg}}">{{o.label}}</button></sc-for></div></div>
+  </div>
+  <div style="margin-top:auto;display:flex;gap:18px;align-items:center">
+    <button class="btn sec" onClick="{{back}}" style="padding:0 32px">Back</button>
+    <a class="btn pri" href="Dashboard.dc.html" style="min-width:330px">Open dashboard</a>
+    <div style="font-size:22px;color:#98A2B5">Change this later in Settings.</div>
+  </div>
+</section>
+</sc-if>
+
+<!-- Back / Next (steps 1-4) -->
+<sc-if value="{{navOn}}" hint-placeholder-val="{{ true }}">
+<div style="position:absolute;right:56px;bottom:32px;display:flex;gap:16px">
+  <button class="btn sec" onClick="{{back}}" style="height:76px;font-size:26px;padding:0 30px">Back</button>
+  <button class="btn pri {{nextOff}}" onClick="{{next}}" style="height:76px;font-size:26px;padding:0 36px">{{nextLabel}}</button>
+</div>
+</sc-if>
+
+<!-- On-screen keyboard -->
+<sc-if value="{{kb.open}}" hint-placeholder-val="{{ false }}">
+<div class="rise" style="position:absolute;left:0;right:0;bottom:0;background:#12161F;border-top:1px solid #2A3140;padding:14px 24px 16px;display:flex;flex-direction:column;gap:8px;box-shadow:0 -20px 40px rgba(0,0,0,.45)">
+  <sc-for list="{{kb.rows}}" as="row" hint-placeholder-count="5">
+    <div style="display:flex;gap:8px">
+      <sc-for list="{{row.keys}}" as="k" hint-placeholder-count="10">
+        <button class="key" onClick="{{k.press}}" aria-label="{{k.aria}}" style="flex:{{k.flex}};justify-content:center;font-size:{{k.fs}};background:{{k.bg}};color:{{k.fg}}">{{k.label}}</button>
+      </sc-for>
+    </div>
+  </sc-for>
+</div>
+</sc-if>
+
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+const ICON = {
+  light:'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z',
+  media:'M4 9v6h4l5 4V5L8 9H4zM16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12',
+  climate:'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z',
+  clean:'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8z',
+  security:'M6 21V4h12v17M4 21h16M14 12v.01',
+  scene:'M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z',
+  switch:'M12 3v8M6.5 6.5a8 8 0 1 0 11 0',
+  other:'M5 12a1 1 0 1 0 .01 0M12 12a1 1 0 1 0 .01 0M19 12a1 1 0 1 0 .01 0',
+  all:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  living:'M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3z',
+  kitchen:'M5 10h14v8a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM3 10h18M9 6c0-1.5 1.5-1.5 1.5-3M14 6c0-1.5 1.5-1.5 1.5-3',
+  bedroom:'M3 18V7M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5',
+  office:'M4 5h16v11H4zM9 20h6M12 16v4',
+  entrance:'M6 21V4h12v17M4 21h16M14 12v.01',
+  hallway:'M8 21V6l4-3 4 3v15M5 21h14',
+  none:'M12 3a7 7 0 0 0-7 7c0 5 7 11 7 11s7-6 7-11a7 7 0 0 0-7-7zM12 8.5a1.5 1.5 0 1 0 .01 0'
+};
+const ROOMS = [['living','Living Room'],['kitchen','Kitchen'],['bedroom','Bedroom'],['office','Home Office'],['entrance','Entrance'],['hallway','Hallway'],['none','No room set']];
+const TYPES = [['light','Lights'],['media','Media'],['climate','Climate & air'],['clean','Cleaning'],['security','Doors & security'],['scene','Scenes'],['switch','Plugs & switches'],['other','Other']];
+// id, name, room, type, detail, flags: g=room group, n=noise (hidden by default), o=suggested off, u=unavailable
+const RAW = [
+['light.living_room','Living room','living','light','Room group · 4 lamps · Hue','g'],
+['light.dinning_table_side','Dinning table side','living','light','Hue color lamp',''],
+['light.patio_tv_side','Patio TV side','living','light','Hue color lamp',''],
+['light.patio_couch_side','Patio couch side','living','light','Hue color lamp',''],
+['light.kitchen_entrance','Kitchen Entrance','living','light','Hue color lamp',''],
+['media_player.soundwave','Soundwave','living','media','Sony BRAVIA 4K · playing',''],
+['media_player.living_room_display','Living Room display','living','media','Google Nest Hub · off',''],
+['fan.core_400s_series','Core 400S purifier','living','climate','VeSync · PM2.5 1 µg/m³',''],
+['vacuum.qrevo_s_pro_series','Qrevo S Pro','living','clean','Roborock · docked 100%',''],
+['binary_sensor.patio_door','Patio door','living','security','Contact sensor · closed',''],
+['scene.living_room','Living room scenes','living','scene','5 scenes · Relax, Read, Energize…',''],
+['switch.core_400s_series_display','Core 400S display','living','switch','VeSync · config entity','n'],
+['switch.core_400s_child_lock','Core 400S child lock','living','switch','VeSync · config entity','n'],
+['light.kitchen','Kitchen','kitchen','light','Room group · 4 lamps · Hue','g'],
+['light.kitchen_1','Kitchen 1','kitchen','light','Hue Essential lamp',''],
+['light.sink_side_left','Sink side left','kitchen','light','Hue color lamp',''],
+['light.sink_side_right','Sink side right','kitchen','light','Hue color lamp',''],
+['light.stove_side','Stove side','kitchen','light','Hue color lamp',''],
+['scene.kitchen','Kitchen scenes','kitchen','scene','5 scenes',''],
+['light.bedroom','Bedroom','bedroom','light','Room group · 3 lamps · Hue','g'],
+['light.bedside','Bedside','bedroom','light','Hue color lamp · on',''],
+['light.bedroom_lamp_1','Bedroom lamp 1','bedroom','light','Hue color lamp · on',''],
+['light.bedroom_lamp_2','Bedroom lamp 2','bedroom','light','Hue color lamp · on',''],
+['media_player.bedroom_display','Bedroom display','bedroom','media','Google Nest Hub · off',''],
+['scene.bedroom','Bedroom scenes','bedroom','scene','5 scenes',''],
+['light.home_office','Home Office','office','light','Room group · 3 lamps · Hue','g'],
+['light.office_lamp_1','Office lamp 1','office','light','Hue color lamp',''],
+['light.office_lamp_2','Office lamp 2','office','light','Hue color lamp',''],
+['light.home_office_floor_lamp','Floor lamp','office','light','Hue color lamp',''],
+['sensor.hp_officejet','HP OfficeJet Pro 8020','office','other','Printer · idle · ink 30–50%','o'],
+['scene.home_office','Home Office scenes','office','scene','5 scenes',''],
+['switch.hue_bridge_automation_1','Hue Bridge automation (10)','office','switch','Dimmer-switch automations, not controls','n'],
+['light.entrance','Entrance','entrance','light','Room group · 2 lamps · Hue','g'],
+['light.hue_essential_lamp_1','Hue Essential lamp 1','entrance','light','Unavailable','u'],
+['light.hue_essential_lamp_2','Hue Essential lamp 2','entrance','light','Hue Essential lamp',''],
+['scene.entrance','Entrance scenes','entrance','scene','6 scenes',''],
+['light.hallway','Hallway','hallway','light','Room group · 2 lamps · Hue','g'],
+['light.hallway_lamp_1','Hallway lamp 1','hallway','light','Hue Essential lamp',''],
+['light.hallway_lamp_2','Hallway lamp 2','hallway','light','Hue Essential lamp',''],
+['scene.hallway','Hallway scenes','hallway','scene','6 scenes',''],
+['humidifier.sprout','Sprout humidifier','none','climate','VeSync · off · target 61%',''],
+['binary_sensor.front_door','Front door','none','security','Contact sensor · closed',''],
+['light.hue_smart_plug_1','Hue smart plug 1','none','switch','Plug · on',''],
+['media_player.mirage','Mirage','none','media','Unavailable','u'],
+['device_tracker.pixel','Pixel 10 Pro XL','none','other','Phone tracker','n'],
+['device_tracker.iphone','iPhone (Gundala)','none','other','Phone tracker','n'],
+['switch.sprout_display','Sprout display & child lock','none','switch','VeSync · config entities','n']
+];
+const NETS = [['HomeNet-5G',true,-52,'5 GHz · WPA3'],['HomeNet-2.4',true,-48,'2.4 GHz · WPA2'],['Neighbor-Guest',true,-71,'2.4 GHz · WPA2'],['CafeOpen',false,-78,'2.4 GHz · open']];
+const KB = [['1234567890'],['qwertyuiop'],['asdfghjkl'],['zxcvbnm']];
+const SYM = [['1234567890'],['!@#$%^&*()'],['-_=+[]{};:'],['.,?/\\|~"\'']];
+
+class Component extends DCLogic {
+  constructor(...a) {
+    super(...a);
+    this.state = { step:0, scanning:false, netSel:null, connecting:false, connected:false, showPw:false,
+      haSearching:false, haFound:false, haSel:false, manual:false, signMode:'pw', signBusy:false, signOk:false,
+      scanP:0, sel:null, room:'all', noise:false, kbOpen:false, focus:null, shift:false, sym:false,
+      vals:{wifi:'', user:'', pass:'', token:'', url:'http://', name:'Tab5 Kitchen'}, start:'home', dim:'1m' };
+    this.timers = [];
+    const m = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
+    this.reduce = !!(m && m.matches);
+  }
+  componentDidMount() { this.setState({ sel: this.suggested() }); }
+  componentWillUnmount() { this.timers.forEach(clearTimeout); clearInterval(this.iv); }
+  later(fn, ms) { this.timers.push(setTimeout(fn, this.reduce ? Math.min(ms, 120) : ms)); }
+  suggested() {
+    const s = {};
+    RAW.forEach(r => { if (!/[no]/.test(r[5]) && !/u/.test(r[5])) s[r[0]] = true; });
+    return s;
+  }
+  go(n) {
+    this.setState({ step:n, kbOpen:false, focus:null });
+    if (n === 1) { this.setState({ scanning:true, netSel:null, connected:false, connecting:false }); this.later(() => this.setState({ scanning:false }), 1100); }
+    if (n === 2) this.search();
+    if (n === 4) this.runScan();
+  }
+  search() { this.setState({ haSearching:true, haFound:false, haSel:false, manual:false }); this.later(() => this.setState({ haSearching:false, haFound:true }), 2000); }
+  runScan() {
+    this.setState({ scanP:0 }); clearInterval(this.iv);
+    this.iv = setInterval(() => { const p = this.state.scanP + 3; if (p >= 100) { clearInterval(this.iv); this.setState({ scanP:100 }); } else this.setState({ scanP:p }); }, this.reduce ? 5 : 70);
+  }
+  press(ch) {
+    const f = this.state.focus; if (!f) return;
+    const v = Object.assign({}, this.state.vals); let c = ch;
+    if (this.state.shift && !this.state.sym) c = ch.toUpperCase();
+    v[f] = v[f] + c; this.setState({ vals:v, shift:false });
+  }
+  del() { const f = this.state.focus; if (!f) return; const v = Object.assign({}, this.state.vals); v[f] = v[f].slice(0, -1); this.setState({ vals:v }); }
+  field(id, mask) {
+    const s = this.state, raw = s.vals[id] || '', focus = s.kbOpen && s.focus === id;
+    const hide = mask && !s.showPw;
+    return { text: hide ? '•'.repeat(raw.length) : raw, empty: raw.length === 0, focus, bd: focus ? '#FFB02E' : '#2A3140', ls: hide ? '4px' : '0',
+      open: () => this.setState({ kbOpen:true, focus:id }) };
+  }
+  renderVals() {
+    const s = this.state, st = s.step, sel = s.sel || {};
+    const stepNames = ['Welcome','Wi-Fi','Home Assistant','Sign in','Scan','Devices','Finish'];
+    const steps = stepNames.map((label, i) => ({ n:i+1, label, done:i < st, todo:i >= st,
+      bg: i < st ? '#1E3A2C' : i === st ? '#FFB02E' : '#232938', fg: i < st ? '#6FD39A' : i === st ? '#1A1204' : '#A3ACBD',
+      tx: i === st ? '#EEF1F6' : i < st ? '#C9D1E0' : '#8E98AC', w: i === st ? 700 : 500 }));
+
+    // Wi-Fi
+    const nets = NETS.map(n => ({ name:n[0], lock:n[1], sub:n[3] + ' · ' + n[2] + ' dBm', sig: n[2] > -60 ? '#6FD39A' : '#FFB02E',
+      on: s.connected && s.netSel === n[0], sel: s.netSel === n[0] ? 'border:2px solid #FFB02E' : 'border:2px solid transparent',
+      pick: () => { if (n[1]) this.setState({ netSel:n[0], kbOpen:true, focus:'wifi' }); else this.joinNet(n[0]); } }));
+    const wifiPassMode = !!s.netSel && !s.connecting && !s.connected && s.step === 1;
+    const wifi = { scanning:s.scanning, nets: s.scanning ? nets.slice(0, 2) : nets, list: !wifiPassMode, pass: wifiPassMode, sel: s.netSel, connecting:s.connecting, done:s.connected,
+      cancel: () => this.setState({ netSel:null, kbOpen:false }), showLabel: s.showPw ? 'Hide password' : 'Show password',
+      toggleShow: () => this.setState({ showPw: !s.showPw }), joinOff: s.vals.wifi.length < 8 ? 'off' : '', join: () => this.joinNet(s.netSel) };
+
+    // HA
+    const ha = { searching:s.haSearching, found:s.haFound && !s.manual, sel:s.haSel, bd: s.haSel ? '#FFB02E' : 'transparent', manualOpen:s.manual,
+      pick: () => this.setState({ haSel: !s.haSel }), manual: () => this.setState({ manual:true, kbOpen:true, focus:'url' }),
+      rescan: () => this.search(), manualCancel: () => this.setState({ manual:false, kbOpen:false }),
+      manualUse: () => this.setState({ manual:false, kbOpen:false, haSel:true, haFound:true }) };
+
+    // Sign in
+    const modes = [['pw','Username & password'],['phone','Use my phone'],['token','Access token']];
+    const qr = []; const N = 21;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const fin = (x < 7 && y < 7) || (x > 13 && y < 7) || (x < 7 && y > 13);
+      let on;
+      if (fin) { const fx = x > 13 ? x - 14 : x, fy = y > 13 ? y - 14 : y; on = fx === 0 || fx === 6 || fy === 0 || fy === 6 || (fx >= 2 && fx <= 4 && fy >= 2 && fy <= 4); }
+      else on = ((x * 7 + y * 13 + x * y * 3) % 5) < 2;
+      qr.push({ c: on ? '#0D1017' : '#FFFFFF' });
+    }
+    const sign = { tabs: modes.map(m => ({ label:m[1], bg: s.signMode === m[0] ? '#FFB02E' : 'transparent', fg: s.signMode === m[0] ? '#1A1204' : '#C9D1E0',
+        pick: () => this.setState({ signMode:m[0], kbOpen:false, focus:null }) })),
+      lift: (s.kbOpen && s.signMode !== 'phone') ? -200 : 0, pw: s.signMode === 'pw', phone: s.signMode === 'phone', token: s.signMode === 'token', qr, busy:s.signBusy, ok:s.signOk,
+      goOff: (s.vals.user && s.vals.pass) ? '' : 'off', tokOff: s.vals.token.length > 5 ? '' : 'off',
+      go: () => this.doSign(), simulate: () => this.doSign() };
+
+    // Scan
+    const P = s.scanP, cnt = (max, a, b) => Math.max(0, Math.min(max, Math.round((P - a) / (b - a) * max)));
+    const rowsDef = [['Areas',cnt(6,0,25),6,0,25],['Devices',cnt(55,20,55),55,20,55],['Entities',cnt(209,50,85),209,50,85],['Sorting by room and type',P >= 100 ? 'done' : (P >= 85 ? '…' : ''),null,85,100]];
+    const scan = { done: P >= 100, rows: rowsDef.map(r => { const done = P >= r[4]; const run = !done && P >= r[3]; return { label:r[0], val: r[2] === null ? (done ? '' : r[1]) : r[1],
+      done, run, bg: done ? '#1E3A2C' : '#232938', tx: (done || run) ? '#EEF1F6' : '#7C879B' }; }) };
+
+    // Devices
+    const rooms = [['all','All rooms']].concat(ROOMS);
+    const visible = RAW.filter(r => s.noise || !/n/.test(r[5]));
+    const inRoom = r => s.room === 'all' || r[2] === s.room;
+    const toggle = id => { const n = Object.assign({}, sel); if (n[id]) delete n[id]; else n[id] = true; this.setState({ sel:n }); };
+    const sections = TYPES.map(t => {
+      const its = visible.filter(r => r[3] === t[0] && inRoom(r));
+      if (!its.length) return null;
+      const allOn = its.every(r => sel[r[0]]);
+      return { title: t[1] + ' · ' + its.length, icon: ICON[t[0]], allLabel: allOn ? 'Clear' : 'Select all',
+        toggleAll: () => { const n = Object.assign({}, sel); its.forEach(r => { if (allOn) delete n[r[0]]; else n[r[0]] = true; }); this.setState({ sel:n }); },
+        items: its.map(r => { const on = !!sel[r[0]], un = /u/.test(r[5]); const roomName = (ROOMS.find(x => x[0] === r[2]) || [])[1];
+          return { name:r[1], sub: (s.room === 'all' ? roomName + ' · ' : '') + r[4], on, pressed: on ? 'true' : 'false', toggle: () => toggle(r[0]),
+            tag: /g|n|u/.test(r[5]), tagText: /u/.test(r[5]) ? 'Offline' : /n/.test(r[5]) ? 'Hidden' : 'Group',
+            bd: on ? '#FFB02E' : 'transparent', bg: on ? '#262B38' : '#1B202B', boxBg: on ? '#FFB02E' : 'transparent', boxBd: on ? '#FFB02E' : '#8C96AA', tx: un ? '#A3ACBD' : '#EEF1F6' }; }) };
+    }).filter(Boolean);
+    const cntFor = k => visible.filter(r => (k === 'all' || r[2] === k) && sel[r[0]]).length;
+    const totFor = k => visible.filter(r => (k === 'all' || r[2] === k)).length;
+    const roomsOut = rooms.map(r => ({ name:r[1], icon: ICON[r[0]] || ICON.all, count: cntFor(r[0]) + '/' + totFor(r[0]), bg: s.room === r[0] ? '#FFB02E' : 'transparent', fg: s.room === r[0] ? '#1A1204' : '#C9D1E0',
+      pick: () => this.setState({ room:r[0] }) }));
+    const selIds = Object.keys(sel), roomSet = {};
+    RAW.forEach(r => { if (sel[r[0]] && r[2] !== 'none') roomSet[r[2]] = 1; });
+    const hiddenN = RAW.filter(r => /n/.test(r[5])).length;
+    const dev = { rooms:roomsOut, sections, empty: sections.length === 0, count: selIds.length, roomCount: Object.keys(roomSet).length, nextOff: selIds.length ? '' : 'off',
+      reset: () => this.setState({ sel: this.suggested() }), toggleNoise: () => this.setState({ noise:!s.noise }), noisePressed: s.noise ? 'true' : 'false',
+      noiseBg: s.noise ? '#FFB02E' : 'transparent', noiseLabel: s.noise ? 'Hide ' + hiddenN + ' extras' : 'Show ' + hiddenN + ' hidden' };
+
+    // Finish
+    const pickOpts = (arr, key) => arr.map(o => ({ label:o[1], bg: s[key] === o[0] ? '#FFB02E' : 'transparent', fg: s[key] === o[0] ? '#1A1204' : '#C9D1E0', pick: () => this.setState({ [key]: o[0] }) }));
+    const fin = { summary: selIds.length + ' things in ' + Object.keys(roomSet).length + ' rooms, from Home (2026.6.3).',
+      starts: pickOpts([['home','Home'],['rooms','Rooms']], 'start'), dims: pickOpts([['30s','30 s'],['1m','1 min'],['5m','5 min'],['never','Never']], 'dim') };
+
+    // Keyboard
+    const rowsSrc = s.sym ? SYM : KB;
+    const mk = (label, press, o) => Object.assign({ label, press, flex:1, aria:label, fs:'32px', bg:'#2A3140', fg:'#EEF1F6' }, o || {});
+    const rows = rowsSrc.map((r, i) => {
+      const keys = r[0].split('').map(c => mk(s.shift && !s.sym ? c.toUpperCase() : c, () => this.press(c), { aria:c }));
+      if (i === 3) { keys.unshift(mk(s.sym ? '' : 'Shift', () => this.setState({ shift:!s.shift }), { flex:1.5, fs:'22px', bg: s.shift ? '#FFB02E' : '#222838', fg: s.shift ? '#1A1204' : '#EEF1F6', aria:'Shift' })); keys.push(mk('Delete', () => this.del(), { flex:1.5, fs:'22px', bg:'#222838', aria:'Delete' })); }
+      return { keys };
+    });
+    rows.push({ keys: [ mk(s.sym ? 'abc' : '123', () => this.setState({ sym:!s.sym }), { flex:1.4, fs:'22px', bg:'#222838', aria:'Toggle symbols' }),
+      mk('@', () => this.press('@')), mk('Space', () => this.press(' '), { flex:5, fs:'22px', aria:'Space' }), mk('.', () => this.press('.')), mk('-', () => this.press('-')),
+      mk('Done', () => this.setState({ kbOpen:false }), { flex:1.8, fs:'22px', bg:'#FFB02E', fg:'#1A1204', aria:'Done' }) ] });
+    const kb = { open: s.kbOpen, rows };
+
+    // Nav
+    const navOn = st >= 1 && st <= 4 && !s.kbOpen && !s.manual && !(st === 1 && (s.netSel || s.connecting)) && !(st === 3 && (s.signBusy || s.signOk));
+    let nextLabel = 'Continue', canNext = true;
+    if (st === 1) { nextLabel = 'Continue'; canNext = false; }
+    if (st === 2) canNext = s.haSel;
+    if (st === 3) { canNext = false; }
+    if (st === 4) canNext = P >= 100;
+    const o = { steps, kb, wifi, ha, sign, scan, dev, fin, navOn, nextLabel, nextOff: canNext ? '' : 'off',
+      s0: st === 0, s1: st === 1, s2: st === 2, s3: st === 3, s4: st === 4, s5: st === 5, s6: st === 6,
+      f_wifi: this.field('wifi', true), f_user: this.field('user'), f_pass: this.field('pass', true), f_token: this.field('token'), f_url: this.field('url'), f_name: this.field('name'),
+      next: () => this.go(Math.min(6, st + 1)), back: () => this.go(Math.max(0, st - 1)) };
+    // After Wi-Fi and sign-in success the flow advances itself via Continue
+    if (st === 1 && s.connected) { o.navOn = true; o.nextOff = ''; }
+    if (st === 3 && s.signOk) { o.navOn = true; o.nextOff = ''; }
+    return o;
+  }
+  joinNet(name) { this.setState({ netSel:name, connecting:true, kbOpen:false }); this.later(() => this.setState({ connecting:false, connected:true }), 1700); }
+  doSign() { this.setState({ signBusy:true, kbOpen:false }); this.later(() => this.setState({ signBusy:false, signOk:true }), 1500); }
+}
+</script>
+</body>
+</html>

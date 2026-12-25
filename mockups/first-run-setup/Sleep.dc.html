@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sleep mode</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+body{margin:0}
+.sl th{text-align:left;font-size:13px;font-weight:600;color:#5A6672;padding:10px 12px;border-bottom:1px solid #B8C0C9}
+.sl td{font-size:14px;padding:11px 12px;border-bottom:1px solid #E1E6EB;vertical-align:top}
+.sl td.k{font-weight:600;width:150px}
+.sl td.v{font-family:'JetBrains Mono',monospace;font-size:13px}
+</style>
+</helmet>
+<div style="width: 520px; height: 560px; box-sizing: border-box; padding: 28px; background: #FFFFFF; color: #14181C; font-family: Inter, system-ui, sans-serif">
+<h1 style="margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.01em">Sleep mode</h1>
+<p style="margin: 6px 0 16px; font-size: 14px; line-height: 1.5; color: #5A6672">Saves battery by doing less. The Tab5 stays on Wi-Fi and the broker, so you can still wake it from the viewer. These numbers are proposals; we will measure the real saving on battery.</p>
+<table class="sl" style="width: 100%; border-collapse: collapse">
+<thead><tr><th scope="col">What</th><th scope="col">Normal</th><th scope="col">Sleep</th></tr></thead>
+<tbody>
+<tr><td class="k">Screen</td><td class="v">On</td><td class="v">Off</td></tr>
+<tr><td class="k">Graphics</td><td class="v">13 frames/s</td><td class="v">Stopped</td></tr>
+<tr><td class="k">IMU sampling</td><td class="v">100 Hz</td><td class="v">10 Hz</td></tr>
+<tr><td class="k">IMU sent</td><td class="v">50/s</td><td class="v">2/s</td></tr>
+<tr><td class="k">Power sent</td><td class="v">10/s</td><td class="v">1/s</td></tr>
+<tr><td class="k">Microphone</td><td class="v">On request</td><td class="v">Turns off</td></tr>
+<tr><td class="k">Wi-Fi</td><td class="v">Always awake</td><td class="v">Power save on</td></tr>
+</tbody>
+</table>
+<div style="margin-top: 18px; padding: 14px 16px; background: #EEF2FF; border-radius: 10px; font-size: 14px; line-height: 1.5">
+<strong style="font-weight: 600">To wake:</strong> touch the screen, or press Wake in the viewer. With Wi-Fi power save on, a command from the viewer can take up to about half a second to arrive.
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":520,"height":560}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
