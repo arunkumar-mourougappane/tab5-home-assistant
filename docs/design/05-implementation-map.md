@@ -528,7 +528,7 @@ How the page fixes work: Show / Hide keeps no pressed state and its name says wh
 ### Accessibility review of the live thermostat (2026-12-21, WCAG 2.1 AA, by reading the code)
 
 Done: while the session is not live a veil dims the controls and readings, the readout says "Last known N°", and a tap
-says "Not sent: no connection"; an edit HA does not show within 6 s is undone with "Thermostat didn't apply that change. Try again";
+says "Not sent: no connection"; an edit HA does not show within 60 s is undone (this review was written with a 6 s hold; it is 10 s for lamps, media and the control sheets and 60 s for the thermostat since 2026-12-24) with "Thermostat didn't apply that change. Try again";
 unavailable mode and fan chips draw at 40% and say "Not available on this thermostat" when tapped; the status line, the
 action text, the card labels and the chip text are 26 px (were 22); the status label is 260 px wide (the longest string is
 200 px, measured on the device); the fan chips are 88 px tall; heat and cool knobs differ in shape; the close button is
@@ -547,10 +547,9 @@ on the panel, and none of the above has been looked at by me: the veil's 55% dim
 - **Diff events.** The device applied 13 live entity changes in a 60 s probe run without an error. Attribute removal (`"-"`),
   entity removal (`"r"`) and the Sensi feature switch are covered by host tests on made-up events, not seen live.
 - **Real touch on the thermostat dial** (`touches=0` in every capture): the angle-to-temperature
-  handler has only been driven by script. The live commit path (send on release, 0.7 s after the last +/- tap, the 6 s
-  hold that keeps HA's old value from overwriting an edit) has been run by a finger only through the mode chips (you
+  handler has only been driven by script. The live commit path (send on release, 0.7 s after the last +/- tap, the hold that keeps HA's old value from overwriting an edit; 6 s when this was written, 60 s now) has been run by a finger only through the mode chips (you
   confirmed the AC responded); the dial and +/- paths and the hold were run by simulated taps with nothing sent. How long
-  a real thermostat takes to show a change is not measured: the sheet logs `[sheet] echo after N ms` to tune the 6 s.
+  a real thermostat takes to show a change was measured on 2026-12-24: the mode echo comes in about 0.4 s, but the thermostat itself takes it up to 30 s later (up to 33 s seen), which is why the thermostat's hold is 60 s.
 - **Internal heap with the UI up.** With 2 x 180 KB draw strips the live app had 82 KB of internal heap free at boot and
   the Home Assistant TCP connects timed out (3 s, repeatedly), in two runs of three; with `-DSTRIP_ROWS=36` it had 193 KB (now `-DSTRIP_ROWS=36 -DLVGL_PSRAM`: 211 KB)
   with the client running and connected every time. The cause was inferred from that change, not traced. The frame rate at
