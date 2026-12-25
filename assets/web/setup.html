@@ -71,7 +71,8 @@ dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 16px}dt{font-wei
 <h2 tabindex="-1">Join your home Wi-Fi</h2>
 <p class="hint" style="margin:0;font-size:16px">The panel needs it to reach Home Assistant. Only 2.4 GHz networks work.</p>
 <div class="f"><div class="lbl" id="nl">Nearby networks</div><div class="nets" id="nets" role="group" aria-labelledby="nl"></div>
-<div><button class="sm" id="rescan" type="button">Scan again</button></div></div>
+<div><button class="sm" id="rescan" type="button">Scan again</button></div>
+<div aria-live="polite" id="rmsg"></div></div>
 <div class="f"><label for="ssid">Network name</label><input id="ssid" aria-describedby="jmsg" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64"></div>
 <div class="f"><label for="pw">Password</label><div class="row"><input id="pw" type="password" aria-describedby="jmsg" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="80"><button class="sm" id="pwshow" type="button" aria-label="Show password">Show</button></div>
 <div class="hint">Pasting works. 8 to 63 characters. Leave blank for an open network.</div></div>
@@ -205,6 +206,16 @@ function drawNets(list){
   b.onclick=function(){$("ssid").value=n.ssid;wifiChanged();drawNets(list);$("pw").focus()};
   el.appendChild(b);
  });
+}
+function rescan(){   // a live scan: the panel holds every other request for about 4 s, and a phone on its own Wi-Fi stays connected (docs/design/07-provisioning.md 7a)
+ var b=$("rescan"),m=$("rmsg");
+ b.disabled=true;box(m,"wait","Scanning…","This takes about 5 seconds.");
+ api("GET","/api/networks?rescan=1").then(function(r){
+  b.disabled=false;
+  if(r.status!==200){err(m,r.json.error);return}
+  var l=r.json.networks||[];drawNets(l);
+  if(l.length)box(m,"ok",l.length===1?"1 network found":l.length+" networks found");else box(m)
+ }).catch(function(){b.disabled=false;box(m,"bad","The scan didn't finish","Check that your phone is still on the panel's Wi-Fi, then try again.")})
 }
 function loadNets(){api("GET","/api/networks").then(function(r){drawNets(r.json.networks||[])}).catch(function(){})}
 function wifiChanged(){st.wifi=false;st.listed=false;lock("n1",true);box($("jmsg"))}
@@ -376,7 +387,7 @@ function showAddr(m){
 if(popup){$("scanhint").textContent="Camera and photos don't work in this pop-up. Use Open in Safari at the top.";gate()}
 $("scan").onclick=function(){if(popup){gate();window.scrollTo(0,0)}else $("photo").click()};
 $("photo").onchange=function(){var f=this.files&&this.files[0];this.value="";if(f)scan(f)};
-$("join").onclick=join;$("test").onclick=test;$("rescan").onclick=loadNets;
+$("join").onclick=join;$("test").onclick=test;$("rescan").onclick=rescan;
 $("n1").onclick=function(){show(2)};$("n2").onclick=function(){show(3);if(!st.listed)loadDevices()};
 $("n3").onclick=function(){summary();box($("fmsg"));$("save").disabled=false;show(4)};$("save").onclick=save;
 $("b_1").onclick=function(){show(1)};$("b_2").onclick=function(){show(2)};$("b_3").onclick=function(){show(3)};
