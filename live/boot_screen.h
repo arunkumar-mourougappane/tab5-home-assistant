@@ -29,12 +29,12 @@
 #include <string>
 #include <vector>
 
+#include "applog.h"   // LOGI and LOGW below, with or without the picture
 #include "branding.h"
 #include "screen_dump.h"
 #if defined(__has_include)
 #if __has_include("boot_art.h")
 #include "boot_art.h"
-#include "applog.h"
 #define BOOT_ART 1
 #endif
 #endif
