@@ -306,6 +306,33 @@ void test_duplicate_an_unavailable_tv_still_loses_to_an_available_player() {
   TEST_ASSERT_EQUAL(Hide::Duplicate, find(c, "media_player.a_tv")->hide);
 }
 
+// Device class tv outranks everything below it: power, a volume slider and more features.
+void test_duplicate_device_class_tv_beats_a_richer_player() {
+  Registry r = players({{"media_player.a_rich", "cast"}, {"media_player.b_tv", "androidtv_remote"}});
+  std::vector<Capabilities> s;
+  player(s, "media_player.a_rich", "on", 1 + 4 + 8 + 128 + 256 + 512 + 1024 + 16384);   // power, slider, mute, seven features
+  player(s, "media_player.b_tv", "on", 1 + 128 + 256, "tv");                              // power, no volume, three features
+  auto c = suggest(r, s);
+  TEST_ASSERT_EQUAL(Hide::None, find(c, "media_player.b_tv")->hide);
+  TEST_ASSERT_EQUAL(Hide::Duplicate, find(c, "media_player.a_rich")->hide);
+}
+
+// Players that tie on every rule: the one listed first stays, whichever it is, so the choice is stable from one start to the
+// next. Two orders, and in each the first one listed is kept.
+void test_duplicate_full_tie_keeps_the_one_listed_first() {
+  for (int swap = 0; swap < 2; swap++) {
+    const char* first = swap ? "media_player.y_dlna" : "media_player.x_cast";
+    const char* second = swap ? "media_player.x_cast" : "media_player.y_dlna";
+    Registry r = players({{first, swap ? "dlna_dmr" : "cast"}, {second, swap ? "cast" : "dlna_dmr"}});
+    std::vector<Capabilities> s;
+    player(s, "media_player.x_cast", "on", 1 + 4 + 128 + 256);
+    player(s, "media_player.y_dlna", "on", 1 + 4 + 128 + 256);
+    auto c = suggest(r, s);
+    TEST_ASSERT_EQUAL(Hide::None, find(c, first)->hide);
+    TEST_ASSERT_EQUAL(Hide::Duplicate, find(c, second)->hide);
+  }
+}
+
 void test_same_name_same_integration_is_not_a_duplicate() {
   Registry r;
   parse_devices(R"([{"id":"a","name":"Ceiling"},{"id":"b","name":"Ceiling"}])", r);
@@ -463,6 +490,8 @@ int main() {
   RUN_TEST(test_duplicate_power_beats_feature_count_without_a_device_class);
   RUN_TEST(test_duplicate_volume_slider_beats_steps_when_power_ties);
   RUN_TEST(test_duplicate_an_unavailable_tv_still_loses_to_an_available_player);
+  RUN_TEST(test_duplicate_device_class_tv_beats_a_richer_player);
+  RUN_TEST(test_duplicate_full_tie_keeps_the_one_listed_first);
   RUN_TEST(test_same_name_same_integration_is_not_a_duplicate);
   RUN_TEST(test_order_is_room_then_kind_then_name);
   RUN_TEST(test_build_profile);
