@@ -84,3 +84,6 @@ tools/assets/build/
 
 # start-up screen picture, made from a PNG by tools/make_boot_art.py (not ours to publish)
 live/boot_art.h
+
+# The long-run driver's own config (tools/longrun/longrun.example.json is the template)
+tools/longrun/longrun.json

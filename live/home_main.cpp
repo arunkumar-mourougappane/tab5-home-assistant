@@ -55,7 +55,9 @@
 #include "weather_view.h"
 #include "../gallery/ui.h"   // not "ui.h": -Iinclude holds the old dashboard's ui.h
 #include "applog.h"
+#include "heap_ledger.h"
 #include "hosted_psram.h"
+#include "longrun_plan.h"
 
 using namespace hacore;
 
@@ -875,6 +877,7 @@ bool boot_check_ha() {
 }  // namespace
 
 void setup() {
+  heap_ledger_begin();   // first, so the boot is in the table (a no-op unless -DHEAP_LEDGER)
   applog::begin();
   delay(1500);
   LOGI("live", "boot (home)");
@@ -1114,6 +1117,164 @@ void perf() {
 }
 #endif
 
+#ifdef HEAP_LEDGER_RUN
+// A walk through the actions that could leave a small block behind in internal RAM, one phase at a time, with a ledger dump after each.
+// Starts a minute after the link is live. Sends nothing to Home Assistant. The outage is the client pointed at a closed port (the host
+// refuses at once), so the failed connects, the stale screen and the amber alert are the real ones. env:ledger.
+namespace {
+enum class L { Phase, Reconnect, Restart, Alert, OutageBegin, OutageEnd, SettingsOpen, SettingsTabs, SettingsClose, Idle, Wake, Dump, Final };
+struct LStep { L act; const char* arg; uint32_t wait_ms; };
+std::vector<LStep> g_lsteps;
+std::string ledger_bad_url() {   // the saved address with its port replaced by 1: nothing listens there
+  const std::string& u = live::creds().url;
+  const size_t s = u.find("://");
+  const size_t q = u.find_first_of(":/", s == std::string::npos ? 0 : s + 3);
+  return (q == std::string::npos ? u : u.substr(0, q)) + ":1/";
+}
+std::vector<std::string> ledger_ids() {
+  std::vector<std::string> ids;
+  for (const auto& e : g_profile.entities) ids.push_back(e.id);
+  if (!g_weather_id.empty()) ids.push_back(g_weather_id);
+  return ids;
+}
+void ledger_build() {
+  auto rep = [](int n, std::initializer_list<LStep> body) { for (int i = 0; i < n; i++) for (const LStep& s : body) g_lsteps.push_back(s); };
+  auto one = [](L a, const char* arg, uint32_t w) { g_lsteps.push_back({a, arg, w}); };
+  const auto ui = {LStep{L::SettingsOpen, nullptr, 1500}, LStep{L::SettingsTabs, nullptr, 3000}, LStep{L::SettingsClose, nullptr, 2500},
+                   LStep{L::Idle, nullptr, 4000}, LStep{L::Wake, nullptr, 3000}};
+  one(L::Phase, "warm", 0);   // one of each, so a first-time cost (a cache, a font, a lazily built list) is not counted against a phase
+  one(L::Reconnect, nullptr, 15000); one(L::Alert, nullptr, 9000);
+  rep(1, ui);
+  one(L::Restart, nullptr, 20000); one(L::OutageBegin, nullptr, 40000); one(L::OutageEnd, nullptr, 25000);
+  one(L::Dump, "after warm-up", 3000);
+  one(L::Phase, "reconnect", 0); rep(5, {LStep{L::Reconnect, nullptr, 15000}}); one(L::Dump, "reconnect x5", 5000);
+  one(L::Phase, "alert", 0);     rep(3, {LStep{L::Alert, nullptr, 9000}});     one(L::Dump, "alert x3", 5000);
+  one(L::Phase, "settings", 0);  rep(3, {LStep{L::SettingsOpen, nullptr, 1500}, LStep{L::SettingsTabs, nullptr, 3000}, LStep{L::SettingsClose, nullptr, 2500}});
+  one(L::Dump, "settings x3", 5000);
+  one(L::Phase, "idle", 0);      rep(3, {LStep{L::Idle, nullptr, 4000}, LStep{L::Wake, nullptr, 3000}}); one(L::Dump, "idle x3", 5000);
+  one(L::Phase, "restart", 0);   rep(3, {LStep{L::Restart, nullptr, 20000}}); one(L::Dump, "stop+begin x3 (the control for the outage)", 5000);
+  one(L::Phase, "outage", 0);    rep(3, {LStep{L::OutageBegin, nullptr, 40000}, LStep{L::OutageEnd, nullptr, 25000}}); one(L::Dump, "outage x3", 8000);
+  one(L::Phase, "quiet", 0);     one(L::Final, "final, 3 min quiet", 180000);
+  one(L::Final, "final", 0);
+}
+bool g_lhold = true;   // true: a touch is faked each pass so the idle timer stays out of the way, except while the idle phase runs
+void ledger_tick() {
+  static size_t i = 0;
+  static uint32_t next = 0, start = 0;
+  static int cur = 0;
+  if (g_lhold) lv_display_trigger_activity(nullptr);
+  if (i == 0 && g_lsteps.empty()) {
+    if (!g_client.status().live) return;
+    if (!start) { start = millis(); LOGI("ledger", "link live; the walk starts in 60 s"); }
+    if (millis() - start < 60000) return;
+    ledger_build();
+    heap_ledger_dump("start", -1, 25);
+  }
+  if (i >= g_lsteps.size() || millis() < next) return;
+  const LStep s = g_lsteps[i++];
+  next = millis() + s.wait_ms;
+  switch (s.act) {
+    case L::Phase: cur = heap_ledger_phase(s.arg); LOGI("ledger", "-- phase %s", s.arg); break;
+    case L::Reconnect: g_client.reconnect(); LOGI("ledger", "reconnect"); break;
+    case L::Restart: g_client.stop(); g_client.begin(live::creds().url, live::creds().token, ledger_ids()); LOGI("ledger", "stop + begin"); break;
+    case L::Alert: { hacore::Alert a; a.text = "Front door opened"; a.show_ms = 3000; raise_alert(a); break; }
+    case L::OutageBegin: g_client.stop(); g_client.begin(ledger_bad_url(), live::creds().token, ledger_ids()); LOGI("ledger", "outage begins"); break;
+    case L::OutageEnd: g_client.stop(); g_client.begin(live::creds().url, live::creds().token, ledger_ids()); LOGI("ledger", "outage ends"); break;
+    case L::SettingsOpen: on_settings(); LOGI("ledger", "settings open"); break;
+    case L::SettingsTabs: for (int t : {1, 2, 3, 0}) home_settings_tab(t); break;
+    case L::SettingsClose: home_close_settings(); break;
+    case L::Idle: g_lhold = false; go_idle(); break;
+    case L::Wake: clock_hide(); on_wake(); g_lhold = true; break;
+    case L::Dump: heap("ledger"); heap_ledger_dump(s.arg, cur, 14); break;
+    case L::Final: heap("ledger"); heap_ledger_dump(s.arg, -1, 40); if (!s.wait_ms) LOGI("ledger", "walk done"); break;
+  }
+  if (s.act != L::Dump && s.act != L::Final && s.act != L::Phase) heap("ledger step");
+}
+}  // namespace
+#endif
+
+#ifdef HEAP_LEDGER_LONG
+// The long reconnect run (env:ledger_long): 15-minute cycles (hacore/longrun_plan.h). Each starts with a minute of what a person does at the panel
+// (Settings, its tabs including Devices, the clock screen and back), then a dump, then an outage the PC driver makes on the Home Assistant
+// container when it sees the RESTART marker, then a dump once the panel is live again. Sends nothing to Home Assistant. Markers start with LONGRUN.
+#ifndef LONG_CYCLES
+#define LONG_CYCLES 12
+#endif
+namespace {
+bool g_lg_hold = true;   // a touch is faked each pass so the idle timer stays out of the way, except while the clock screen is wanted
+void ledger_long_tick() {
+  using namespace hacore;
+  static uint32_t t0 = 0, cycle = 0;
+  static int ui_i = 0;
+  static int step_done = -1;   // the last LongStep run in this cycle
+  static bool begun = false, finished = false;
+  static int id_ui = 0, id_out = 0;
+  if (finished) return;
+  if (g_lg_hold) lv_display_trigger_activity(nullptr);
+  if (!begun) {
+    if (!g_client.status().live) return;
+    if (!t0) { t0 = millis(); LOGI("ledger", "LONGRUN link live; the first cycle starts in 60 s"); }
+    if (millis() - t0 < 60000) return;
+    begun = true;
+    t0 = millis();
+    heap("long start");
+    LOGI("ledger", "LONGRUN cycle=0 start");
+    id_ui = heap_ledger_phase("ui");
+  }
+  uint32_t s = (millis() - t0) / 1000;
+  if (s >= kCycleS) {
+    t0 += kCycleS * 1000u;
+    cycle++;
+    ui_i = 0; step_done = -1;
+    if (cycle >= LONG_CYCLES) { finished = true; LOGI("ledger", "LONGRUN complete cycles=%u", (unsigned)cycle); return; }
+    LOGI("ledger", "LONGRUN cycle=%u start", (unsigned)cycle);
+    id_ui = heap_ledger_phase("ui");
+    return;
+  }
+  const LongStep st = long_step_at(s);
+  const OutageKind kind = outage_kind(cycle);
+  if (st == LongStep::Ui) {   // the steps of a visit to the panel, a few seconds apart
+    static const struct { uint32_t at; int act; } ui[] = {{0, 0}, {3, 1}, {8, 2}, {11, 3}, {18, 4}};
+    if (ui_i < 5 && s >= ui[ui_i].at) {
+      switch (ui[ui_i].act) {
+        case 0: on_settings(); break;
+        case 1: for (int t : {1, 2, 3, 0}) home_settings_tab(t); break;
+        case 2: home_close_settings(); break;
+        case 3: g_lg_hold = false; go_idle(); break;
+        case 4: clock_hide(); on_wake(); g_lg_hold = true; break;
+      }
+      ui_i++;
+    }
+    return;
+  }
+  if ((int)st == step_done) return;
+  step_done = (int)st;
+  switch (st) {
+    case LongStep::Pre:
+      heap_ledger_phase("pre");
+      heap("long pre");
+      heap_ledger_dump("pre-outage, survivors of the UI phase", id_ui, 8);
+      break;
+    case LongStep::Go:
+      id_out = heap_ledger_phase("outage");
+      if (outage_dimmed(kind)) { g_lg_hold = false; go_idle(); }
+      heap("long go");
+      LOGI("ledger", "LONGRUN cycle=%u kind=%s stop_s=%u action=RESTART", (unsigned)cycle, outage_name(kind), (unsigned)outage_stop_s(kind));
+      break;
+    case LongStep::After:
+      if (outage_dimmed(kind)) { clock_hide(); on_wake(); }
+      g_lg_hold = true;
+      heap("long after");
+      heap_ledger_dump("after the outage, survivors of the outage phase", id_out, 12);
+      LOGI("ledger", "LONGRUN cycle=%u after live=%d", (unsigned)cycle, (int)g_client.status().live);
+      heap_ledger_phase("quiet");
+      break;
+    default: break;
+  }
+}
+}  // namespace
+#endif
+
 void loop() {
   if (g_setup) { live::setup_mode::poll(); delay(1); return; }
   if (g_halted) { delay(100); return; }
@@ -1152,6 +1313,12 @@ void loop() {
     rtc_store();
     idle_check();
     push_link();
+#ifdef HEAP_LEDGER_RUN
+    ledger_tick();
+#endif
+#ifdef HEAP_LEDGER_LONG
+    ledger_long_tick();
+#endif
     if (!g_time_logged && clock_time_valid()) {
       g_time_logged = true;
       tm t;

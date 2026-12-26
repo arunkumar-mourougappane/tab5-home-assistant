@@ -1,0 +1,11 @@
+{
+  "_comment": "Copy to longrun.json (gitignored) and fill in. Every key is read by longrun.py; none holds a secret. The SSH host is an alias from ~/.ssh/config with key login (BatchMode), so no password is ever typed or stored here.",
+  "serial_port": "/dev/cu.usbmodemXXXX",
+  "baud": 115200,
+  "ssh_host": "my-nas",
+  "docker_bin": "docker",
+  "container": "homeassistant",
+  "log_dir": "~/longrun-logs",
+  "max_stop_s": 300,
+  "max_hours": 4.0
+}
