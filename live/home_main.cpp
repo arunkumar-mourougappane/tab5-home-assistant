@@ -55,6 +55,7 @@
 #include "weather_view.h"
 #include "../gallery/ui.h"   // not "ui.h": -Iinclude holds the old dashboard's ui.h
 #include "applog.h"
+#include "hosted_psram.h"
 
 using namespace hacore;
 
@@ -1123,6 +1124,9 @@ void loop() {
       beat = millis();
       const hows::HaClient::Status st = g_client.status();
       heap("soak");
+#ifdef HOSTED_PSRAM
+      LOGI("live", "wifi rx buffers in PSRAM: %u, %u bytes, %u fell back", (unsigned)hosted_psram_count(), (unsigned)hosted_psram_bytes(), (unsigned)hosted_psram_fallbacks());
+#endif
       LOGI("live", "soak up %u s, signal %d dBm, live=%d stale=%d attempts=%u calls_failed=%u", (unsigned)(millis() / 1000), (int)WiFi.RSSI(), (int)st.live,
            (int)st.stale, (unsigned)st.attempts, (unsigned)st.calls_failed);
     }
