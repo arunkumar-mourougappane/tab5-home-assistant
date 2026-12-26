@@ -33,16 +33,19 @@ prefixed `p.` (`-DSTORE_PREFIX`); drop the prefix when `env:panel` replaces `env
   hides the rest, and the kept one can be the wrong one for power. Design in [08-device-groups.md](08-device-groups.md); not built.
   A scan of the owner's instance on 2026-12-25 found one such group in 40 panel-relevant entities, so the interim tie-break fix
   (08 §4, step 1) is the first small step.
-- **Reconnect heap (answered during the 24 h soak, 2026-12-25): a one-time step, not a leak.** The panel lost Home Assistant twice that
-  day, and the heap is the internal free memory and its largest block as the soak heartbeat logs them.
-  First, an upgrade (11:59 to 12:00 local, 81 s, 6 failed connects): internal free 224, 226 during, 222 KB after; largest block 111 KB in all 908
-  earlier readings, 105 KB after. Second, a deliberate stop of the instance (12:15 to 12:17, 2 min 14 s, 7 failed connects, the retry gap
-  capped near 35 s): 222, 224 during, 222 KB after; largest block 105 KB throughout; PSRAM unchanged; the lowest free heap ever seen went
-  from 191 to 188 KB (a peak during the resync, not a loss). No reboot either time, no failed calls, and the link was live again within about
-  2 s of Home Assistant answering. Reading `ha_session`, `ha_client`, `ws_client` and `state_store` found no allocation that outlives a
-  reconnect. The first step is most likely the first alert banner of the boot (the run's only two alerts were raised by that first outage:
-  LVGL objects and icons built on first use); that is a guess, not measured. Still open and small: raise an alert without an outage to
-  confirm it. Seen on the way, not a leak: `WsClient::connect` returns on "closed during handshake" without `tcp.stop()`, unlike its other exits.
+- **Reconnect heap (answered 2026-12-25): the Wi-Fi driver's receive buffers, now placed in PSRAM.** In the 24 h soak the internal free memory and
+  its largest block stepped down at Home Assistant outages and never recovered (a few KB). A 3 h run with 12 real outages (restart, 60 s and
+  180 s stops, restart with the clock screen dimmed) did the same: free 224 to 214 KB and the largest block 101 to 81 KB, in three steps
+  (cycles 0, 2 and 7), none between outages. A ledger of the internal-RAM blocks (`gallery/heap_ledger.cpp`, `env:ledger`, driven by
+  `tools/longrun/longrun.py`) tied every step to one thing: the two SDIO receive buffers of `esp_hosted` 2.12.13, which grow to the largest
+  read and are not freed while the driver runs. Alerts, Settings, the clock screen and the connection code left nothing behind, and 43 failed
+  connects and 25 reconnects in `env:connheap` cost nothing per iteration. The earlier guess that the first alert banner caused the step was
+  wrong: LVGL is in PSRAM. The Arduino libraries build the driver with `CONFIG_ESP_HOSTED_MEMPOOL_PREFER_SPIRAM` off, so
+  `gallery/hosted_psram.cpp` wraps `heap_caps_aligned_alloc` and serves that one request shape from DMA-capable PSRAM (internal RAM if PSRAM
+  has no room). Measured: free 232 KB and largest block 125 to 127 KB at boot (224 and 101 before); four cycles, one of each outage kind,
+  left both unchanged, and a buffer that grew did so in PSRAM (16,384 to 23,552 bytes). **Not done:** a 24 h soak on the final build; the
+  lowest-ever figure dipped 6 KB once in a dimmed restart (a transient, untraced); the driver's own ceiling for a buffer is unknown.
+  Seen on the way, not a leak: `WsClient::connect` returns on "closed during handshake" without `tcp.stop()`, unlike its other exits.
 
 ## 2. Repository map
 

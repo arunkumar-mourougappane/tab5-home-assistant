@@ -28,8 +28,7 @@ def c_str(s):
 url = pick("HOMEASSISTANT_URL")
 if url and not url.endswith("/"):
     url += "/"
-# .env currently spells the token key HOMEASSISSTANT_API_KEY; accept both.
-token = pick("HOMEASSISTANT_API_KEY", "HOMEASSISSTANT_API_KEY")
+token = pick("HOMEASSISTANT_API_KEY")
 ssid = pick("WIFI_SSID")
 wpass = pick("WIFI_PASSWORD")
 
